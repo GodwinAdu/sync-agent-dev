@@ -25,6 +25,7 @@ interface ChatOptions {
     onComplete?: (text: string) => void;
     onError?: (error: Error) => void;
     onToolCall?: (toolName: string, args: Record<string, any>, result: any) => void;
+    onStatus?: (step: string, label: string) => void;
     signal?: AbortSignal;
 }
 interface ChatResult {

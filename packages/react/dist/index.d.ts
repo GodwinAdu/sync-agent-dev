@@ -10,13 +10,16 @@ declare function SyncAgentProvider({ config, children, }: {
 declare function useSyncAgentClient(): SyncAgentClient;
 
 interface UseSyncAgentOptions {
-    /** Pass a client directly instead of using the provider */
     client?: SyncAgentClient;
 }
 declare function useSyncAgent(options?: UseSyncAgentOptions): {
     messages: Message[];
     isLoading: boolean;
     error: Error | null;
+    status: {
+        step: string;
+        label: string;
+    } | null;
     sendMessage: (content: string) => Promise<void>;
     stop: () => void;
     reset: () => void;

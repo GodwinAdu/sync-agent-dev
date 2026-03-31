@@ -1,11 +1,23 @@
 // src/stream.ts
-function parseDataStreamChunk(chunk) {
-  if (!chunk) return [];
+var STATUS_PREFIX = "__sa_status:";
+function parseChunkFull(chunk) {
+  return parseChunk(chunk);
+}
+function parseChunk(chunk) {
+  if (!chunk) return { tokens: [] };
   const tokens = [];
+  let status;
   const lines = chunk.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const trimmed = line.trim();
+    if (trimmed.startsWith(STATUS_PREFIX)) {
+      try {
+        status = JSON.parse(trimmed.slice(STATUS_PREFIX.length));
+      } catch {
+      }
+      continue;
+    }
     if (trimmed.startsWith("data:") || trimmed.startsWith("event:") || trimmed.startsWith("id:") || trimmed === "") {
       continue;
     }
@@ -21,7 +33,7 @@ function parseDataStreamChunk(chunk) {
     }
     tokens.push(line + (i < lines.length - 1 ? "\n" : ""));
   }
-  return tokens;
+  return { tokens, status };
 }
 
 // src/client.ts
@@ -58,11 +70,11 @@ var SyncAgentClient = class {
     return serialized;
   }
   async chat(messages, options = {}) {
-    const { onToken, onComplete, onError, onToolCall, signal } = options;
+    const { onToken, onComplete, onError, onToolCall, onStatus, signal } = options;
     const wireMessages = this.toWireMessages(messages);
     const clientTools = this.serializeTools();
     try {
-      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, signal });
+      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, signal });
       onComplete?.(fullText);
       return { text: fullText };
     } catch (e) {
@@ -91,27 +103,25 @@ var SyncAgentClient = class {
       const reader = res.body?.getReader();
       if (!reader) throw new Error("No response body");
       const decoder = new TextDecoder();
-      let roundText = "";
       let pendingToolCalls = [];
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         const chunk = decoder.decode(value, { stream: true });
+        const { tokens, status } = parseChunkFull(chunk);
+        if (status) opts.onStatus?.(status.step, status.label);
         for (const line of chunk.split("\n")) {
           if (line.startsWith("a:")) {
             try {
               const data = JSON.parse(line.slice(2));
               if (data.type === "client_tool_call") {
                 pendingToolCalls.push({ id: data.id, name: data.name, args: data.args });
-                continue;
               }
             } catch {
             }
           }
         }
-        const tokens = parseDataStreamChunk(chunk);
         for (const token of tokens) {
-          roundText += token;
           fullText += token;
           opts.onToken?.(token);
         }
@@ -125,6 +135,7 @@ var SyncAgentClient = class {
           continue;
         }
         try {
+          opts.onStatus?.("querying", `Running ${tc.name}...`);
           const result = await toolDef.execute(tc.args);
           opts.onToolCall?.(tc.name, tc.args, result);
           toolResults.push({ id: tc.id, name: tc.name, result });

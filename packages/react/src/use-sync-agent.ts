@@ -3,7 +3,6 @@ import { SyncAgentClient, type Message } from "@syncagent/js";
 import { useSyncAgentClient } from "./provider";
 
 interface UseSyncAgentOptions {
-  /** Pass a client directly instead of using the provider */
   client?: SyncAgentClient;
 }
 
@@ -19,6 +18,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [status, setStatus] = useState<{ step: string; label: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const sendMessage = useCallback(
@@ -30,8 +30,8 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
       setMessages(updated);
       setIsLoading(true);
       setError(null);
+      setStatus(null);
 
-      // Add placeholder for streaming
       const placeholder: Message = { role: "assistant", content: "" };
       setMessages([...updated, placeholder]);
 
@@ -40,6 +40,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
       try {
         await client.chat(updated, {
           signal: abortRef.current.signal,
+          onStatus: (step, label) => setStatus({ step, label }),
           onToken: (token) => {
             placeholder.content += token;
             setMessages((prev) => {
@@ -49,6 +50,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
             });
           },
           onComplete: (text) => {
+            setStatus(null);
             setMessages((prev) => {
               const next = [...prev];
               next[next.length - 1] = { role: "assistant", content: text };
@@ -60,7 +62,6 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
         if (e.name !== "AbortError") {
           const err = e instanceof Error ? e : new Error(String(e));
           setError(err);
-          // Remove the empty placeholder on error
           setMessages((prev) => {
             const last = prev[prev.length - 1];
             return last?.content === "" ? prev.slice(0, -1) : prev;
@@ -68,22 +69,22 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
         }
       } finally {
         setIsLoading(false);
+        setStatus(null);
         abortRef.current = null;
       }
     },
     [client, messages, isLoading]
   );
 
-  const stop = useCallback(() => {
-    abortRef.current?.abort();
-  }, []);
+  const stop = useCallback(() => { abortRef.current?.abort(); }, []);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
     setMessages([]);
     setError(null);
     setIsLoading(false);
+    setStatus(null);
   }, []);
 
-  return { messages, isLoading, error, sendMessage, stop, reset };
+  return { messages, isLoading, error, status, sendMessage, stop, reset };
 }

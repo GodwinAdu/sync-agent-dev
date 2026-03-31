@@ -1,5 +1,5 @@
 import type { SyncAgentConfig, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition } from "./types";
-import { parseDataStreamChunk } from "./stream";
+import { parseChunkFull } from "./stream";
 
 const SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 
@@ -44,12 +44,12 @@ export class SyncAgentClient {
   }
 
   async chat(messages: Message[], options: ChatOptions = {}): Promise<ChatResult> {
-    const { onToken, onComplete, onError, onToolCall, signal } = options;
+    const { onToken, onComplete, onError, onToolCall, onStatus, signal } = options;
     const wireMessages = this.toWireMessages(messages);
     const clientTools = this.serializeTools();
 
     try {
-      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, signal });
+      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, signal });
       onComplete?.(fullText);
       return { text: fullText };
     } catch (e: any) {
@@ -62,7 +62,7 @@ export class SyncAgentClient {
   private async chatLoop(
     wireMessages: any[],
     clientTools: Record<string, any> | undefined,
-    opts: { onToken?: (t: string) => void; onToolCall?: (name: string, args: any, result: any) => void; signal?: AbortSignal },
+    opts: { onToken?: (t: string) => void; onToolCall?: (name: string, args: any, result: any) => void; onStatus?: (step: string, label: string) => void; signal?: AbortSignal },
     maxRounds = 10,
   ): Promise<string> {
     let fullText = "";
@@ -88,7 +88,6 @@ export class SyncAgentClient {
       if (!reader) throw new Error("No response body");
 
       const decoder = new TextDecoder();
-      let roundText = "";
       let pendingToolCalls: { id: string; name: string; args: Record<string, any> }[] = [];
 
       while (true) {
@@ -96,33 +95,31 @@ export class SyncAgentClient {
         if (done) break;
 
         const chunk = decoder.decode(value, { stream: true });
+        const { tokens, status } = parseChunkFull(chunk);
 
-        // Check for client tool call markers in the stream
+        // Fire status event
+        if (status) opts.onStatus?.(status.step, status.label);
+
+        // Check for client tool call markers
         for (const line of chunk.split("\n")) {
           if (line.startsWith("a:")) {
-            // Tool call request from server
             try {
               const data = JSON.parse(line.slice(2));
               if (data.type === "client_tool_call") {
                 pendingToolCalls.push({ id: data.id, name: data.name, args: data.args });
-                continue;
               }
             } catch {}
           }
         }
 
-        const tokens = parseDataStreamChunk(chunk);
         for (const token of tokens) {
-          roundText += token;
           fullText += token;
           opts.onToken?.(token);
         }
       }
 
-      // If no client tool calls, we're done
       if (!pendingToolCalls.length) return fullText;
 
-      // Execute client tools and build tool result messages
       const toolResults: { id: string; name: string; result: any }[] = [];
       for (const tc of pendingToolCalls) {
         const toolDef = this.tools[tc.name];
@@ -131,6 +128,7 @@ export class SyncAgentClient {
           continue;
         }
         try {
+          opts.onStatus?.("querying", `Running ${tc.name}...`);
           const result = await toolDef.execute(tc.args);
           opts.onToolCall?.(tc.name, tc.args, result);
           toolResults.push({ id: tc.id, name: tc.name, result });
@@ -141,7 +139,6 @@ export class SyncAgentClient {
         }
       }
 
-      // Append tool results to messages and loop
       wireMessages.push({
         id: Math.random().toString(36).slice(2),
         role: "tool",

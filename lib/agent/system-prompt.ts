@@ -237,7 +237,7 @@ export function buildSystemPrompt(
   const yesterday = new Date(now);
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
   const ydISO         = `${yesterday.getUTCFullYear()}-${pad(yesterday.getUTCMonth()+1)}-${pad(yesterday.getUTCDate())}`;
-  const yesterdayStart = `${ydISO}T00:00:00.000Z`;
+  const yesterdayStart = `${ydISO}T00:00:00.000Z`;                      
   const yesterdayEnd   = `${ydISO}T23:59:59.999Z`;
 
   // Start of current week (Monday)

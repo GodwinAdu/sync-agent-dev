@@ -21,6 +21,11 @@ async function getConnector(cacheKey: string, dbType: string, connectionString: 
   return connector;
 }
 
+const STATUS_PREFIX = "__sa_status:";
+function statusLine(step: string, label: string): string {
+  return `\n${STATUS_PREFIX}${JSON.stringify({ step, label })}\n`;
+}
+
 export async function POST(request: Request) {
   const auth = await authenticateApiKey(request);
   if (auth instanceof Response) return auth;
@@ -40,74 +45,117 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Cache key = project + hash of connection string (so different DBs don't collide)
     const cacheKey = `${project._id}_${simpleHash(connectionString)}`;
-    const connector = await getConnector(cacheKey, project.dbType, connectionString);
+    const encoder = new TextEncoder();
 
-    // Schema discovery — use project cache if fresh (and non-empty)
-    let schema: CollectionSchema[];
-    const cacheAge = project.schemaCachedAt
-      ? Date.now() - new Date(project.schemaCachedAt).getTime()
-      : Infinity;
+    // Run the agent work and stream status + response
+    const responseStream = new ReadableStream({
+      async start(controller) {
+        try {
+          const connector = await getConnector(cacheKey, project.dbType, connectionString);
+          controller.enqueue(encoder.encode(statusLine("connecting", "Connecting to database...")));
 
-    const hasFreshCache =
-      cacheAge < 60 * 60 * 1000 &&
-      project.schemaCache &&
-      Object.keys(project.schemaCache).length > 0;
+          // Schema discovery
+          let schema: CollectionSchema[];
+          const cacheAge = project.schemaCachedAt
+            ? Date.now() - new Date(project.schemaCachedAt).getTime()
+            : Infinity;
 
-    if (hasFreshCache) {
-      schema = Object.values(project.schemaCache) as CollectionSchema[];
-    } else {
-      schema = await connector.discoverSchema();
-      if (schema.length > 0) {
-        project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
-        project.schemaCachedAt = new Date();
-        await project.save();
-      }
-    }
+          const hasFreshCache =
+            cacheAge < 60 * 60 * 1000 &&
+            project.schemaCache &&
+            Object.keys(project.schemaCache).length > 0;
 
-    const tools = createAgentTools(
-      connector,
-      schema,
-      project.allowedOperations,
-      project.allowedCollections,
-      project.blockedCollections
-    );
+          if (hasFreshCache) {
+            schema = Object.values(project.schemaCache) as CollectionSchema[];
+          } else {
+            controller.enqueue(encoder.encode(statusLine("schema", "Discovering schema...")));
+            schema = await connector.discoverSchema();
+            if (schema.length > 0) {
+              project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
+              project.schemaCachedAt = new Date();
+              await project.save();
+            }
+          }
 
-    const systemPrompt = buildSystemPrompt(
-      project.name,
-      project.dbType,
-      schema,
-      project.allowedOperations
-    );
+          const tools = createAgentTools(
+            connector, schema,
+            project.allowedOperations,
+            project.allowedCollections,
+            project.blockedCollections
+          );
 
-    // Merge server DB tools with client-defined tools
-    let allTools = { ...tools };
-    if (clientTools && typeof clientTools === "object") {
-      for (const [name, def] of Object.entries(clientTools) as [string, any][]) {
-        allTools[`client_${name}`] = {
-          description: def.description || name,
-          inputSchema: jsonSchemaFromParams(def.inputSchema || {}),
-          execute: async (args: any) => {
-            // Return a marker — the streaming response will signal the client to execute this
-            return { __clientToolCall: true, name, args };
-          },
-        };
-      }
-    }
+          const systemPrompt = buildSystemPrompt(
+            project.name, project.dbType, schema, project.allowedOperations
+          );
 
-    const result = streamText({
-      model: openai("gpt-4o-mini"),
-      system: systemPrompt,
-      messages: await convertToModelMessages(messages),
-      tools: allTools,
-      maxOutputTokens: 4096,
-      temperature: 0.3,
-      stopWhen: stepCountIs(50),
+          let allTools = { ...tools };
+          if (clientTools && typeof clientTools === "object") {
+            for (const [name, def] of Object.entries(clientTools) as [string, any][]) {
+              allTools[`client_${name}`] = {
+                description: def.description || name,
+                inputSchema: jsonSchemaFromParams(def.inputSchema || {}),
+                execute: async (args: any) => ({ __clientToolCall: true, name, args }),
+              };
+            }
+          }
+
+          // Wrap tools to emit status when called
+          const instrumentedTools: Record<string, any> = {};
+          for (const [name, toolDef] of Object.entries(allTools)) {
+            instrumentedTools[name] = {
+              ...toolDef,
+              execute: async (args: any) => {
+                const label = name === "query_documents"   ? `Querying ${args.collection}...`
+                            : name === "count_documents"   ? `Counting ${args.collection}...`
+                            : name === "aggregate_documents" ? `Aggregating ${args.collection}...`
+                            : name === "create_document"   ? `Creating record in ${args.collection}...`
+                            : name === "update_document"   ? `Updating ${args.collection}...`
+                            : name === "delete_document"   ? `Deleting from ${args.collection}...`
+                            : name === "get_schema"        ? "Reading schema..."
+                            : `Running ${name}...`;
+                controller.enqueue(encoder.encode(statusLine("querying", label)));
+                return toolDef.execute(args);
+              },
+            };
+          }
+
+          controller.enqueue(encoder.encode(statusLine("thinking", "Thinking...")));
+
+          const result = streamText({
+            model: openai("gpt-4o-mini"),
+            system: systemPrompt,
+            messages: await convertToModelMessages(messages),
+            tools: instrumentedTools,
+            maxOutputTokens: 4096,
+            temperature: 0.3,
+            stopWhen: stepCountIs(50),
+          });
+
+          // Pipe the AI text stream into our controller
+          const reader = result.toTextStreamResponse().body?.getReader();
+          if (reader) {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              controller.enqueue(value);
+            }
+          }
+
+          controller.enqueue(encoder.encode(statusLine("done", "Done")));
+          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools) });
+        } catch (e: any) {
+          controller.enqueue(encoder.encode(`\nError: ${e.message}\n`));
+          logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
+        } finally {
+          controller.close();
+        }
+      },
     });
 
-    logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools) });
-    return result.toTextStreamResponse();
+    return new Response(responseStream, {
+      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" },
+    });
   } catch (e: any) {
     logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
     return Response.json({ error: `Agent error: ${e.message}` }, { status: 500 });
