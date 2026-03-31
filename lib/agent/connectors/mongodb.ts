@@ -15,9 +15,37 @@ export class MongoDBConnector implements DBConnector {
 
   async connect() {
     await this.client.connect();
-    // Extract db name from connection string, fall back to scanning all databases
     const dbName = this.extractDbName(this.connectionString);
-    this.db = this.client.db(dbName || undefined);
+    if (dbName) {
+      // Explicit db name in connection string — use it directly
+      this.db = this.client.db(dbName);
+    } else {
+      // No db name — scan all databases to find the right one
+      await this.resolveDatabase();
+    }
+  }
+
+  private async resolveDatabase(): Promise<void> {
+    try {
+      const adminDb = this.client.db("admin");
+      const { databases } = await adminDb.command({ listDatabases: 1, nameOnly: true });
+      const skip = new Set(["admin", "local", "config"]);
+
+      for (const { name } of databases) {
+        if (skip.has(name)) continue;
+        const candidate = this.client.db(name);
+        const cols = await candidate.listCollections().toArray();
+        if (cols.length > 0) {
+          this.db = candidate;
+          console.log(`[SyncAgent] Auto-selected database: ${name}`);
+          return;
+        }
+      }
+      // Fallback — just use default db
+      this.db = this.client.db();
+    } catch {
+      this.db = this.client.db();
+    }
   }
 
   private extractDbName(connectionString: string): string | null {
@@ -45,31 +73,9 @@ export class MongoDBConnector implements DBConnector {
 
   async discoverSchema(): Promise<CollectionSchema[]> {
     const db = this.getDb();
+    const collections = await db.listCollections().toArray();
 
-    // Try current db first
-    let collections = await db.listCollections().toArray();
-
-    // If empty, scan all databases to find one with collections (skip system/admin/local)
-    if (collections.length === 0) {
-      const adminDb = this.client.db("admin");
-      const { databases } = await adminDb.command({ listDatabases: 1, nameOnly: true });
-      const skip = new Set(["admin", "local", "config"]);
-
-      for (const { name } of databases) {
-        if (skip.has(name)) continue;
-        const candidate = this.client.db(name);
-        const cols = await candidate.listCollections().toArray();
-        if (cols.length > 0) {
-          this.db = candidate;
-          collections = cols;
-          break;
-        }
-      }
-    }
-
-    if (collections.length === 0) {
-      return [];
-    }
+    if (collections.length === 0) return [];
 
     const schemas: CollectionSchema[] = [];
 

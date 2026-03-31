@@ -9,7 +9,7 @@ import type { CollectionSchema } from "@/lib/agent/connectors";
 export const maxDuration = 120;
 
 const connectorCache = new Map<string, { connector: any; expiresAt: number }>();
-const CACHE_TTL = 5 * 60 * 1000;
+const CACHE_TTL = 2 * 60 * 1000; // 2 minutes — short enough to recover from wrong-db issues
 
 async function getConnector(cacheKey: string, dbType: string, connectionString: string) {
   const cached = connectorCache.get(cacheKey);
@@ -50,15 +50,15 @@ export async function POST(request: Request) {
       ? Date.now() - new Date(project.schemaCachedAt).getTime()
       : Infinity;
 
-    if (
+    const hasFreshCache =
       cacheAge < 60 * 60 * 1000 &&
       project.schemaCache &&
-      Object.keys(project.schemaCache).length > 0
-    ) {
+      Object.keys(project.schemaCache).length > 0;
+
+    if (hasFreshCache) {
       schema = Object.values(project.schemaCache) as CollectionSchema[];
     } else {
       schema = await connector.discoverSchema();
-      // Only cache if we actually found collections
       if (schema.length > 0) {
         project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
         project.schemaCachedAt = new Date();

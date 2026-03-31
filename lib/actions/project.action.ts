@@ -193,3 +193,17 @@ export async function deleteProject(projectId: string) {
     return { success: false, error: e.message };
   }
 }
+
+export async function clearSchemaCache(projectId: string) {
+  try {
+    const user = await requireUser();
+    await connectPlatformDB();
+    await Project.findOneAndUpdate(
+      { _id: projectId, userId: (user as any)._id },
+      { $set: { schemaCache: {}, schemaCachedAt: null } }
+    );
+    return { success: true };
+  } catch (e: any) {
+    return { success: false, error: e.message };
+  }
+}

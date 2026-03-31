@@ -9,6 +9,7 @@ import {
   deleteProject,
   revokeApiKey,
   renameApiKey,
+  clearSchemaCache,
 } from "@/lib/actions/project.action";
 import { ThemeToggle } from "@/app/_components/theme-toggle";
 import { AnalyticsPanel } from "../../_components/panels/analytics-panel";
@@ -543,6 +544,26 @@ const result = await agent.chat([
                       <button onClick={handleSaveSettings} disabled={actionLoading === "settings"}
                         className="px-5 py-2.5 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50">
                         {actionLoading === "settings" ? "Saving..." : "Save Changes"}
+                      </button>
+                    </div>
+
+                    <div className="p-5 border border-amber-200 dark:border-amber-800 rounded-xl bg-amber-50 dark:bg-amber-900/10">
+                      <h3 className="font-semibold text-amber-700 dark:text-amber-400 mb-2">Schema Cache</h3>
+                      <p className="text-sm text-amber-600 dark:text-amber-400 mb-4">
+                        If the AI agent is not finding your collections or returning empty results, clear the schema cache to force a fresh discovery on the next request.
+                      </p>
+                      <button
+                        onClick={async () => {
+                          setActionLoading("schema");
+                          const result = await clearSchemaCache(project.id);
+                          if (result.success) showError("Schema cache cleared — the agent will re-discover your database on the next request.");
+                          else showError(result.error || "Failed to clear cache");
+                          setActionLoading(null);
+                        }}
+                        disabled={actionLoading === "schema"}
+                        className="px-5 py-2.5 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-700 disabled:opacity-50"
+                      >
+                        {actionLoading === "schema" ? "Clearing..." : "Clear Schema Cache"}
                       </button>
                     </div>
 
