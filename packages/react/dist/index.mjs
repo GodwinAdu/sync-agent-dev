@@ -11,7 +11,7 @@ function SyncAgentProvider({
 }) {
   const client = useMemo(
     () => new SyncAgentClient(config),
-    [config.apiKey, config.baseUrl]
+    [config.apiKey, config.connectionString]
   );
   return /* @__PURE__ */ jsx(SyncAgentContext.Provider, { value: client, children });
 }

@@ -30,24 +30,33 @@ function parseDataStreamChunk(chunk) {
   const lines = chunk.split("\n");
   for (const line of lines) {
     const trimmed = line.trim();
-    if (!trimmed || !trimmed.startsWith("0:")) continue;
-    try {
-      const parsed = JSON.parse(trimmed.substring(2));
-      if (typeof parsed === "string") tokens.push(parsed);
-    } catch {
+    if (!trimmed) continue;
+    if (trimmed.startsWith("0:")) {
+      try {
+        const parsed = JSON.parse(trimmed.substring(2));
+        if (typeof parsed === "string") {
+          tokens.push(parsed);
+          continue;
+        }
+      } catch {
+      }
     }
+    if (/^\d+:/.test(trimmed) || trimmed.startsWith("data:") || trimmed.startsWith("event:")) {
+      continue;
+    }
+    tokens.push(line);
   }
   return tokens;
 }
 
 // src/client.ts
+var SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 var SyncAgentClient = class {
   constructor(config) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
-    if (!config.baseUrl) throw new Error("SyncAgent: baseUrl is required");
     if (!config.connectionString) throw new Error("SyncAgent: connectionString is required");
     this.apiKey = config.apiKey;
-    this.baseUrl = config.baseUrl.replace(/\/$/, "");
+    this.baseUrl = SYNCAGENT_API_URL;
     this.connectionString = config.connectionString;
     this.tools = config.tools || {};
   }
@@ -69,7 +78,7 @@ var SyncAgentClient = class {
     if (!Object.keys(this.tools).length) return void 0;
     const serialized = {};
     for (const [name, def] of Object.entries(this.tools)) {
-      serialized[name] = { description: def.description, parameters: def.parameters };
+      serialized[name] = { description: def.description, inputSchema: def.inputSchema };
     }
     return serialized;
   }

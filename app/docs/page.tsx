@@ -8,26 +8,26 @@ import { Footer } from "@/app/_components/footer";
 const LANGS = ["curl", "Node.js", "Python", "Go", "PHP", "Ruby", "Java", "C#", "Swift", "Dart", "Rust"] as const;
 type Lang = (typeof LANGS)[number];
 
+function Code({ children }: { children: string }) {
+  return (
+    <pre className="p-4 bg-gray-900 text-gray-300 rounded-xl text-sm overflow-x-auto whitespace-pre">
+      {children}
+    </pre>
+  );
+}
+
 function LangTabs({ examples }: { examples: Record<Lang, string> }) {
   const [active, setActive] = useState<Lang>("curl");
   return (
     <div>
-      <div className="flex flex-wrap gap-1 mb-0 bg-gray-800 rounded-t-xl p-2">
+      <div className="flex flex-wrap gap-1 bg-gray-800 rounded-t-xl p-2">
         {LANGS.map((l) => (
           <button key={l} onClick={() => setActive(l)} className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
             active === l ? "bg-emerald-600 text-white" : "text-gray-400 hover:text-gray-200 hover:bg-gray-700"
           }`}>{l}</button>
         ))}
       </div>
-      <pre className="p-4 bg-gray-900 text-gray-300 rounded-b-xl text-sm overflow-x-auto">{examples[active]}</pre>
-    </div>
-  );
-}
-
-export default function DocsPage() {
-  const apiBase = "https://syncagent.dev";
-
-  return (
+      <pre className="p-4 bg-gray-900 text-gray-300 round
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <Navbar />
 
@@ -786,3 +786,177 @@ for _ in range(10):  # max tool call rounds
     </div>
   );
 }
+
+export default function DocsPage() {
+  const API = "https://syncagent.dev";
+
+  return (
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <Navbar />
+      <div className="max-w-4xl mx-auto px-6 py-12 space-y-20">
+
+        {/* Header */}
+        <div>
+          <p className="text-sm text-emerald-600 font-medium mb-3">Developers</p>
+          <h1 className="text-4xl font-bold mb-4">Documentation</h1>
+          <p className="text-[var(--muted-foreground)] text-lg">
+            Everything you need to embed an AI database agent into your app.
+          </p>
+        </div>
+
+        {/* Quick Start */}
+        <Section id="quick-start" title="Quick Start">
+          <Sub title="1. Create a Project">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              <Link href="/auth/register" className="text-emerald-600 hover:underline">Sign up</Link>, go to the Dashboard, create a project, choose your database type, and copy your API key.
+            </p>
+          </Sub>
+          <Sub title="2. Install">
+            <Code>{`npm install @syncagent/react   # React apps
+npm install @syncagent/js      # Node.js / any JS runtime`}</Code>
+          </Sub>
+          <Sub title="3. Drop in the widget">
+            <Code>{`import { SyncAgentChat } from "@syncagent/react";
+
+export default function App() {
+  return (
+    <SyncAgentChat
+      config={{
+        apiKey: "sa_your_key",
+        connectionString: process.env.DATABASE_URL,
+      }}
+    />
+  );
+}`}</Code>
+          </Sub>
+          <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-sm">
+            <p className="font-medium text-emerald-800 dark:text-emerald-200">🔒 Your database URL never leaves your code.</p>
+            <p className="text-emerald-700 dark:text-emerald-300 mt-1">
+              The connection string is passed from your app to our API at runtime only. We never store it.
+            </p>
+          </div>
+        </Section>
+
+        {/* React SDK */}
+        <Section id="react-sdk" title="React SDK — @syncagent/react">
+          <Sub title="SyncAgentChat — Drop-in widget">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              The easiest way to add an AI assistant. Renders a floating chat button (FAB) or an inline panel.
+            </p>
+            <Code>{`import { SyncAgentChat } from "@syncagent/react";
+
+// Floating widget (default) — fixed button bottom-right
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+  }}
+/>
+
+// Inline — embed inside a div
+<SyncAgentChat
+  config={{ apiKey: "sa_your_key", connectionString: process.env.DATABASE_URL }}
+  mode="inline"
+/>
+
+// All props
+<SyncAgentChat
+  config={{ apiKey: "sa_your_key", connectionString: process.env.DATABASE_URL }}
+  mode="floating"           // "floating" | "inline"
+  position="bottom-right"   // "bottom-right" | "bottom-left"
+  defaultOpen={false}       // start open?
+  title="✨ AI Assistant"   // header title
+  placeholder="Ask about your data..."
+  welcomeMessage="Ask me anything about your data."
+  accentColor="#10b981"     // any hex color
+  className="my-class"      // custom CSS class on the panel
+/>`}</Code>
+          </Sub>
+
+          <Sub title="SyncAgentProvider + useSyncAgent — Custom UI">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Build your own chat UI using the hook. Wrap your component in <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">SyncAgentProvider</code> and call <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">useSyncAgent()</code>.
+            </p>
+            <Code>{`import { SyncAgentProvider, useSyncAgent } from "@syncagent/react";
+
+// 1. Wrap your app (or just the chat component)
+export default function App() {
+  return (
+    <SyncAgentProvider
+      config={{
+        apiKey: "sa_your_key",
+        connectionString: process.env.DATABASE_URL,
+      }}
+    >
+      <MyChat />
+    </SyncAgentProvider>
+  );
+}
+
+// 2. Use the hook inside
+function MyChat() {
+  const { messages, isLoading, error, sendMessage, stop, reset } = useSyncAgent();
+
+  return (
+    <div>
+      {messages.map((msg, i) => (
+        <div key={i} className={msg.role === "user" ? "user" : "ai"}>
+          {msg.content}
+        </div>
+      ))}
+      {isLoading && <div>Thinking...</div>}
+      {error && <div>Error: {error.message}</div>}
+      <button onClick={() => sendMessage("Show all users")}>Ask</button>
+      <button onClick={stop}>Stop</button>
+      <button onClick={reset}>Clear</button>
+    </div>
+  );
+}`}</Code>
+          </Sub>
+
+          <Sub title="useSyncAgent — Return values">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border)]">
+                    <th className="text-left py-2 font-semibold">Name</th>
+                    <th className="text-left py-2 font-semibold">Type</th>
+                    <th className="text-left py-2 font-semibold">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="text-[var(--muted-foreground)]">
+                  {[
+                    ["messages", "Message[]", "Full conversation history. Each message has role and content."],
+                    ["isLoading", "boolean", "True while the agent is streaming a response."],
+                    ["error", "Error | null", "Last error, or null if none."],
+                    ["sendMessage", "(content: string) => void", "Send a user message and start streaming."],
+                    ["stop", "() => void", "Abort the current streaming response."],
+                    ["reset", "() => void", "Clear all messages and stop any active stream."],
+                  ].map(([name, type, desc]) => (
+                    <tr key={name} className="border-b border-[var(--border)]">
+                      <td className="py-2 font-mono text-xs text-[var(--foreground)]">{name}</td>
+                      <td className="py-2 font-mono text-xs">{type}</td>
+                      <td className="py-2">{desc}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Sub>
+
+          <Sub title="useSyncAgent without Provider">
+            <p className="text-sm text-[var(--muted-foreground)]">Pass a client directly if you don't want to use the provider.</p>
+            <Code>{`import { SyncAgentClient } from "@syncagent/js";
+import { useSyncAgent } from "@syncagent/react";
+
+const client = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+});
+
+function MyChat() {
+  const { messages, sendMessage } = useSyncAgent({ client });
+  // ...
+}`}</Code>
+          </Sub>
+        </Section>

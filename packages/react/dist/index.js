@@ -40,7 +40,7 @@ function SyncAgentProvider({
 }) {
   const client = (0, import_react.useMemo)(
     () => new import_js.SyncAgentClient(config),
-    [config.apiKey, config.baseUrl]
+    [config.apiKey, config.connectionString]
   );
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SyncAgentContext.Provider, { value: client, children });
 }

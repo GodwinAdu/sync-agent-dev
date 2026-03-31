@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/js",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "SyncAgent JavaScript SDK — AI database agent for any app",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/react",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "SyncAgent React SDK — AI database chat widget & hooks",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

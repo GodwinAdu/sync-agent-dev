@@ -6,12 +6,11 @@ interface ToolParameter {
 }
 interface ToolDefinition {
     description: string;
-    parameters: Record<string, ToolParameter>;
+    inputSchema: Record<string, ToolParameter>;
     execute: (args: Record<string, any>) => any | Promise<any>;
 }
 interface SyncAgentConfig {
     apiKey: string;
-    baseUrl: string;
     /** Your database connection string — sent at runtime, never stored on SyncAgent servers */
     connectionString: string;
     /** Custom tools the AI agent can call — executed client-side in your app */

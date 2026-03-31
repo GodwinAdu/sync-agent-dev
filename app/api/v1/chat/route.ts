@@ -44,19 +44,26 @@ export async function POST(request: Request) {
     const cacheKey = `${project._id}_${simpleHash(connectionString)}`;
     const connector = await getConnector(cacheKey, project.dbType, connectionString);
 
-    // Schema discovery — use project cache if fresh
+    // Schema discovery — use project cache if fresh (and non-empty)
     let schema: CollectionSchema[];
     const cacheAge = project.schemaCachedAt
       ? Date.now() - new Date(project.schemaCachedAt).getTime()
       : Infinity;
 
-    if (cacheAge < 60 * 60 * 1000 && project.schemaCache && Object.keys(project.schemaCache).length > 0) {
+    if (
+      cacheAge < 60 * 60 * 1000 &&
+      project.schemaCache &&
+      Object.keys(project.schemaCache).length > 0
+    ) {
       schema = Object.values(project.schemaCache) as CollectionSchema[];
     } else {
       schema = await connector.discoverSchema();
-      project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
-      project.schemaCachedAt = new Date();
-      await project.save();
+      // Only cache if we actually found collections
+      if (schema.length > 0) {
+        project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
+        project.schemaCachedAt = new Date();
+        await project.save();
+      }
     }
 
     const tools = createAgentTools(
@@ -100,7 +107,7 @@ export async function POST(request: Request) {
     });
 
     logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools) });
-    return result.toTextStreamResponse();
+    return result.toDataStreamResponse();
   } catch (e: any) {
     logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
     return Response.json({ error: `Agent error: ${e.message}` }, { status: 500 });

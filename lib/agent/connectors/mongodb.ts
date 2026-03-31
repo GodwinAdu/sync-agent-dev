@@ -15,8 +15,24 @@ export class MongoDBConnector implements DBConnector {
 
   async connect() {
     await this.client.connect();
-    this.db = this.client.db();
+    // Extract db name from connection string, fall back to scanning all databases
+    const dbName = this.extractDbName(this.connectionString);
+    this.db = this.client.db(dbName || undefined);
   }
+
+  private extractDbName(connectionString: string): string | null {
+    try {
+      // mongodb+srv://user:pass@host/dbname?options  or  mongodb://host/dbname
+      const url = new URL(connectionString);
+      const pathname = url.pathname; // e.g. "/mydb" or "/"
+      const name = pathname.replace(/^\//, "").split("?")[0].trim();
+      return name && name !== "" && name !== "test" ? name : null;
+    } catch {
+      return null;
+    }
+  }
+
+
 
   async disconnect() {
     await this.client.close();
@@ -29,12 +45,37 @@ export class MongoDBConnector implements DBConnector {
 
   async discoverSchema(): Promise<CollectionSchema[]> {
     const db = this.getDb();
-    const collections = await db.listCollections().toArray();
+
+    // Try current db first
+    let collections = await db.listCollections().toArray();
+
+    // If empty, scan all databases to find one with collections (skip system/admin/local)
+    if (collections.length === 0) {
+      const adminDb = this.client.db("admin");
+      const { databases } = await adminDb.command({ listDatabases: 1, nameOnly: true });
+      const skip = new Set(["admin", "local", "config"]);
+
+      for (const { name } of databases) {
+        if (skip.has(name)) continue;
+        const candidate = this.client.db(name);
+        const cols = await candidate.listCollections().toArray();
+        if (cols.length > 0) {
+          this.db = candidate;
+          collections = cols;
+          break;
+        }
+      }
+    }
+
+    if (collections.length === 0) {
+      return [];
+    }
+
     const schemas: CollectionSchema[] = [];
 
     for (const col of collections) {
       if (col.name.startsWith("system.")) continue;
-      const coll = db.collection(col.name);
+      const coll = this.getDb().collection(col.name);
       const count = await coll.estimatedDocumentCount();
       const samples = await coll.find().limit(5).toArray();
 

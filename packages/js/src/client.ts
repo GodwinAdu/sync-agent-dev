@@ -1,7 +1,7 @@
 import type { SyncAgentConfig, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition } from "./types";
 import { parseDataStreamChunk } from "./stream";
 
-const SYNCAGENT_API_URL = "https://syncagent.dev";
+const SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 
 export class SyncAgentClient {
   private apiKey: string;
