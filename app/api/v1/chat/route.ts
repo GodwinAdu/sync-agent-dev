@@ -107,7 +107,7 @@ export async function POST(request: Request) {
     });
 
     logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools) });
-    return result.toDataStreamResponse();
+    return result.toTextStreamResponse();
   } catch (e: any) {
     logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
     return Response.json({ error: `Agent error: ${e.message}` }, { status: 500 });

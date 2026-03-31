@@ -185,7 +185,11 @@ export class PostgreSQLConnector implements DBConnector {
   async deleteOne(collection: string, filter: Record<string, any>): Promise<MutationResult> {
     try {
       const { clause, values } = this.buildWhere(filter);
-      const result = await this.pool.query(`DELETE FROM "${collection}" ${clause} LIMIT 1`, values);
+      // PostgreSQL doesn't support LIMIT in DELETE — use a subquery to delete one row
+      const sql = clause
+        ? `DELETE FROM "${collection}" WHERE ctid = (SELECT ctid FROM "${collection}" ${clause} LIMIT 1)`
+        : `DELETE FROM "${collection}" WHERE ctid = (SELECT ctid FROM "${collection}" LIMIT 1)`;
+      const result = await this.pool.query(sql, values);
       return { success: true, deletedCount: result.rowCount ?? 0 };
     } catch (e: any) {
       return { success: false, error: e.message };

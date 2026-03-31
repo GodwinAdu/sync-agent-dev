@@ -25,7 +25,10 @@ export class MySQLConnector implements DBConnector {
     const pool = this.getPool();
     const [tables] = await pool.query("SHOW TABLES") as any[];
     const schemas: CollectionSchema[] = [];
-    const tableKey = Object.keys(tables[0] || {})[0]; // "Tables_in_dbname"
+
+    if (!tables || tables.length === 0) return schemas;
+
+    const tableKey = Object.keys(tables[0])[0]; // "Tables_in_dbname"
 
     for (const row of tables) {
       const table = row[tableKey];

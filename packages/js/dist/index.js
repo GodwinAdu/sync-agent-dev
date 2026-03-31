@@ -26,25 +26,26 @@ module.exports = __toCommonJS(index_exports);
 
 // src/stream.ts
 function parseDataStreamChunk(chunk) {
+  if (!chunk) return [];
   const tokens = [];
   const lines = chunk.split("\n");
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith("0:")) {
-      try {
-        const parsed = JSON.parse(trimmed.substring(2));
-        if (typeof parsed === "string") {
-          tokens.push(parsed);
-          continue;
-        }
-      } catch {
-      }
-    }
-    if (/^\d+:/.test(trimmed) || trimmed.startsWith("data:") || trimmed.startsWith("event:")) {
+    if (trimmed.startsWith("data:") || trimmed.startsWith("event:") || trimmed.startsWith("id:") || trimmed === "") {
       continue;
     }
-    tokens.push(line);
+    if (/^\d+:/.test(trimmed)) {
+      if (trimmed.startsWith("0:")) {
+        try {
+          const parsed = JSON.parse(trimmed.substring(2));
+          if (typeof parsed === "string") tokens.push(parsed);
+        } catch {
+        }
+      }
+      continue;
+    }
+    tokens.push(line + (i < lines.length - 1 ? "\n" : ""));
   }
   return tokens;
 }
