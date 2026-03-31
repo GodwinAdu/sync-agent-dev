@@ -23,26 +23,18 @@ declare function useSyncAgent(options?: UseSyncAgentOptions): {
 };
 
 interface SyncAgentChatProps {
-    /** Config — required if not wrapped in SyncAgentProvider */
     config?: SyncAgentConfig;
-    /** Show as floating widget (FAB + panel) or inline */
     mode?: "floating" | "inline";
-    /** FAB position */
     position?: "bottom-right" | "bottom-left";
-    /** Start open */
     defaultOpen?: boolean;
-    /** Widget title */
     title?: string;
-    /** Placeholder text */
+    subtitle?: string;
     placeholder?: string;
-    /** Welcome message */
     welcomeMessage?: string;
-    /** Accent color */
     accentColor?: string;
-    /** Custom class for the container */
     className?: string;
-    /** Custom styles for the container */
     style?: CSSProperties;
+    suggestions?: string[];
 }
 declare function SyncAgentChat({ config, ...props }: SyncAgentChatProps): react_jsx_runtime.JSX.Element;
 

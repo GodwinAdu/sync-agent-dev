@@ -12,10 +12,19 @@ export function createAgentTools(
   const collectionNames = schema.map((s) => s.name);
 
   function isAllowed(collection: string): string | null {
-    if (blockedCollections.includes(collection)) return `Collection "${collection}" is blocked`;
-    if (allowedCollections.length > 0 && !allowedCollections.includes(collection)) return `Collection "${collection}" is not in the allowed list`;
-    if (!collectionNames.includes(collection)) return `Collection "${collection}" does not exist. Available: ${collectionNames.join(", ")}`;
+    // Case-insensitive match — find the real collection name
+    const match = collectionNames.find((n) => n.toLowerCase() === collection.toLowerCase());
+    if (!match) return `Collection "${collection}" does not exist. Available: ${collectionNames.join(", ")}`;
+    if (blockedCollections.some((b) => b.toLowerCase() === match.toLowerCase())) return `Collection "${match}" is blocked`;
+    if (allowedCollections.length > 0 && !allowedCollections.some((a) => a.toLowerCase() === match.toLowerCase())) {
+      return `Collection "${match}" is not in the allowed list`;
+    }
     return null;
+  }
+
+  // Resolve to the real (correctly-cased) collection name
+  function resolveCollection(collection: string): string {
+    return collectionNames.find((n) => n.toLowerCase() === collection.toLowerCase()) || collection;
   }
 
   const schemaDescription = schema
@@ -45,7 +54,7 @@ export function createAgentTools(
       execute: async ({ collection, filter, sort, limit, skip }) => {
         const err = isAllowed(collection);
         if (err) return { success: false, error: err };
-        return connector.query(collection, filter, { sort: sort as any, limit, skip });
+        return connector.query(resolveCollection(collection), filter, { sort: sort as any, limit, skip });
       },
     });
 
@@ -59,7 +68,7 @@ export function createAgentTools(
         const err = isAllowed(collection);
         if (err) return { success: false, error: err };
         try {
-          const count = await connector.count(collection, filter);
+          const count = await connector.count(resolveCollection(collection), filter);
           return { success: true, count };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -76,7 +85,7 @@ export function createAgentTools(
       execute: async ({ collection, pipeline }) => {
         const err = isAllowed(collection);
         if (err) return { success: false, error: err };
-        return connector.aggregate(collection, pipeline);
+        return connector.aggregate(resolveCollection(collection), pipeline);
       },
     });
   }
@@ -92,7 +101,7 @@ export function createAgentTools(
       execute: async ({ collection, document }) => {
         const err = isAllowed(collection);
         if (err) return { success: false, error: err };
-        return connector.insertOne(collection, document);
+        return connector.insertOne(resolveCollection(collection), document);
       },
     });
   }
@@ -109,7 +118,7 @@ export function createAgentTools(
       execute: async ({ collection, filter, update }) => {
         const err = isAllowed(collection);
         if (err) return { success: false, error: err };
-        return connector.updateOne(collection, filter, update);
+        return connector.updateOne(resolveCollection(collection), filter, update);
       },
     });
   }
@@ -126,7 +135,7 @@ export function createAgentTools(
         const err = isAllowed(collection);
         if (err) return { success: false, error: err };
         if (Object.keys(filter).length === 0) return { success: false, error: "Cannot delete with empty filter — too dangerous" };
-        return connector.deleteOne(collection, filter);
+        return connector.deleteOne(resolveCollection(collection), filter);
       },
     });
   }
