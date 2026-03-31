@@ -1,0 +1,49 @@
+export interface ToolParameter {
+  type: "string" | "number" | "boolean" | "object" | "array";
+  description?: string;
+  required?: boolean;
+  enum?: string[];
+}
+
+export interface ToolDefinition {
+  description: string;
+  inputSchema: Record<string, ToolParameter>;
+  execute: (args: Record<string, any>) => any | Promise<any>;
+}
+
+export interface SyncAgentConfig {
+  apiKey: string;
+  /** Your database connection string — sent at runtime, never stored on SyncAgent servers */
+  connectionString: string;
+  /** Custom tools the AI agent can call — executed client-side in your app */
+  tools?: Record<string, ToolDefinition>;
+}
+
+export interface Message {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatOptions {
+  onToken?: (token: string) => void;
+  onComplete?: (text: string) => void;
+  onError?: (error: Error) => void;
+  onToolCall?: (toolName: string, args: Record<string, any>, result: any) => void;
+  signal?: AbortSignal;
+}
+
+export interface ChatResult {
+  text: string;
+}
+
+export interface SchemaField {
+  name: string;
+  type: string;
+  sampleValue?: any;
+}
+
+export interface CollectionSchema {
+  name: string;
+  fields: SchemaField[];
+  documentCount?: number;
+}

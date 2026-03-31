@@ -1,0 +1,183 @@
+"use strict";
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// src/index.ts
+var index_exports = {};
+__export(index_exports, {
+  SyncAgentClient: () => SyncAgentClient
+});
+module.exports = __toCommonJS(index_exports);
+
+// src/stream.ts
+function parseDataStreamChunk(chunk) {
+  const tokens = [];
+  const lines = chunk.split("\n");
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || !trimmed.startsWith("0:")) continue;
+    try {
+      const parsed = JSON.parse(trimmed.substring(2));
+      if (typeof parsed === "string") tokens.push(parsed);
+    } catch {
+    }
+  }
+  return tokens;
+}
+
+// src/client.ts
+var SyncAgentClient = class {
+  constructor(config) {
+    if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
+    if (!config.baseUrl) throw new Error("SyncAgent: baseUrl is required");
+    if (!config.connectionString) throw new Error("SyncAgent: connectionString is required");
+    this.apiKey = config.apiKey;
+    this.baseUrl = config.baseUrl.replace(/\/$/, "");
+    this.connectionString = config.connectionString;
+    this.tools = config.tools || {};
+  }
+  headers() {
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${this.apiKey}`
+    };
+  }
+  toWireMessages(messages) {
+    return messages.map((m) => ({
+      id: Math.random().toString(36).slice(2),
+      role: m.role,
+      parts: [{ type: "text", text: m.content }]
+    }));
+  }
+  /** Serialize tool definitions for the API (strips execute functions) */
+  serializeTools() {
+    if (!Object.keys(this.tools).length) return void 0;
+    const serialized = {};
+    for (const [name, def] of Object.entries(this.tools)) {
+      serialized[name] = { description: def.description, parameters: def.parameters };
+    }
+    return serialized;
+  }
+  async chat(messages, options = {}) {
+    const { onToken, onComplete, onError, onToolCall, signal } = options;
+    const wireMessages = this.toWireMessages(messages);
+    const clientTools = this.serializeTools();
+    try {
+      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, signal });
+      onComplete?.(fullText);
+      return { text: fullText };
+    } catch (e) {
+      const error = e instanceof Error ? e : new Error(String(e));
+      onError?.(error);
+      throw error;
+    }
+  }
+  async chatLoop(wireMessages, clientTools, opts, maxRounds = 10) {
+    let fullText = "";
+    for (let round = 0; round < maxRounds; round++) {
+      const res = await fetch(`${this.baseUrl}/api/v1/chat`, {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({
+          messages: wireMessages,
+          connectionString: this.connectionString,
+          ...clientTools && { clientTools }
+        }),
+        signal: opts.signal
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: res.statusText }));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No response body");
+      const decoder = new TextDecoder();
+      let roundText = "";
+      let pendingToolCalls = [];
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        for (const line of chunk.split("\n")) {
+          if (line.startsWith("a:")) {
+            try {
+              const data = JSON.parse(line.slice(2));
+              if (data.type === "client_tool_call") {
+                pendingToolCalls.push({ id: data.id, name: data.name, args: data.args });
+                continue;
+              }
+            } catch {
+            }
+          }
+        }
+        const tokens = parseDataStreamChunk(chunk);
+        for (const token of tokens) {
+          roundText += token;
+          fullText += token;
+          opts.onToken?.(token);
+        }
+      }
+      if (!pendingToolCalls.length) return fullText;
+      const toolResults = [];
+      for (const tc of pendingToolCalls) {
+        const toolDef = this.tools[tc.name];
+        if (!toolDef) {
+          toolResults.push({ id: tc.id, name: tc.name, result: { error: `Tool "${tc.name}" not found on client` } });
+          continue;
+        }
+        try {
+          const result = await toolDef.execute(tc.args);
+          opts.onToolCall?.(tc.name, tc.args, result);
+          toolResults.push({ id: tc.id, name: tc.name, result });
+        } catch (e) {
+          const errResult = { error: e.message || String(e) };
+          opts.onToolCall?.(tc.name, tc.args, errResult);
+          toolResults.push({ id: tc.id, name: tc.name, result: errResult });
+        }
+      }
+      wireMessages.push({
+        id: Math.random().toString(36).slice(2),
+        role: "tool",
+        parts: toolResults.map((tr) => ({
+          type: "tool-result",
+          toolCallId: tr.id,
+          toolName: tr.name,
+          result: tr.result
+        }))
+      });
+    }
+    return fullText;
+  }
+  async getSchema() {
+    const res = await fetch(`${this.baseUrl}/api/v1/schema`, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({ connectionString: this.connectionString })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    return data.collections;
+  }
+};
+// Annotate the CommonJS export names for ESM import in node:
+0 && (module.exports = {
+  SyncAgentClient
+});

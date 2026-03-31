@@ -1,0 +1,36 @@
+{
+  "name": "@syncagent/react",
+  "version": "0.1.0",
+  "description": "SyncAgent React SDK — AI database chat widget & hooks",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0",
+    "@syncagent/js": ">=0.1.0"
+  },
+  "devDependencies": {
+    "@syncagent/js": "file:../js",
+    "@types/react": "^19.1.4",
+    "@types/react-dom": "^19.1.5",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.3"
+  },
+  "license": "MIT",
+  "keywords": ["syncagent", "ai", "database", "agent", "react", "chat", "widget"]
+}

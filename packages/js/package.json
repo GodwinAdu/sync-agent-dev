@@ -1,0 +1,26 @@
+{
+  "name": "@syncagent/js",
+  "version": "0.1.0",
+  "description": "SyncAgent JavaScript SDK — AI database agent for any app",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch"
+  },
+  "devDependencies": {
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.3"
+  },
+  "license": "MIT",
+  "keywords": ["syncagent", "ai", "database", "agent", "sdk", "chat"]
+}

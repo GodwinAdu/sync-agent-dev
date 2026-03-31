@@ -1,0 +1,570 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  generateNewApiKey,
+  updateProject,
+  deleteProject,
+  revokeApiKey,
+  renameApiKey,
+} from "@/lib/actions/project.action";
+import { ThemeToggle } from "@/app/_components/theme-toggle";
+import { AnalyticsPanel } from "../../_components/panels/analytics-panel";
+import { TeamPanel } from "../../_components/panels/team-panel";
+import { WebhooksPanel } from "../../_components/panels/webhooks-panel";
+
+interface ApiKey { id: string; prefix: string; name: string; createdAt: string; lastUsedAt: string | null }
+
+interface ProjectData {
+  id: string;
+  name: string;
+  dbType: string;
+  allowedOperations: string[];
+  plan: string;
+  requestsThisMonth: number;
+  keys: ApiKey[];
+  lastSchemaSync: string | null;
+  createdAt: string;
+  isOwner: boolean;
+  memberCount: number;
+  subscriptionStatus: string;
+  hasSubscription: boolean;
+}
+
+type Tab = "overview" | "keys" | "analytics" | "team" | "webhooks" | "billing" | "setup" | "settings";
+
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: "overview", label: "Overview", icon: "📋" },
+  { id: "keys", label: "API Keys", icon: "🔑" },
+  { id: "analytics", label: "Analytics", icon: "📊" },
+  { id: "team", label: "Team", icon: "👥" },
+  { id: "webhooks", label: "Webhooks", icon: "🔔" },
+  { id: "billing", label: "Billing", icon: "💳" },
+  { id: "setup", label: "Setup Guide", icon: "📖" },
+  { id: "settings", label: "Settings", icon: "⚙️" },
+];
+
+export function ProjectDetail({
+  user,
+  project: initialProject,
+}: {
+  user: { id: string; name: string; email: string };
+  project: ProjectData;
+}) {
+  const router = useRouter();
+  const [project, setProject] = useState(initialProject);
+  const [tab, setTab] = useState<Tab>("overview");
+  const [newKey, setNewKey] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+
+  // Settings form
+  const [editName, setEditName] = useState(project.name);
+  const [editOps, setEditOps] = useState(project.allowedOperations);
+  const [billingLoading, setBillingLoading] = useState<string | null>(null);
+
+  function showError(msg: string) {
+    setError(msg);
+    setTimeout(() => setError(""), 5000);
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/auth/login");
+  }
+
+  async function handleNewKey() {
+    setActionLoading("newkey");
+    try {
+      const result = await generateNewApiKey(project.id, "New Key");
+      if (result.success) {
+        setNewKey(result.apiKey!);
+        setProject((p) => ({
+          ...p,
+          keys: [...p.keys, { id: `new-${Date.now()}`, prefix: result.apiKey!.substring(0, 12), name: "New Key", createdAt: new Date().toISOString(), lastUsedAt: null }],
+        }));
+      } else showError(result.error || "Failed to generate key");
+    } catch { showError("Network error"); }
+    setActionLoading(null);
+  }
+
+  async function handleRevoke(keyId: string) {
+    if (!confirm("Revoke this API key? Any apps using it will stop working.")) return;
+    setActionLoading(`revoke-${keyId}`);
+    try {
+      const result = await revokeApiKey(project.id, keyId);
+      if (result.success) setProject((p) => ({ ...p, keys: p.keys.filter((k) => k.id !== keyId) }));
+      else showError(result.error || "Failed to revoke key");
+    } catch { showError("Network error"); }
+    setActionLoading(null);
+  }
+
+  async function handleRename(keyId: string) {
+    if (!renameValue.trim()) return;
+    setActionLoading(`rename-${keyId}`);
+    try {
+      const result = await renameApiKey(project.id, keyId, renameValue.trim());
+      if (result.success) {
+        setProject((p) => ({ ...p, keys: p.keys.map((k) => k.id === keyId ? { ...k, name: renameValue.trim() } : k) }));
+        setRenamingKey(null);
+      } else showError(result.error || "Failed to rename key");
+    } catch { showError("Network error"); }
+    setActionLoading(null);
+  }
+
+  async function handleSaveSettings() {
+    setActionLoading("settings");
+    try {
+      const result = await updateProject(project.id, { name: editName, allowedOperations: editOps });
+      if (result.success) setProject((p) => ({ ...p, name: editName, allowedOperations: editOps }));
+      else showError(result.error || "Failed to update");
+    } catch { showError("Network error"); }
+    setActionLoading(null);
+  }
+
+  async function handleDelete() {
+    if (!confirm("Delete this project permanently? This cannot be undone.")) return;
+    setActionLoading("delete");
+    try {
+      const result = await deleteProject(project.id);
+      if (result.success) router.push("/dashboard");
+      else showError("Failed to delete project");
+    } catch { showError("Network error"); }
+    setActionLoading(null);
+  }
+
+  const toggleOp = (op: string) =>
+    setEditOps((prev) => prev.includes(op) ? prev.filter((o) => o !== op) : [...prev, op]);
+
+  const dbColors: Record<string, string> = {
+    mongodb: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+    postgresql: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    mysql: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      {/* Nav */}
+      <nav className="sticky top-0 z-40 bg-[var(--background)]/80 backdrop-blur border-b border-[var(--border)]">
+        <div className="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center">
+          <div className="flex items-center gap-4">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">S</div>
+              <span className="font-bold text-lg">SyncAgent</span>
+            </Link>
+            <span className="text-[var(--muted-foreground)]">/</span>
+            <Link href="/dashboard" className="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Projects</Link>
+            <span className="text-[var(--muted-foreground)]">/</span>
+            <span className="text-sm font-medium">{project.name}</span>
+          </div>
+          <div className="flex items-center gap-4 text-sm">
+            <Link href="/docs" className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Docs</Link>
+            <ThemeToggle />
+            <div className="flex items-center gap-3 pl-4 border-l border-[var(--border)]">
+              <span className="text-[var(--muted-foreground)]">{user.name}</span>
+              <button onClick={handleLogout} className="text-[var(--muted-foreground)] hover:text-red-500 text-xs">Logout</button>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <div className="max-w-6xl mx-auto px-6 py-8">
+        {error && (
+          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl dark:bg-red-900/20 dark:border-red-800 flex items-center justify-between">
+            <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
+            <button onClick={() => setError("")} className="text-red-500 text-xs ml-4">✕</button>
+          </div>
+        )}
+
+        {newKey && (
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl dark:bg-amber-900/20 dark:border-amber-800">
+            <p className="font-semibold text-amber-800 dark:text-amber-200 text-sm mb-2">🔑 Copy your API key now — it won&apos;t be shown again</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 p-3 bg-white dark:bg-black rounded-lg text-sm font-mono break-all border">{newKey}</code>
+              <button onClick={() => navigator.clipboard.writeText(newKey)} className="px-4 py-2.5 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-700">Copy</button>
+            </div>
+            <button onClick={() => setNewKey(null)} className="mt-2 text-xs text-amber-600 hover:underline">Dismiss</button>
+          </div>
+        )}
+
+        <div className="flex gap-8">
+          {/* Sidebar */}
+          <div className="w-48 shrink-0">
+            <nav className="space-y-1 sticky top-24">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition ${
+                    tab === t.id
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium"
+                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]"
+                  }`}
+                >
+                  <span>{t.icon}</span>
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {/* Content */}
+          <div className="flex-1 min-w-0">
+            {/* Overview */}
+            {tab === "overview" && (
+              <div className="space-y-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500/10 to-teal-600/10 flex items-center justify-center text-emerald-600 font-bold text-lg">
+                    {project.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <h1 className="text-2xl font-bold">{project.name}</h1>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${dbColors[project.dbType] || ""}`}>{project.dbType}</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)] font-medium capitalize">{project.plan}</span>
+                      {!project.isOwner && <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 font-medium">Shared</span>}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {[
+                    { label: "Requests this month", value: project.requestsThisMonth.toLocaleString() },
+                    { label: "API Keys", value: project.keys.length.toString() },
+                    { label: "Team members", value: project.memberCount.toString() },
+                    { label: "Operations", value: project.allowedOperations.join(", ") },
+                  ].map((s) => (
+                    <div key={s.label} className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                      <p className="text-xs text-[var(--muted-foreground)]">{s.label}</p>
+                      <p className="text-lg font-semibold mt-1">{s.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                  <p className="text-sm font-medium mb-2">Quick info</p>
+                  <div className="grid grid-cols-2 gap-y-2 text-sm">
+                    <span className="text-[var(--muted-foreground)]">Created</span>
+                    <span>{new Date(project.createdAt).toLocaleDateString()}</span>
+                    <span className="text-[var(--muted-foreground)]">Last schema sync</span>
+                    <span>{project.lastSchemaSync ? new Date(project.lastSchemaSync).toLocaleDateString() : "Never"}</span>
+                    <span className="text-[var(--muted-foreground)]">Subscription</span>
+                    <span className="capitalize">{project.subscriptionStatus}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* API Keys */}
+            {tab === "keys" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-bold">API Keys</h2>
+                  <button onClick={handleNewKey} disabled={actionLoading === "newkey"}
+                    className="px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50">
+                    {actionLoading === "newkey" ? "Generating..." : "+ Generate Key"}
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {project.keys.map((k) => (
+                    <div key={k.id} className="flex items-center gap-3 p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                      <code className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">{k.prefix}...</code>
+                      <div className="flex-1 min-w-0">
+                        {renamingKey === k.id ? (
+                          <div className="flex items-center gap-2">
+                            <input value={renameValue} onChange={(e) => setRenameValue(e.target.value)}
+                              className="px-2 py-1 border border-[var(--border)] rounded text-sm bg-[var(--background)] w-48" autoFocus
+                              onKeyDown={(e) => { if (e.key === "Enter") handleRename(k.id); if (e.key === "Escape") setRenamingKey(null); }} />
+                            <button onClick={() => handleRename(k.id)} disabled={actionLoading === `rename-${k.id}`}
+                              className="text-sm text-emerald-600 hover:underline disabled:opacity-50">
+                              {actionLoading === `rename-${k.id}` ? "..." : "Save"}
+                            </button>
+                            <button onClick={() => setRenamingKey(null)} className="text-sm text-[var(--muted-foreground)] hover:underline">Cancel</button>
+                          </div>
+                        ) : (
+                          <span className="font-medium">{k.name}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-4 shrink-0 text-xs text-[var(--muted-foreground)]">
+                        <span>Created {new Date(k.createdAt).toLocaleDateString()}</span>
+                        {k.lastUsedAt && <span>Used {new Date(k.lastUsedAt).toLocaleDateString()}</span>}
+                      </div>
+                      {renamingKey !== k.id && (
+                        <div className="flex gap-3 shrink-0">
+                          <button onClick={() => { setRenamingKey(k.id); setRenameValue(k.name); }}
+                            className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Rename</button>
+                          <button onClick={() => handleRevoke(k.id)}
+                            disabled={actionLoading === `revoke-${k.id}` || project.keys.length <= 1}
+                            className="text-xs text-red-500 hover:text-red-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                            title={project.keys.length <= 1 ? "Cannot revoke the last key" : "Revoke"}>
+                            {actionLoading === `revoke-${k.id}` ? "..." : "Revoke"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {project.keys.length === 0 && (
+                  <p className="text-sm text-[var(--muted-foreground)] text-center py-8">No API keys. Generate one to get started.</p>
+                )}
+              </div>
+            )}
+
+            {/* Analytics */}
+            {tab === "analytics" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Analytics</h2>
+                <AnalyticsPanel projectId={project.id} />
+              </div>
+            )}
+
+            {/* Team */}
+            {tab === "team" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Team ({project.memberCount} member{project.memberCount !== 1 ? "s" : ""})</h2>
+                <TeamPanel projectId={project.id} isOwner={project.isOwner} />
+              </div>
+            )}
+
+            {/* Webhooks */}
+            {tab === "webhooks" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Webhooks</h2>
+                <WebhooksPanel projectId={project.id} />
+              </div>
+            )}
+
+            {/* Billing */}
+            {tab === "billing" && (
+              <div className="space-y-6">
+                <h2 className="text-xl font-bold">Billing</h2>
+
+                {/* Current plan */}
+                <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-[var(--muted-foreground)]">Current plan</p>
+                      <p className="text-2xl font-bold capitalize mt-1">{project.plan}</p>
+                    </div>
+                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium capitalize ${
+                      project.subscriptionStatus === "active"
+                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                        : "bg-[var(--muted)] text-[var(--muted-foreground)]"
+                    }`}>
+                      {project.subscriptionStatus}
+                    </span>
+                  </div>
+                  <div className="mt-3 text-sm text-[var(--muted-foreground)]">
+                    {project.plan === "free" && "100 requests/month · 5 collections"}
+                    {project.plan === "starter" && "5,000 requests/month · 20 collections"}
+                    {project.plan === "pro" && "50,000 requests/month · Unlimited collections"}
+                    {project.plan === "enterprise" && "Unlimited requests · Unlimited collections"}
+                  </div>
+                </div>
+
+                {/* Plan options */}
+                {project.isOwner && project.plan !== "enterprise" && (
+                  <div>
+                    <p className="text-sm font-medium mb-3">{project.plan === "free" ? "Upgrade your plan" : "Change plan"}</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {[
+                        { id: "starter", name: "Starter", price: "GH₵150", desc: "5,000 requests/mo · 20 collections", features: ["Email support", "Schema caching"] },
+                        { id: "pro", name: "Pro", price: "GH₵500", desc: "50,000 requests/mo · Unlimited collections", features: ["Priority support", "Advanced analytics"], popular: true },
+                      ].filter((p) => p.id !== project.plan).map((plan) => (
+                        <div key={plan.id} className={`p-5 border rounded-xl ${
+                          plan.popular ? "border-emerald-500 bg-emerald-500/5" : "border-[var(--border)] bg-[var(--card)]"
+                        }`}>
+                          {plan.popular && <p className="text-xs text-emerald-600 font-semibold mb-2">Most Popular</p>}
+                          <div className="flex items-baseline gap-1 mb-1">
+                            <span className="text-2xl font-bold">{plan.price}</span>
+                            <span className="text-sm text-[var(--muted-foreground)]">/month</span>
+                          </div>
+                          <p className="text-sm text-[var(--muted-foreground)] mb-3">{plan.desc}</p>
+                          <ul className="space-y-1.5 mb-4">
+                            {plan.features.map((f) => (
+                              <li key={f} className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+                                <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                                </svg>
+                                {f}
+                              </li>
+                            ))}
+                          </ul>
+                          <button
+                            onClick={async () => {
+                              setBillingLoading(plan.id);
+                              try {
+                                const res = await fetch("/api/billing/subscribe", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ plan: plan.id, projectId: project.id }),
+                                });
+                                const data = await res.json();
+                                if (data.url) window.location.href = data.url;
+                                else showError(data.error || "Failed to start checkout");
+                              } catch { showError("Network error"); }
+                              setBillingLoading(null);
+                            }}
+                            disabled={billingLoading === plan.id}
+                            className={`w-full py-2.5 rounded-lg text-sm font-semibold transition disabled:opacity-50 ${
+                              plan.popular
+                                ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white hover:opacity-90"
+                                : "border border-[var(--border)] hover:bg-[var(--muted)]"
+                            }`}
+                          >
+                            {billingLoading === plan.id ? "Redirecting..." : project.plan === "free" ? `Upgrade to ${plan.name}` : `Switch to ${plan.name}`}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Enterprise CTA */}
+                {project.isOwner && project.plan !== "enterprise" && (
+                  <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)] flex items-center justify-between">
+                    <div>
+                      <p className="font-medium">Enterprise</p>
+                      <p className="text-sm text-[var(--muted-foreground)]">Unlimited everything, SLA, dedicated support.</p>
+                    </div>
+                    <Link href="/contact" className="px-4 py-2 border border-[var(--border)] rounded-lg text-sm font-medium hover:bg-[var(--muted)]">Contact Sales</Link>
+                  </div>
+                )}
+
+                {/* Cancel subscription */}
+                {project.isOwner && project.hasSubscription && project.subscriptionStatus === "active" && (
+                  <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                    <p className="text-sm text-[var(--muted-foreground)] mb-3">Cancel your subscription to downgrade to the Free plan at the end of your billing cycle.</p>
+                    <button
+                      onClick={async () => {
+                        if (!confirm("Cancel subscription? Your project will downgrade to Free at the end of the billing cycle.")) return;
+                        setBillingLoading("cancel");
+                        try {
+                          const res = await fetch("/api/billing/manage", {
+                            method: "DELETE",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ projectId: project.id }),
+                          });
+                          const data = await res.json();
+                          if (data.success) {
+                            setProject((p) => ({ ...p, plan: "free", subscriptionStatus: "cancelled", hasSubscription: false }));
+                          } else showError(data.error || "Failed to cancel");
+                        } catch { showError("Network error"); }
+                        setBillingLoading(null);
+                      }}
+                      disabled={billingLoading === "cancel"}
+                      className="px-4 py-2 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-900/20 disabled:opacity-50"
+                    >
+                      {billingLoading === "cancel" ? "Cancelling..." : "Cancel Subscription"}
+                    </button>
+                  </div>
+                )}
+
+                {!project.isOwner && (
+                  <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                    <p className="text-sm text-[var(--muted-foreground)]">Only the project owner can manage billing.</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Setup Guide */}
+            {tab === "setup" && (
+              <div className="space-y-5">
+                <h2 className="text-xl font-bold">Setup Guide</h2>
+                <div>
+                  <p className="text-sm font-medium mb-2">Install the SDK</p>
+                  <pre className="p-3 bg-gray-900 text-gray-300 rounded-lg text-sm overflow-x-auto">npm install @syncagent/react @syncagent/js</pre>
+                </div>
+                <div>
+                  <p className="text-sm font-medium mb-2">React — Drop-in widget</p>
+                  <pre className="p-3 bg-gray-900 text-gray-300 rounded-lg text-xs overflow-x-auto">
+{`import { SyncAgentChat } from "@syncagent/react";
+
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+  }}
+/>`}
+                  </pre>
+                </div>
+                <div>
+                  <p className="text-sm font-medium mb-2">Node.js / Backend</p>
+                  <pre className="p-3 bg-gray-900 text-gray-300 rounded-lg text-xs overflow-x-auto">
+{`import { SyncAgentClient } from "@syncagent/js";
+
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+});
+
+const result = await agent.chat([
+  { role: "user", content: "Show all active users" }
+]);`}
+                  </pre>
+                </div>
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-lg">
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                    🔒 Your database URL is sent directly from your app to our API at runtime — it&apos;s never stored on our servers.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Settings */}
+            {tab === "settings" && (
+              <div className="space-y-6">
+                <h2 className="text-xl font-bold">Settings</h2>
+
+                {project.isOwner ? (
+                  <>
+                    <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)] space-y-4">
+                      <div>
+                        <label className="block text-sm font-medium mb-1">Project Name</label>
+                        <input value={editName} onChange={(e) => setEditName(e.target.value)}
+                          className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm" />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-2">Allowed Operations</label>
+                        <div className="flex gap-3 flex-wrap">
+                          {["read", "create", "update", "delete"].map((op) => (
+                            <label key={op} className="flex items-center gap-2 text-sm cursor-pointer">
+                              <input type="checkbox" checked={editOps.includes(op)} onChange={() => toggleOp(op)} className="rounded" />
+                              <span className="capitalize">{op}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <button onClick={handleSaveSettings} disabled={actionLoading === "settings"}
+                        className="px-5 py-2.5 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50">
+                        {actionLoading === "settings" ? "Saving..." : "Save Changes"}
+                      </button>
+                    </div>
+
+                    <div className="p-5 border border-red-200 dark:border-red-800 rounded-xl bg-red-50 dark:bg-red-900/10">
+                      <h3 className="font-semibold text-red-700 dark:text-red-400 mb-2">Danger Zone</h3>
+                      <p className="text-sm text-red-600 dark:text-red-400 mb-4">Deleting this project will revoke all API keys and remove all team members. This cannot be undone.</p>
+                      <button onClick={handleDelete} disabled={actionLoading === "delete"}
+                        className="px-5 py-2.5 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50">
+                        {actionLoading === "delete" ? "Deleting..." : "Delete Project"}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                    <p className="text-sm text-[var(--muted-foreground)]">Only the project owner can modify settings.</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

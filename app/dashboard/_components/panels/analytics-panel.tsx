@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getProjectAnalytics } from "@/lib/actions/analytics.action";
+
+interface DailyData { date: string; count: number; errors: number; avgLatency: number }
+interface ErrorEntry { id: string; timestamp: string; status: number; latencyMs: number; error: string | null; toolsUsed: string[] }
+interface Summary { totalRequests: number; totalErrors: number; avgLatency: number; requestsThisMonth: number; monthlyLimit: number | null; plan: string }
+
+export function AnalyticsPanel({ projectId }: { projectId: string }) {
+  const [daily, setDaily] = useState<DailyData[]>([]);
+  const [errors, setErrors] = useState<ErrorEntry[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<"chart" | "errors">("chart");
+
+  useEffect(() => {
+    getProjectAnalytics(projectId).then((res) => {
+      if (res.success && res.data) {
+        setDaily(res.data.daily);
+        setErrors(res.data.errors);
+        setSummary(res.data.summary);
+      }
+      setLoading(false);
+    });
+  }, [projectId]);
+
+  if (loading) return <p className="text-sm text-[var(--muted-foreground)] py-6 text-center">Loading analytics...</p>;
+  if (!summary) return <p className="text-sm text-[var(--muted-foreground)] py-6 text-center">No data yet.</p>;
+
+  const maxCount = Math.max(...daily.map((d) => d.count), 1);
+  const usagePct = summary.monthlyLimit ? Math.min((summary.requestsThisMonth / summary.monthlyLimit) * 100, 100) : 0;
+
+  return (
+    <div className="space-y-4">
+      {/* Summary cards */}
+      <div className="grid grid-cols-4 gap-3">
+        {[
+          { label: "Requests (30d)", value: summary.totalRequests.toLocaleString() },
+          { label: "Errors (30d)", value: summary.totalErrors.toLocaleString() },
+          { label: "Avg Latency", value: `${summary.avgLatency}ms` },
+          { label: "This Month", value: summary.monthlyLimit ? `${summary.requestsThisMonth} / ${summary.monthlyLimit.toLocaleString()}` : `${summary.requestsThisMonth}` },
+        ].map((c) => (
+          <div key={c.label} className="p-3 bg-[var(--background)] border border-[var(--border)] rounded-lg">
+            <p className="text-xs text-[var(--muted-foreground)]">{c.label}</p>
+            <p className="text-lg font-semibold mt-1">{c.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Usage bar */}
+      {summary.monthlyLimit && (
+        <div>
+          <div className="flex justify-between text-xs text-[var(--muted-foreground)] mb-1">
+            <span>Monthly usage</span>
+            <span>{Math.round(usagePct)}%</span>
+          </div>
+          <div className="h-2 bg-[var(--muted)] rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${usagePct >= 90 ? "bg-red-500" : usagePct >= 70 ? "bg-amber-500" : "bg-emerald-500"}`}
+              style={{ width: `${usagePct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex gap-4 border-b border-[var(--border)]">
+        {(["chart", "errors"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`pb-2 text-sm font-medium border-b-2 transition ${tab === t ? "border-emerald-500 text-[var(--foreground)]" : "border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}`}
+          >
+            {t === "chart" ? "Request History" : `Errors (${errors.length})`}
+          </button>
+        ))}
+      </div>
+
+      {tab === "chart" ? (
+        daily.length === 0 ? (
+          <p className="text-sm text-[var(--muted-foreground)] text-center py-6">No requests in the last 30 days.</p>
+        ) : (
+          <div className="flex items-end gap-1 h-32">
+            {daily.map((d) => (
+              <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group relative">
+                <div
+                  className="w-full bg-emerald-500/80 rounded-t hover:bg-emerald-500 transition-colors min-h-[2px]"
+                  style={{ height: `${(d.count / maxCount) * 100}%` }}
+                />
+                {d.errors > 0 && (
+                  <div
+                    className="w-full bg-red-500/80 rounded-t absolute bottom-0"
+                    style={{ height: `${(d.errors / maxCount) * 100}%` }}
+                  />
+                )}
+                <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition z-10">
+                  {d.date}: {d.count} req{d.errors > 0 ? `, ${d.errors} err` : ""}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        errors.length === 0 ? (
+          <p className="text-sm text-[var(--muted-foreground)] text-center py-6">No errors 🎉</p>
+        ) : (
+          <div className="space-y-2 max-h-64 overflow-y-auto">
+            {errors.map((e) => (
+              <div key={e.id} className="p-3 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-mono text-red-500">{e.status}</span>
+                  <span className="text-[var(--muted-foreground)]">{new Date(e.timestamp).toLocaleString()}</span>
+                </div>
+                {e.error && <p className="text-[var(--muted-foreground)] truncate">{e.error}</p>}
+              </div>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
