@@ -106,16 +106,22 @@ export async function POST(request: Request) {
             instrumentedTools[name] = {
               ...toolDef,
               execute: async (args: any) => {
-                const label = name === "query_documents"   ? `Querying ${args.collection}...`
-                            : name === "count_documents"   ? `Counting ${args.collection}...`
+                const label = name === "query_documents"     ? `Querying ${args.collection}...`
+                            : name === "count_documents"     ? `Counting ${args.collection}...`
                             : name === "aggregate_documents" ? `Aggregating ${args.collection}...`
-                            : name === "create_document"   ? `Creating record in ${args.collection}...`
-                            : name === "update_document"   ? `Updating ${args.collection}...`
-                            : name === "delete_document"   ? `Deleting from ${args.collection}...`
-                            : name === "get_schema"        ? "Reading schema..."
+                            : name === "create_document"     ? `Creating record in ${args.collection}...`
+                            : name === "update_document"     ? `Updating ${args.collection}...`
+                            : name === "delete_document"     ? `Deleting from ${args.collection}...`
+                            : name === "get_schema"          ? "Reading schema..."
                             : `Running ${name}...`;
                 controller.enqueue(encoder.encode(statusLine("querying", label)));
-                return toolDef.execute(args);
+                const result = await toolDef.execute(args);
+                // Emit structured data for read tools
+                if (result?.success && result?.data && ["query_documents","aggregate_documents"].includes(name)) {
+                  const dataLine = `\n__sa_data:${JSON.stringify({ tool: name, collection: args.collection, data: result.data, count: result.count })}\n`;
+                  controller.enqueue(encoder.encode(dataLine));
+                }
+                return result;
               },
             };
           }

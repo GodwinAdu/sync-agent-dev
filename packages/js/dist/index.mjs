@@ -1,5 +1,6 @@
 // src/stream.ts
 var STATUS_PREFIX = "__sa_status:";
+var DATA_PREFIX = "__sa_data:";
 function parseChunkFull(chunk) {
   return parseChunk(chunk);
 }
@@ -7,6 +8,7 @@ function parseChunk(chunk) {
   if (!chunk) return { tokens: [] };
   const tokens = [];
   let status;
+  let data;
   const lines = chunk.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -14,6 +16,13 @@ function parseChunk(chunk) {
     if (trimmed.startsWith(STATUS_PREFIX)) {
       try {
         status = JSON.parse(trimmed.slice(STATUS_PREFIX.length));
+      } catch {
+      }
+      continue;
+    }
+    if (trimmed.startsWith(DATA_PREFIX)) {
+      try {
+        data = JSON.parse(trimmed.slice(DATA_PREFIX.length));
       } catch {
       }
       continue;
@@ -33,11 +42,11 @@ function parseChunk(chunk) {
     }
     tokens.push(line + (i < lines.length - 1 ? "\n" : ""));
   }
-  return { tokens, status };
+  return { tokens, status, data };
 }
 
 // src/client.ts
-var SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
+var SYNCAGENT_API_URL = "https://syncagent.dev";
 var SyncAgentClient = class {
   constructor(config) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
@@ -53,14 +62,22 @@ var SyncAgentClient = class {
       Authorization: `Bearer ${this.apiKey}`
     };
   }
-  toWireMessages(messages) {
-    return messages.map((m) => ({
+  toWireMessages(messages, context) {
+    const wire = messages.map((m) => ({
       id: Math.random().toString(36).slice(2),
       role: m.role,
       parts: [{ type: "text", text: m.content }]
     }));
+    if (context && Object.keys(context).length > 0) {
+      const last = wire[wire.length - 1];
+      if (last?.role === "user") {
+        last.parts[0].text += `
+
+[Context: ${JSON.stringify(context)}]`;
+      }
+    }
+    return wire;
   }
-  /** Serialize tool definitions for the API (strips execute functions) */
   serializeTools() {
     if (!Object.keys(this.tools).length) return void 0;
     const serialized = {};
@@ -70,11 +87,11 @@ var SyncAgentClient = class {
     return serialized;
   }
   async chat(messages, options = {}) {
-    const { onToken, onComplete, onError, onToolCall, onStatus, signal } = options;
-    const wireMessages = this.toWireMessages(messages);
+    const { onToken, onComplete, onError, onToolCall, onStatus, onData, signal, context } = options;
+    const wireMessages = this.toWireMessages(messages, context);
     const clientTools = this.serializeTools();
     try {
-      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, signal });
+      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, onData, signal });
       onComplete?.(fullText);
       return { text: fullText };
     } catch (e) {
@@ -108,14 +125,15 @@ var SyncAgentClient = class {
         const { done, value } = await reader.read();
         if (done) break;
         const chunk = decoder.decode(value, { stream: true });
-        const { tokens, status } = parseChunkFull(chunk);
+        const { tokens, status, data } = parseChunkFull(chunk);
         if (status) opts.onStatus?.(status.step, status.label);
+        if (data) opts.onData?.(data);
         for (const line of chunk.split("\n")) {
           if (line.startsWith("a:")) {
             try {
-              const data = JSON.parse(line.slice(2));
-              if (data.type === "client_tool_call") {
-                pendingToolCalls.push({ id: data.id, name: data.name, args: data.args });
+              const data2 = JSON.parse(line.slice(2));
+              if (data2.type === "client_tool_call") {
+                pendingToolCalls.push({ id: data2.id, name: data2.name, args: data2.args });
               }
             } catch {
             }

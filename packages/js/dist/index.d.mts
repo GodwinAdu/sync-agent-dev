@@ -20,12 +20,25 @@ interface Message {
     role: "user" | "assistant";
     content: string;
 }
+/** Structured data returned from a DB tool call */
+interface ToolData {
+    /** The tool that produced this data */
+    tool: string;
+    /** Collection/table that was queried */
+    collection: string;
+    /** Raw result rows/documents */
+    data: Record<string, any>[];
+    /** Total count if available */
+    count?: number;
+}
 interface ChatOptions {
     onToken?: (token: string) => void;
     onComplete?: (text: string) => void;
     onError?: (error: Error) => void;
     onToolCall?: (toolName: string, args: Record<string, any>, result: any) => void;
     onStatus?: (step: string, label: string) => void;
+    /** Called whenever a DB tool returns structured data */
+    onData?: (data: ToolData) => void;
     signal?: AbortSignal;
 }
 interface ChatResult {
@@ -50,11 +63,12 @@ declare class SyncAgentClient {
     constructor(config: SyncAgentConfig);
     private headers;
     private toWireMessages;
-    /** Serialize tool definitions for the API (strips execute functions) */
     private serializeTools;
-    chat(messages: Message[], options?: ChatOptions): Promise<ChatResult>;
+    chat(messages: Message[], options?: ChatOptions & {
+        context?: Record<string, any>;
+    }): Promise<ChatResult>;
     private chatLoop;
     getSchema(): Promise<CollectionSchema[]>;
 }
 
-export { type ChatOptions, type ChatResult, type CollectionSchema, type Message, type SchemaField, SyncAgentClient, type SyncAgentConfig, type ToolDefinition, type ToolParameter };
+export { type ChatOptions, type ChatResult, type CollectionSchema, type Message, type SchemaField, SyncAgentClient, type SyncAgentConfig, type ToolData, type ToolDefinition, type ToolParameter };

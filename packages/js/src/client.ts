@@ -1,7 +1,7 @@
-import type { SyncAgentConfig, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition } from "./types";
+import type { SyncAgentConfig, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition, ToolData } from "./types";
 import { parseChunkFull } from "./stream";
 
-const SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
+const SYNCAGENT_API_URL = "https://syncagent.dev";
 
 export class SyncAgentClient {
   private apiKey: string;
@@ -25,15 +25,22 @@ export class SyncAgentClient {
     };
   }
 
-  private toWireMessages(messages: Message[]) {
-    return messages.map((m) => ({
+  private toWireMessages(messages: Message[], context?: Record<string, any>) {
+    const wire = messages.map((m) => ({
       id: Math.random().toString(36).slice(2),
       role: m.role,
       parts: [{ type: "text", text: m.content }],
     }));
+    // Inject context as a system-level note on the last user message
+    if (context && Object.keys(context).length > 0) {
+      const last = wire[wire.length - 1];
+      if (last?.role === "user") {
+        last.parts[0].text += `\n\n[Context: ${JSON.stringify(context)}]`;
+      }
+    }
+    return wire;
   }
 
-  /** Serialize tool definitions for the API (strips execute functions) */
   private serializeTools() {
     if (!Object.keys(this.tools).length) return undefined;
     const serialized: Record<string, { description: string; inputSchema: Record<string, any> }> = {};
@@ -43,13 +50,16 @@ export class SyncAgentClient {
     return serialized;
   }
 
-  async chat(messages: Message[], options: ChatOptions = {}): Promise<ChatResult> {
-    const { onToken, onComplete, onError, onToolCall, onStatus, signal } = options;
-    const wireMessages = this.toWireMessages(messages);
+  async chat(
+    messages: Message[],
+    options: ChatOptions & { context?: Record<string, any> } = {}
+  ): Promise<ChatResult> {
+    const { onToken, onComplete, onError, onToolCall, onStatus, onData, signal, context } = options;
+    const wireMessages = this.toWireMessages(messages, context);
     const clientTools = this.serializeTools();
 
     try {
-      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, signal });
+      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, onData, signal });
       onComplete?.(fullText);
       return { text: fullText };
     } catch (e: any) {
@@ -62,7 +72,13 @@ export class SyncAgentClient {
   private async chatLoop(
     wireMessages: any[],
     clientTools: Record<string, any> | undefined,
-    opts: { onToken?: (t: string) => void; onToolCall?: (name: string, args: any, result: any) => void; onStatus?: (step: string, label: string) => void; signal?: AbortSignal },
+    opts: {
+      onToken?: (t: string) => void;
+      onToolCall?: (name: string, args: any, result: any) => void;
+      onStatus?: (step: string, label: string) => void;
+      onData?: (data: ToolData) => void;
+      signal?: AbortSignal;
+    },
     maxRounds = 10,
   ): Promise<string> {
     let fullText = "";
@@ -95,12 +111,11 @@ export class SyncAgentClient {
         if (done) break;
 
         const chunk = decoder.decode(value, { stream: true });
-        const { tokens, status } = parseChunkFull(chunk);
+        const { tokens, status, data } = parseChunkFull(chunk);
 
-        // Fire status event
         if (status) opts.onStatus?.(status.step, status.label);
+        if (data)   opts.onData?.(data);
 
-        // Check for client tool call markers
         for (const line of chunk.split("\n")) {
           if (line.startsWith("a:")) {
             try {

@@ -24,12 +24,26 @@ export interface Message {
   content: string;
 }
 
+/** Structured data returned from a DB tool call */
+export interface ToolData {
+  /** The tool that produced this data */
+  tool: string;
+  /** Collection/table that was queried */
+  collection: string;
+  /** Raw result rows/documents */
+  data: Record<string, any>[];
+  /** Total count if available */
+  count?: number;
+}
+
 export interface ChatOptions {
   onToken?: (token: string) => void;
   onComplete?: (text: string) => void;
   onError?: (error: Error) => void;
   onToolCall?: (toolName: string, args: Record<string, any>, result: any) => void;
   onStatus?: (step: string, label: string) => void;
+  /** Called whenever a DB tool returns structured data */
+  onData?: (data: ToolData) => void;
   signal?: AbortSignal;
 }
 

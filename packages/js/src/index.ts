@@ -8,4 +8,5 @@ export type {
   SchemaField,
   ToolDefinition,
   ToolParameter,
+  ToolData,
 } from "./types";

@@ -1,9 +1,13 @@
 import { useState, useCallback, useRef } from "react";
-import { SyncAgentClient, type Message } from "@syncagent/js";
+import { SyncAgentClient, type Message, type ToolData } from "@syncagent/js";
 import { useSyncAgentClient } from "./provider";
 
 interface UseSyncAgentOptions {
   client?: SyncAgentClient;
+  /** Extra context injected into every message */
+  context?: Record<string, any>;
+  /** Called when a DB tool returns structured data */
+  onData?: (data: ToolData) => void;
 }
 
 export function useSyncAgent(options: UseSyncAgentOptions = {}) {
@@ -19,6 +23,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [status, setStatus] = useState<{ step: string; label: string } | null>(null);
+  const [lastData, setLastData] = useState<ToolData | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const sendMessage = useCallback(
@@ -31,6 +36,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
       setIsLoading(true);
       setError(null);
       setStatus(null);
+      setLastData(null);
 
       const placeholder: Message = { role: "assistant", content: "" };
       setMessages([...updated, placeholder]);
@@ -40,8 +46,13 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
       try {
         await client.chat(updated, {
           signal: abortRef.current.signal,
-          onStatus: (step, label) => setStatus({ step, label }),
-          onToken: (token) => {
+          context: options.context,
+          onStatus: (step: string, label: string) => setStatus({ step, label }),
+          onData: (data: any) => {
+            setLastData(data);
+            options.onData?.(data);
+          },
+          onToken: (token: string) => {
             placeholder.content += token;
             setMessages((prev) => {
               const next = [...prev];
@@ -49,7 +60,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
               return next;
             });
           },
-          onComplete: (text) => {
+          onComplete: (text: string) => {
             setStatus(null);
             setMessages((prev) => {
               const next = [...prev];
@@ -57,7 +68,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
               return next;
             });
           },
-        });
+        } as any);
       } catch (e: any) {
         if (e.name !== "AbortError") {
           const err = e instanceof Error ? e : new Error(String(e));
@@ -73,7 +84,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
         abortRef.current = null;
       }
     },
-    [client, messages, isLoading]
+    [client, messages, isLoading, options.context]
   );
 
   const stop = useCallback(() => { abortRef.current?.abort(); }, []);
@@ -84,7 +95,8 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
     setError(null);
     setIsLoading(false);
     setStatus(null);
+    setLastData(null);
   }, []);
 
-  return { messages, isLoading, error, status, sendMessage, stop, reset };
+  return { messages, isLoading, error, status, lastData, sendMessage, stop, reset };
 }
