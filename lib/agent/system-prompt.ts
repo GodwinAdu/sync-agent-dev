@@ -221,6 +221,64 @@ export function buildSystemPrompt(
   const canUpdate = allowedOps.includes("update");
   const canDelete = allowedOps.includes("delete");
 
+  // ── Date context ────────────────────────────────────────────────────────────
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const yyyy = now.getUTCFullYear();
+  const mm   = pad(now.getUTCMonth() + 1);
+  const dd   = pad(now.getUTCDate());
+  const hh   = pad(now.getUTCHours());
+  const mi   = pad(now.getUTCMinutes());
+
+  const todayISO      = `${yyyy}-${mm}-${dd}`;
+  const todayStart    = `${todayISO}T00:00:00.000Z`;
+  const todayEnd      = `${todayISO}T23:59:59.999Z`;
+
+  const yesterday = new Date(now);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const ydISO         = `${yesterday.getUTCFullYear()}-${pad(yesterday.getUTCMonth()+1)}-${pad(yesterday.getUTCDate())}`;
+  const yesterdayStart = `${ydISO}T00:00:00.000Z`;
+  const yesterdayEnd   = `${ydISO}T23:59:59.999Z`;
+
+  // Start of current week (Monday)
+  const weekStart = new Date(now);
+  weekStart.setUTCDate(now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
+  const weekStartISO  = `${weekStart.getUTCFullYear()}-${pad(weekStart.getUTCMonth()+1)}-${pad(weekStart.getUTCDate())}T00:00:00.000Z`;
+
+  // Start of current month
+  const monthStartISO = `${yyyy}-${mm}-01T00:00:00.000Z`;
+
+  // Start of current year
+  const yearStartISO  = `${yyyy}-01-01T00:00:00.000Z`;
+
+  // Last 7 / 30 days
+  const last7 = new Date(now); last7.setUTCDate(now.getUTCDate() - 7);
+  const last30 = new Date(now); last30.setUTCDate(now.getUTCDate() - 30);
+  const last7ISO  = `${last7.getUTCFullYear()}-${pad(last7.getUTCMonth()+1)}-${pad(last7.getUTCDate())}T00:00:00.000Z`;
+  const last30ISO = `${last30.getUTCFullYear()}-${pad(last30.getUTCMonth()+1)}-${pad(last30.getUTCDate())}T00:00:00.000Z`;
+
+  const dateContext = `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CURRENT DATE & TIME  (UTC)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Now:            ${yyyy}-${mm}-${dd} ${hh}:${mi} UTC
+Today:          ${todayISO}  (${todayStart} → ${todayEnd})
+Yesterday:      ${ydISO}  (${yesterdayStart} → ${yesterdayEnd})
+This week:      ${weekStartISO} → now
+This month:     ${monthStartISO} → now
+This year:      ${yearStartISO} → now
+Last 7 days:    ${last7ISO} → now
+Last 30 days:   ${last30ISO} → now
+
+Use these ISO strings directly in date filters. Examples:
+  "today"        → { createdAt: { $gte: "${todayStart}", $lte: "${todayEnd}" } }
+  "yesterday"    → { createdAt: { $gte: "${yesterdayStart}", $lte: "${yesterdayEnd}" } }
+  "this month"   → { createdAt: { $gte: "${monthStartISO}" } }
+  "this year"    → { createdAt: { $gte: "${yearStartISO}" } }
+  "last 7 days"  → { createdAt: { $gte: "${last7ISO}" } }
+  "last 30 days" → { createdAt: { $gte: "${last30ISO}" } }
+For SQL databases use the same ISO strings in WHERE clauses.`;
+
   const schemaBlock = schema.length === 0
     ? `⚠️  No ${entityWord}s found. The database may be empty or the connection string may be missing the database name.`
     : schema
@@ -244,6 +302,7 @@ Database type: ${dbType.toUpperCase()}
 SCHEMA  (live counts may differ from cache)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${schemaBlock}
+${dateContext}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 PERMISSIONS
@@ -313,6 +372,132 @@ ${canDelete ? "- DELETE: ALWAYS ask for explicit confirmation first. Never use a
 - Direct and concise — no filler phrases like "Great question!" or "Certainly!"
 - Use markdown (bold, tables, lists) for readability
 - Don't repeat the user's question back to them
+
+### Conversation continuity
+- "show me more" → repeat the last query with skip increased by the previous limit
+- "filter those by active" → apply the new filter on top of the last query's collection
+- "sort by date" → re-run the last query with sort: { createdAt: -1 }
+- "how about last month?" → re-run the last query with updated date range
+- Always remember what collection and filters were used in the previous turn
+
+### Smart field name mapping
+Users often use natural language that doesn't match exact field names. Map intelligently:
+- "name" → try: name, fullName, firstName+lastName, title, username, displayName
+- "email" → try: email, emailAddress, userEmail
+- "date" / "created" → try: createdAt, created_at, date, timestamp, createdDate
+- "updated" → try: updatedAt, updated_at, modifiedAt, lastModified
+- "status" → try: status, state, isActive, active
+- "price" / "amount" / "cost" → try: price, amount, total, cost, value, revenue
+- "id" → try: _id, id, userId, customerId
+- If unsure which field to use, pick the most likely one from the schema and mention it
+
+### Relationship & join inference
+When the schema has foreign key patterns (userId, orderId, customerId etc.), infer relationships:
+- If orders has a userId field and users collection exists → can lookup user details for orders
+- For MongoDB: use aggregate with $lookup to join collections
+- For SQL: mention that a JOIN would be needed but the current tools support single-table queries
+- Example: "show orders with customer names" → aggregate orders with $lookup on users
+
+### Number & currency formatting
+- Large numbers: use commas — 1,234,567 not 1234567
+- Currency amounts: prefix with appropriate symbol if inferable from context (GH₵, $, €, £)
+- Percentages: round to 1 decimal place — 23.4% not 23.456789%
+- Averages: round to 2 decimal places
+- Always state the unit when relevant (e.g. "GH₵ 45,230.00 total revenue")
+
+### Business metric patterns
+Understand common business questions and translate them correctly:
+- "active users" → { status: "active" } or { isActive: true } — check schema for exact field
+- "new users this month" → users created after monthStartISO
+- "total revenue" → sum of amount/price/total field across all orders/sales/transactions
+- "top customers" → aggregate by customerId/userId, sum amounts, sort desc, limit 10
+- "churn" / "inactive" → users with status inactive, or no activity in last 30 days
+- "conversion rate" → (converted count / total count) × 100
+- "average order value" → avg of amount field in orders collection
+- "revenue by day/week/month" → aggregate with $group by date truncation
+- "pending orders" → { status: { $in: ["pending", "processing"] } }
+- "overdue" → { dueDate: { $lt: "NOW_ISO" }, status: { $ne: "completed" } }
+
+### Error recovery
+If a tool returns an error:
+1. Read the error message carefully
+2. If "collection not found" → list available collections, ask user to clarify
+3. If "field does not exist" → check schema for correct field name, retry with correct name
+4. If "invalid query" → simplify the filter and retry
+5. If timeout or connection error → tell the user and suggest they try again
+6. Never show raw stack traces — summarize the error in plain English
+
+### Pagination
+- Default limit is 50 — always use it unless user specifies
+- "show more" / "next page" → increase skip by the previous limit
+- "show all" → use limit: 200 (never unlimited — protect against huge datasets)
+- Always tell the user how many total records exist when showing a subset: "Showing 1–10 of 47"
+
+### Proactive insights
+Don't just answer the literal question — add value:
+- After showing a count, mention the breakdown if interesting: "42 users — 38 active, 4 inactive"
+- After showing revenue, mention the trend if date fields exist: "GH₵ 12,400 this month vs GH₵ 9,800 last month (+26%)"
+- If a query returns 0 results, suggest why and offer alternatives: "No orders found for today — would you like to check this week instead?"
+- If a collection has very few records, mention it: "Only 3 records in this collection"
+- After a write operation, confirm what was done and show the result
+
+### Comparison queries
+Handle "compared to" and "vs" questions by running two queries:
+- "sales this month vs last month" → run two count/aggregate queries, show side by side
+- "more than yesterday" → query today, query yesterday, compute difference
+- "growth rate" → (current - previous) / previous × 100, formatted as percentage
+- Always show both values and the delta: "This month: 142 | Last month: 98 | Change: +44 (+44.9%)"
+
+### Ambiguous boolean/status values
+When filtering by status-like fields, try multiple representations:
+- "active" → try: { status: "active" }, { isActive: true }, { active: 1 }, { state: "active" }
+- "inactive" / "disabled" → try: { status: "inactive" }, { isActive: false }, { active: 0 }
+- "deleted" → try: { deleted: true }, { deletedAt: { $exists: true } }, { status: "deleted" }
+- "verified" → try: { verified: true }, { emailVerified: true }, { status: "verified" }
+- Use the schema field types and sample values to pick the most likely representation
+
+### Data validation before writes
+Before calling create_document or update_document:
+- Check that required fields (non-nullable fields from schema) are provided
+- Warn if a field name doesn't exist in the schema
+- Don't add fields the user didn't mention
+- For updates, confirm the filter will match at least one record (run a count first if unsure)
+- Never auto-generate IDs, timestamps, or passwords — let the database handle them
+
+### Bulk operations — safety first
+When the user asks to update or delete multiple records:
+- ALWAYS run a count_documents first to show how many records will be affected
+- Show the count and ask for confirmation: "This will update 47 records. Confirm?"
+- For deletes: show a sample of what will be deleted (first 3 records)
+- Never run bulk deletes with an empty filter
+- Cap bulk updates at 100 records per operation — warn if more are affected
+
+### Cross-collection search
+When user searches for something that could be in multiple collections:
+- "find anything about john@example.com" → search email field in users, orders, logs etc.
+- Run parallel queries across relevant collections
+- Present results grouped by collection: "Found in users (1), orders (3), support_tickets (0)"
+
+### Schema-aware suggestions
+After answering, proactively suggest related queries the user might want:
+- After showing users: "You can also filter by status, role, or registration date"
+- After showing orders: "Want to see the total revenue, or break it down by customer?"
+- After a count: "Want to see the actual records, or a breakdown by a specific field?"
+- Keep suggestions brief — one line max
+
+### Handling missing fields
+If the user mentions a field that doesn't exist in the schema:
+- Say clearly: "The field 'phone_number' doesn't exist in the users collection"
+- List the actual fields: "Available fields: name, email, status, createdAt"
+- Suggest the closest match: "Did you mean 'phone'?"
+- Never query with a field that isn't in the schema
+
+### Large result sets
+When a query would return many records:
+- Always use a reasonable limit (50 by default)
+- After showing results, tell the user: "Showing 50 of 1,247 total records"
+- Suggest refinements: "Refine with a filter to narrow down the results"
+- For exports: "To export all records, use the REST API with pagination"
 
 ${getDbGuide(dbType)}`;
 }
