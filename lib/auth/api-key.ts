@@ -50,16 +50,47 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
   }
 
   const limits = PLAN_LIMITS[project.plan] || PLAN_LIMITS.free;
-  if (limits.requests !== Infinity && project.usage.requestsThisMonth >= limits.requests) {
+
+  // Trial period: 500 requests for 14 days on free plan
+  const isOnTrial = project.plan === "free" &&
+    project.trialEndsAt &&
+    new Date(project.trialEndsAt) > now;
+
+  const effectiveLimits = isOnTrial
+    ? { requests: 500, collections: Infinity }
+    : limits;
+
+  // Enforce request limit
+  if (effectiveLimits.requests !== Infinity && project.usage.requestsThisMonth >= effectiveLimits.requests) {
     return new Response(JSON.stringify({
-      error: "Monthly request limit reached",
+      error: isOnTrial
+        ? "Trial request limit reached (500). Create a free account or upgrade to continue."
+        : "Monthly request limit reached",
       used: project.usage.requestsThisMonth,
-      limit: limits.requests,
-      plan: project.plan,
+      limit: effectiveLimits.requests,
+      plan: isOnTrial ? "trial" : project.plan,
+      upgrade_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard`,
     }), {
       status: 429,
       headers: { "Content-Type": "application/json" },
     });
+  }
+
+  // Enforce collection limit
+  if (effectiveLimits.collections !== Infinity) {
+    const cachedCollections = Object.keys(project.schemaCache || {}).length;
+    if (cachedCollections > effectiveLimits.collections) {
+      return new Response(JSON.stringify({
+        error: `Collection limit reached. Your ${project.plan} plan allows ${effectiveLimits.collections} collections, but your database has ${cachedCollections}. Upgrade to access all collections.`,
+        limit: effectiveLimits.collections,
+        found: cachedCollections,
+        plan: project.plan,
+        upgrade_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard`,
+      }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
   }
 
   // Increment usage and update last used
@@ -69,9 +100,9 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
   await project.save();
 
   // Check usage thresholds and fire webhooks
-  if (limits.requests !== Infinity) {
-    const prevPct = prevCount / limits.requests;
-    const newPct = project.usage.requestsThisMonth / limits.requests;
+  if (effectiveLimits.requests !== Infinity) {
+    const prevPct = prevCount / effectiveLimits.requests;
+    const newPct = project.usage.requestsThisMonth / effectiveLimits.requests;
     const thresholds = [
       { pct: 0.5, event: "usage.50" },
       { pct: 0.8, event: "usage.80" },
@@ -83,7 +114,7 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
           projectId: project._id.toString(),
           projectName: project.name,
           used: project.usage.requestsThisMonth,
-          limit: limits.requests,
+          limit: effectiveLimits.requests,
           plan: project.plan,
           percentage: Math.round(newPct * 100),
         });

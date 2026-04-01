@@ -10,6 +10,7 @@ import {
   revokeApiKey,
   renameApiKey,
   clearSchemaCache,
+  updateCollectionAccess,
 } from "@/lib/actions/project.action";
 import { ThemeToggle } from "@/app/_components/theme-toggle";
 import { AnalyticsPanel } from "../../_components/panels/analytics-panel";
@@ -32,6 +33,9 @@ interface ProjectData {
   memberCount: number;
   subscriptionStatus: string;
   hasSubscription: boolean;
+  allowedCollections: string[];
+  blockedCollections: string[];
+  knownCollections: string[];
 }
 
 type Tab = "overview" | "keys" | "analytics" | "team" | "webhooks" | "billing" | "setup" | "settings";
@@ -66,7 +70,15 @@ export function ProjectDetail({
   // Settings form
   const [editName, setEditName] = useState(project.name);
   const [editOps, setEditOps] = useState(project.allowedOperations);
+  const [editAllowed, setEditAllowed] = useState(project.allowedCollections.join(", "));
+  const [editBlocked, setEditBlocked] = useState(project.blockedCollections.join(", "));
   const [billingLoading, setBillingLoading] = useState<string | null>(null);
+  // Account settings
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [deletePw, setDeletePw] = useState("");
+  const [accountMsg, setAccountMsg] = useState("");
 
   function showError(msg: string) {
     setError(msg);
@@ -121,8 +133,13 @@ export function ProjectDetail({
     setActionLoading("settings");
     try {
       const result = await updateProject(project.id, { name: editName, allowedOperations: editOps });
-      if (result.success) setProject((p) => ({ ...p, name: editName, allowedOperations: editOps }));
-      else showError(result.error || "Failed to update");
+      if (result.success) {
+        // Also save collection access
+        const allowed = editAllowed.split(",").map(s => s.trim()).filter(Boolean);
+        const blocked = editBlocked.split(",").map(s => s.trim()).filter(Boolean);
+        await updateCollectionAccess(project.id, { allowedCollections: allowed, blockedCollections: blocked });
+        setProject((p) => ({ ...p, name: editName, allowedOperations: editOps, allowedCollections: allowed, blockedCollections: blocked }));
+      } else showError(result.error || "Failed to update");
     } catch { showError("Network error"); }
     setActionLoading(null);
   }
@@ -246,6 +263,31 @@ export function ProjectDetail({
                   ))}
                 </div>
 
+                {/* Usage bar */}
+                {(() => {
+                  const limits: Record<string,number> = { free:100, starter:5000, pro:50000, enterprise:Infinity };
+                  const limit = limits[project.plan] ?? 100;
+                  if (limit === Infinity) return null;
+                  const pct = Math.min((project.requestsThisMonth / limit) * 100, 100);
+                  const color = pct >= 90 ? "#ef4444" : pct >= 70 ? "#f59e0b" : "#10b981";
+                  return (
+                    <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-sm font-medium">Monthly Usage</p>
+                        <span className="text-xs text-[var(--muted-foreground)]">{project.requestsThisMonth.toLocaleString()} / {limit.toLocaleString()} requests</span>
+                      </div>
+                      <div className="w-full bg-[var(--muted)] rounded-full h-2">
+                        <div className="h-2 rounded-full transition-all" style={{ width:`${pct}%`, background:color }}/>
+                      </div>
+                      {pct >= 80 && (
+                        <p className="text-xs mt-2" style={{ color }}>
+                          {pct >= 100 ? "⛔ Limit reached — upgrade to continue" : `⚠️ ${Math.round(pct)}% used — consider upgrading`}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
                   <p className="text-sm font-medium mb-2">Quick info</p>
                   <div className="grid grid-cols-2 gap-y-2 text-sm">
@@ -293,6 +335,14 @@ export function ProjectDetail({
                       <div className="flex items-center gap-4 shrink-0 text-xs text-[var(--muted-foreground)]">
                         <span>Created {new Date(k.createdAt).toLocaleDateString()}</span>
                         {k.lastUsedAt && <span>Used {new Date(k.lastUsedAt).toLocaleDateString()}</span>}
+                        {(() => {
+                          const ageMs = Date.now() - new Date(k.createdAt).getTime();
+                          const ageDays = Math.floor(ageMs / (1000 * 60 * 60 * 24));
+                          const unusedDays = k.lastUsedAt ? 0 : ageDays;
+                          if (ageDays > 180) return <span className="text-xs text-amber-500 font-medium">⚠️ {ageDays}d old</span>;
+                          if (!k.lastUsedAt && ageDays > 30) return <span className="text-xs text-amber-500 font-medium">⚠️ Never used</span>;
+                          return null;
+                        })()}
                       </div>
                       {renamingKey !== k.id && (
                         <div className="flex gap-3 shrink-0">
@@ -547,7 +597,29 @@ const result = await agent.chat([
                       </button>
                     </div>
 
-                    <div className="p-5 border border-amber-200 dark:border-amber-800 rounded-xl bg-amber-50 dark:bg-amber-900/10">
+                    {/* Collection access */}
+                    <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)] space-y-4">
+                      <h3 className="font-semibold mb-1">Collection Access</h3>
+                      <p className="text-xs text-[var(--muted-foreground)] mb-3">
+                        Control which collections the agent can see. Leave blank to allow all.
+                        {project.knownCollections.length > 0 && (
+                          <span className="ml-1">Known: <span className="font-mono text-emerald-600 text-xs">{project.knownCollections.join(", ")}</span></span>
+                        )}
+                      </p>
+                      <div>
+                        <label className="block text-sm font-medium mb-1">Allowed Collections <span className="text-[var(--muted-foreground)] font-normal text-xs">(comma-separated, blank = all)</span></label>
+                        <input value={editAllowed} onChange={e => setEditAllowed(e.target.value)} placeholder="users, orders, products"
+                          className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm font-mono" />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-1">Blocked Collections <span className="text-[var(--muted-foreground)] font-normal text-xs">(always denied, overrides allowed)</span></label>
+                        <input value={editBlocked} onChange={e => setEditBlocked(e.target.value)} placeholder="admin_logs, secrets"
+                          className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm font-mono" />
+                      </div>
+                    </div>
+
+                    
+<div className="p-5 border border-amber-200 dark:border-amber-800 rounded-xl bg-amber-50 dark:bg-amber-900/10">
                       <h3 className="font-semibold text-amber-700 dark:text-amber-400 mb-2">Schema Cache</h3>
                       <p className="text-sm text-amber-600 dark:text-amber-400 mb-4">
                         If the AI agent is not finding your collections or returning empty results, clear the schema cache to force a fresh discovery on the next request.
@@ -567,7 +639,56 @@ const result = await agent.chat([
                       </button>
                     </div>
 
-                    <div className="p-5 border border-red-200 dark:border-red-800 rounded-xl bg-red-50 dark:bg-red-900/10">
+                    {/* Change password */}
+                    <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)] space-y-3">
+                      <h3 className="font-semibold mb-1">Change Password</h3>
+                      {accountMsg && <p className="text-sm text-emerald-600">{accountMsg}</p>}
+                      <input type="password" value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder="Current password"
+                        className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm" />
+                      <input type="password" value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="New password (min 6 chars)"
+                        className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm" />
+                      <input type="password" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} placeholder="Confirm new password"
+                        className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm" />
+                      <button onClick={async () => {
+                        if (newPw !== confirmPw) { showError("Passwords do not match"); return; }
+                        setActionLoading("pw");
+                        try {
+                          const res = await fetch("/api/auth/change-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw }) });
+                          const data = await res.json();
+                          if (data.success) { setAccountMsg("Password changed successfully"); setCurrentPw(""); setNewPw(""); setConfirmPw(""); setTimeout(() => setAccountMsg(""), 4000); }
+                          else showError(data.error || "Failed to change password");
+                        } catch { showError("Network error"); }
+                        setActionLoading(null);
+                      }} disabled={actionLoading === "pw" || !currentPw || !newPw || !confirmPw}
+                        className="px-5 py-2.5 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50">
+                        {actionLoading === "pw" ? "Changing..." : "Change Password"}
+                      </button>
+                    </div>
+
+                    
+                    {/* Delete Account */}
+                    <div className="p-5 border border-orange-200 dark:border-orange-800 rounded-xl bg-orange-50 dark:bg-orange-900/10">
+                      <h3 className="font-semibold text-orange-700 dark:text-orange-400 mb-2">Delete Account</h3>
+                      <p className="text-sm text-orange-600 dark:text-orange-400 mb-4">Permanently delete your account and all projects. This cannot be undone.</p>
+                      <input type="password" value={deletePw} onChange={e => setDeletePw(e.target.value)} placeholder="Enter your password to confirm"
+                        className="w-full px-4 py-2.5 border border-orange-200 dark:border-orange-700 rounded-lg bg-[var(--background)] text-sm mb-3" />
+                      <button onClick={async () => {
+                        if (!confirm("Delete your account permanently? All projects and API keys will be removed.")) return;
+                        setActionLoading("deleteaccount");
+                        try {
+                          const res = await fetch("/api/auth/delete-account", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: deletePw }) });
+                          const data = await res.json();
+                          if (data.success) router.push("/");
+                          else showError(data.error || "Failed to delete account");
+                        } catch { showError("Network error"); }
+                        setActionLoading(null);
+                      }} disabled={actionLoading === "deleteaccount" || !deletePw}
+                        className="px-5 py-2.5 bg-orange-600 text-white rounded-lg text-sm font-medium hover:bg-orange-700 disabled:opacity-50">
+                        {actionLoading === "deleteaccount" ? "Deleting..." : "Delete My Account"}
+                      </button>
+                    </div>
+
+<div className="p-5 border border-red-200 dark:border-red-800 rounded-xl bg-red-50 dark:bg-red-900/10">
                       <h3 className="font-semibold text-red-700 dark:text-red-400 mb-2">Danger Zone</h3>
                       <p className="text-sm text-red-600 dark:text-red-400 mb-4">Deleting this project will revoke all API keys and remove all team members. This cannot be undone.</p>
                       <button onClick={handleDelete} disabled={actionLoading === "delete"}

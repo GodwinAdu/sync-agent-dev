@@ -16,7 +16,7 @@ export async function getProject(projectId: string) {
       isActive: true,
       $or: [{ userId: uid }, { "members.userId": uid }],
     })
-      .select("name dbType allowedOperations plan usage schemaCachedAt createdAt apiKeys userId members subscriptionStatus subscriptionCode")
+      .select("name dbType allowedOperations allowedCollections blockedCollections plan usage schemaCachedAt createdAt apiKeys userId members subscriptionStatus subscriptionCode schemaCache trialEndsAt")
       .lean() as any;
 
     if (!p) return { success: false, error: "Project not found" };
@@ -43,6 +43,11 @@ export async function getProject(projectId: string) {
         memberCount: (p.members?.length || 0) + 1,
         subscriptionStatus: p.subscriptionStatus || "none",
         hasSubscription: !!p.subscriptionCode,
+        allowedCollections: p.allowedCollections || [],
+        blockedCollections: p.blockedCollections || [],
+        knownCollections: Object.keys(p.schemaCache || {}),
+        trialEndsAt: p.trialEndsAt || null,
+        isOnTrial: p.plan === "free" && p.trialEndsAt && new Date(p.trialEndsAt) > new Date(),
       },
     };
   } catch (e: any) {

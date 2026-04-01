@@ -63,3 +63,101 @@ export function contactFormEmail(data: { firstName: string; lastName: string; em
     `),
   };
 }
+
+export function usageAlertEmail(data: {
+  ownerName: string;
+  projectName: string;
+  used: number;
+  limit: number;
+  percentage: number;
+  plan: string;
+}) {
+  const isOver = data.percentage >= 100;
+  const color = isOver ? "#ef4444" : "#f59e0b";
+  const barWidth = Math.min(data.percentage, 100);
+  return {
+    subject: isOver
+      ? `⛔ Request limit reached — ${data.projectName}`
+      : `⚠️ ${data.percentage}% of requests used — ${data.projectName}`,
+    html: wrapper(`
+      <h2 style="font-size:22px;margin:0 0 12px">${isOver ? "Request limit reached" : `You've used ${data.percentage}% of your requests`}</h2>
+      <p style="color:#6b7280;line-height:1.6;margin:0 0 20px">
+        Hi ${data.ownerName}, your project <strong>${data.projectName}</strong> has used
+        <strong>${data.used.toLocaleString()}</strong> of <strong>${data.limit.toLocaleString()}</strong>
+        monthly requests on the <strong>${data.plan}</strong> plan.
+      </p>
+      <div style="background:#f3f4f6;border-radius:8px;height:10px;margin:0 0 20px;overflow:hidden">
+        <div style="background:${color};height:10px;width:${barWidth}%;border-radius:8px;transition:width .3s"></div>
+      </div>
+      ${isOver
+        ? `<p style="color:#ef4444;font-size:14px;margin:0 0 20px">New requests are being blocked. Upgrade your plan to continue.</p>`
+        : `<p style="color:#6b7280;font-size:14px;margin:0 0 20px">Consider upgrading before you hit the limit.</p>`
+      }
+      <a href="${BASE_URL}/dashboard" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,#10b981,#0d9488);color:#fff;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">
+        Manage Billing
+      </a>
+    `),
+  };
+}
+
+export function passwordChangedEmail(name: string) {
+  return {
+    subject: "Your password was changed — SyncAgent",
+    html: wrapper(`
+      <h2 style="font-size:22px;margin:0 0 12px">Password changed</h2>
+      <p style="color:#6b7280;line-height:1.6;margin:0 0 24px">
+        Hi ${name}, your SyncAgent password was just changed. If you did this, no action is needed.
+      </p>
+      <p style="color:#6b7280;line-height:1.6;margin:0 0 24px">
+        If you didn't change your password, <a href="${BASE_URL}/auth/forgot-password" style="color:#10b981">reset it immediately</a> and contact support.
+      </p>
+    `),
+  };
+}
+
+export function accountDeletedEmail(name: string) {
+  return {
+    subject: "Your SyncAgent account has been deleted",
+    html: wrapper(`
+      <h2 style="font-size:22px;margin:0 0 12px">Account deleted</h2>
+      <p style="color:#6b7280;line-height:1.6;margin:0 0 24px">
+        Hi ${name}, your SyncAgent account and all associated data have been permanently deleted.
+      </p>
+      <p style="color:#6b7280;line-height:1.6;margin:0">
+        If this was a mistake, please contact <a href="mailto:support@syncagent.dev" style="color:#10b981">support@syncagent.dev</a>.
+      </p>
+    `),
+  };
+}
+
+export function paymentReceiptEmail(data: {
+  ownerName: string;
+  projectName: string;
+  plan: string;
+  amount: string;
+  reference: string;
+  date: string;
+}) {
+  return {
+    subject: `Payment receipt — ${data.plan} plan for ${data.projectName}`,
+    html: wrapper(`
+      <h2 style="font-size:22px;margin:0 0 12px">Payment confirmed ✓</h2>
+      <p style="color:#6b7280;line-height:1.6;margin:0 0 24px">
+        Hi ${data.ownerName}, your payment was successful. Here's your receipt.
+      </p>
+      <table style="width:100%;font-size:14px;border-collapse:collapse;margin-bottom:24px">
+        <tr style="border-bottom:1px solid #e5e7eb"><td style="padding:10px 0;color:#9ca3af;width:140px">Project</td><td style="padding:10px 0;font-weight:600">${data.projectName}</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb"><td style="padding:10px 0;color:#9ca3af">Plan</td><td style="padding:10px 0;font-weight:600;text-transform:capitalize">${data.plan}</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb"><td style="padding:10px 0;color:#9ca3af">Amount</td><td style="padding:10px 0;font-weight:600">${data.amount}</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb"><td style="padding:10px 0;color:#9ca3af">Reference</td><td style="padding:10px 0;font-family:monospace;font-size:12px">${data.reference}</td></tr>
+        <tr><td style="padding:10px 0;color:#9ca3af">Date</td><td style="padding:10px 0">${data.date}</td></tr>
+      </table>
+      <a href="${BASE_URL}/dashboard" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,#10b981,#0d9488);color:#fff;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">
+        Go to Dashboard
+      </a>
+      <p style="color:#9ca3af;font-size:12px;margin:24px 0 0">
+        Keep this email as your receipt. For billing questions, contact <a href="mailto:support@syncagent.dev" style="color:#10b981">support@syncagent.dev</a>.
+      </p>
+    `),
+  };
+}

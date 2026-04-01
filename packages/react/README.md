@@ -8,9 +8,7 @@ React SDK for [SyncAgent](https://syncagent.dev) — drop-in AI database chat wi
 npm install @syncagent/react @syncagent/js
 ```
 
-## Quick Start — Drop-in Widget
-
-The fastest way to add an AI assistant to your app:
+## Quick Start
 
 ```tsx
 import { SyncAgentChat } from "@syncagent/react";
@@ -21,85 +19,103 @@ export default function App() {
       config={{
         apiKey: "sa_your_api_key",
         connectionString: process.env.DATABASE_URL,
+        // baseUrl: "http://localhost:3100", // dev only
       }}
     />
   );
 }
 ```
 
-This renders a floating chat button (bottom-right) that opens a chat panel. Your database URL is sent at runtime and never stored on SyncAgent servers.
-
 ## `<SyncAgentChat>` Props
 
-| Prop             | Type                              | Default                  | Description                              |
-| ---------------- | --------------------------------- | ------------------------ | ---------------------------------------- |
-| `config`         | `SyncAgentConfig`                 | Required*                | API key, connection string, tools        |
-| `mode`           | `"floating" \| "inline"`          | `"floating"`             | Floating FAB or embedded inline panel    |
-| `position`       | `"bottom-right" \| "bottom-left"` | `"bottom-right"`         | FAB position (floating mode only)        |
-| `defaultOpen`    | `boolean`                         | `false`                  | Start with the panel open                |
-| `title`          | `string`                          | `"✨ AI Assistant"`      | Header title                             |
-| `placeholder`    | `string`                          | `"Ask about your data..."` | Input placeholder text                 |
-| `welcomeMessage` | `string`                          | `"Ask me anything..."`   | Message shown when chat is empty         |
-| `accentColor`    | `string`                          | `"#10b981"`              | Brand color for header, FAB, send button |
-| `className`      | `string`                          | —                        | CSS class on the panel container         |
-| `style`          | `CSSProperties`                   | —                        | Inline styles on the panel container     |
+| Prop             | Type                              | Default                    | Description                                      |
+| ---------------- | --------------------------------- | -------------------------- | ------------------------------------------------ |
+| `config`         | `SyncAgentConfig`                 | Required*                  | API key, connection string, tools, baseUrl       |
+| `mode`           | `"floating" \| "inline"`          | `"floating"`               | Floating FAB or embedded inline panel            |
+| `position`       | `"bottom-right" \| "bottom-left"` | `"bottom-right"`           | FAB position (floating mode only)                |
+| `defaultOpen`    | `boolean`                         | `false`                    | Start with the panel open                        |
+| `title`          | `string`                          | `"SyncAgent"`              | Header title                                     |
+| `subtitle`       | `string`                          | `"AI Database Assistant"`  | Header subtitle (replaced by status while active)|
+| `placeholder`    | `string`                          | `"Ask anything..."`        | Input placeholder                                |
+| `welcomeMessage` | `string`                          | `"Hi! I can query..."`     | Empty state message                              |
+| `accentColor`    | `string`                          | `"#10b981"`                | Brand color for header, FAB, send button         |
+| `suggestions`    | `string[]`                        | `["Show all records", ...]`| Quick-start suggestion chips                     |
+| `persistKey`     | `string`                          | —                          | localStorage key for conversation persistence    |
+| `context`        | `Record<string, any>`             | —                          | Extra context injected into every message        |
+| `onReaction`     | `(idx, reaction, content) => void`| —                          | Called when user reacts 👍/👎 to a message       |
+| `onData`         | `(data: ToolData) => void`        | —                          | Called when a DB tool returns structured data    |
+| `className`      | `string`                          | —                          | CSS class on the panel container                 |
+| `style`          | `CSSProperties`                   | —                          | Inline styles on the panel container             |
 
-*`config` is required unless you wrap in `<SyncAgentProvider>`.
+*`config` is required unless wrapped in `<SyncAgentProvider>`.
 
-### `SyncAgentConfig`
+## Features
 
-| Option             | Type                             | Required | Description                                      |
-| ------------------ | -------------------------------- | -------- | ------------------------------------------------ |
-| `apiKey`           | `string`                         | ✅       | Your SyncAgent API key (`sa_...`)                |
-| `connectionString` | `string`                         | ✅       | Your database URL — sent at runtime, never stored |
-| `tools`            | `Record<string, ToolDefinition>` | —        | Custom tools the agent can call client-side       |
+- **Live status** — header subtitle shows `● Querying users...` while the agent works
+- **Markdown rendering** — tables, code blocks, bold, italic, lists, headers
+- **Streaming cursor** — blinking cursor while text streams in
+- **Copy button** — on every AI response
+- **Reactions** — 👍/👎 on AI messages, fires `onReaction`
+- **Retry** — retry button on failed messages
+- **Conversation persistence** — pass `persistKey` to save history to localStorage
+- **New conversation** — "New" button in header clears history
+- **Suggestion chips** — configurable quick-start prompts, with pin/unpin to localStorage
+- **Query history** — ↑/↓ in input to cycle through previous messages
+- **Export CSV** — "⬇ CSV" button on messages containing markdown tables
+- **Bar charts** — auto-renders aggregation results as a mini bar chart
+- **Resize handle** — drag the top edge to resize the floating panel
+- **Mobile responsive** — full-width on small screens
+- **Dark mode** — respects `prefers-color-scheme`
 
-## Inline Mode
-
-Embed the chat panel directly in your layout instead of a floating widget:
-
-```tsx
-<div style={{ height: 600 }}>
-  <SyncAgentChat
-    config={{ apiKey: "...", connectionString: "..." }}
-    mode="inline"
-  />
-</div>
-```
-
-## Custom Accent Color
+## Conversation Persistence
 
 ```tsx
 <SyncAgentChat
   config={{ apiKey: "...", connectionString: "..." }}
-  accentColor="#6366f1"
-  title="Data Assistant"
-  position="bottom-left"
+  persistKey="project-123"  // unique per project/user
+/>
+```
+
+History saves to `localStorage` under `sa_chat_project-123`. The "New" button clears it.
+
+## Context injection
+
+```tsx
+<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  context={{ userId: currentUser.id, page: "orders" }}
+/>
+```
+
+## `onData` — react to query results
+
+```tsx
+<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  onData={(data) => {
+    // Update your own table when the agent queries data
+    if (data.collection === "orders") setOrders(data.data);
+  }}
 />
 ```
 
 ## Custom Tools
 
-Give the agent capabilities beyond your database. Tools run entirely in your app — SyncAgent only sees the schema and the result you return.
-
 ```tsx
-import { SyncAgentChat } from "@syncagent/react";
-
 <SyncAgentChat
   config={{
-    apiKey: "sa_your_api_key",
+    apiKey: "sa_your_key",
     connectionString: process.env.DATABASE_URL,
     tools: {
-      sendEmail: {
-        description: "Send an email to a user",
+      createInvoice: {
+        description: "Create a Stripe invoice for a customer",
         inputSchema: {
-          to:      { type: "string", description: "Recipient email address" },
-          subject: { type: "string", description: "Email subject line" },
-          body:    { type: "string", description: "Email body" },
+          customerId: { type: "string", description: "Stripe customer ID" },
+          amount:     { type: "number", description: "Amount in cents" },
         },
-        execute: async ({ to, subject, body }) => {
-          await mailer.send({ to, subject, text: body });
-          return { sent: true };
+        execute: async ({ customerId, amount }) => {
+          const inv = await stripe.invoices.create({ customer: customerId });
+          return { invoiceId: inv.id };
         },
       },
     },
@@ -109,13 +125,10 @@ import { SyncAgentChat } from "@syncagent/react";
 
 ## Custom UI with `useSyncAgent`
 
-Build your own chat UI using the hook:
-
 ```tsx
 import { SyncAgentProvider, useSyncAgent } from "@syncagent/react";
 
-// 1. Wrap your app (or just the chat component)
-function App() {
+export default function App() {
   return (
     <SyncAgentProvider config={{ apiKey: "...", connectionString: "..." }}>
       <MyChat />
@@ -123,22 +136,17 @@ function App() {
   );
 }
 
-// 2. Use the hook inside
 function MyChat() {
-  const { messages, isLoading, error, sendMessage, stop, reset } = useSyncAgent();
-  const [input, setInput] = useState("");
+  const { messages, isLoading, error, status, lastData, sendMessage, stop, reset } = useSyncAgent();
 
   return (
     <div>
+      {/* status.label shows "Querying users..." etc. */}
+      {status && <div>⏳ {status.label}</div>}
       {messages.map((msg, i) => (
-        <div key={i} className={msg.role === "user" ? "user" : "assistant"}>
-          {msg.content}
-        </div>
+        <div key={i}><strong>{msg.role}:</strong> {msg.content}</div>
       ))}
-      {isLoading && <div>Thinking...</div>}
-      {error && <div>Error: {error.message}</div>}
-      <input value={input} onChange={(e) => setInput(e.target.value)} />
-      <button onClick={() => { sendMessage(input); setInput(""); }}>Send</button>
+      <button onClick={() => sendMessage("Show all users")}>Ask</button>
       <button onClick={stop}>Stop</button>
       <button onClick={reset}>Clear</button>
     </div>
@@ -146,64 +154,60 @@ function MyChat() {
 }
 ```
 
-### `useSyncAgent` Returns
+### `useSyncAgent` options
+
+```typescript
+useSyncAgent({
+  client?: SyncAgentClient,       // pass directly instead of using Provider
+  context?: Record<string, any>,  // injected into every message
+  onData?: (data: ToolData) => void, // called on DB tool results
+})
+```
+
+### `useSyncAgent` returns
 
 | Return        | Type                         | Description                          |
 | ------------- | ---------------------------- | ------------------------------------ |
 | `messages`    | `Message[]`                  | Full conversation history            |
 | `isLoading`   | `boolean`                    | `true` while streaming               |
-| `error`       | `Error \| null`              | Last error, `null` if none           |
+| `error`       | `Error \| null`              | Last error                           |
+| `status`      | `{ step, label } \| null`    | Live status while agent is working   |
+| `lastData`    | `ToolData \| null`           | Last structured data from a DB tool  |
 | `sendMessage` | `(content: string) => void`  | Send a user message                  |
-| `stop`        | `() => void`                 | Abort the current streaming response |
-| `reset`       | `() => void`                 | Clear all messages and reset state   |
+| `stop`        | `() => void`                 | Abort the current stream             |
+| `reset`       | `() => void`                 | Clear all messages                   |
 
-### Pass a client directly (without Provider)
+## Vanilla JS Widget
 
-```tsx
-import { SyncAgentClient } from "@syncagent/js";
-import { useSyncAgent } from "@syncagent/react";
+No npm required — drop a script tag into any HTML page:
 
-const client = new SyncAgentClient({
-  apiKey: "sa_your_api_key",
-  connectionString: process.env.DATABASE_URL,
-});
+```html
+<script src="https://syncagent.dev/api/v1/widget"></script>
+<script>
+  SyncAgent.init({
+    apiKey: "sa_your_key",
+    connectionString: "your_database_url",
+    position: "right",        // "right" or "left"
+    accentColor: "#10b981",   // brand color
+    title: "AI Assistant",
+    persistKey: "my-app",     // localStorage persistence
+    open: false,
+  });
 
-function MyChat() {
-  const { messages, sendMessage } = useSyncAgent({ client });
-  // ...
-}
+  // Programmatic control
+  SyncAgent.open();
+  SyncAgent.close();
+  SyncAgent.toggle();
+  SyncAgent.clearHistory();
+</script>
 ```
 
-## `<SyncAgentProvider>`
-
-Provides a shared `SyncAgentClient` instance to all child components via context.
-
-```tsx
-import { SyncAgentProvider, useSyncAgentClient } from "@syncagent/react";
-
-<SyncAgentProvider config={{ apiKey: "...", connectionString: "..." }}>
-  <App />
-</SyncAgentProvider>
-
-// Access the raw client anywhere inside
-function Somewhere() {
-  const client = useSyncAgentClient();
-  // client.chat(...), client.getSchema(), etc.
-}
-```
-
-## TypeScript Types
-
-All types are re-exported from `@syncagent/js` for convenience:
+## TypeScript types
 
 ```typescript
 import type {
-  SyncAgentConfig,
-  Message,
-  ChatOptions,
-  ToolDefinition,
-  ToolParameter,
-  SyncAgentChatProps,
+  SyncAgentConfig, Message, ChatOptions, ToolDefinition,
+  ToolParameter, ToolData, SyncAgentChatProps,
 } from "@syncagent/react";
 ```
 

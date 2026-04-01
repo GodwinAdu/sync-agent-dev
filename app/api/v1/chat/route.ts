@@ -9,7 +9,29 @@ import type { CollectionSchema } from "@/lib/agent/connectors";
 export const maxDuration = 120;
 
 const connectorCache = new Map<string, { connector: any; expiresAt: number }>();
-const CACHE_TTL = 2 * 60 * 1000; // 2 minutes — short enough to recover from wrong-db issues
+const CACHE_TTL = 2 * 60 * 1000;
+
+// Per-key rate limiter: max 5 concurrent requests per API key prefix
+const rateLimiter = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT_WINDOW = 10_000; // 10 seconds
+const RATE_LIMIT_MAX = 5;
+
+function checkRateLimit(prefix: string): boolean {
+  const now = Date.now();
+  const entry = rateLimiter.get(prefix);
+  if (!entry || entry.resetAt < now) {
+    rateLimiter.set(prefix, { count: 1, resetAt: now + RATE_LIMIT_WINDOW });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT_MAX) return false;
+  entry.count++;
+  return true;
+}
+
+function releaseRateLimit(prefix: string) {
+  const entry = rateLimiter.get(prefix);
+  if (entry) entry.count = Math.max(0, entry.count - 1);
+}
 
 async function getConnector(cacheKey: string, dbType: string, connectionString: string) {
   const cached = connectorCache.get(cacheKey);
@@ -48,13 +70,20 @@ export async function POST(request: Request) {
     const cacheKey = `${project._id}_${simpleHash(connectionString)}`;
     const encoder = new TextEncoder();
 
+    // Rate limit: max 5 requests per 10s per API key
+    const keyPrefix = request.headers.get("authorization")?.replace("Bearer ", "").substring(0, 12) || "";
+    if (!checkRateLimit(keyPrefix)) {
+      logRequest({ status: 429, latencyMs: Date.now() - startTime, error: "Rate limit exceeded" });
+      return Response.json({ error: "Too many requests. Please wait a moment before sending another message." }, { status: 429 });
+    }
+
     // Run the agent work and stream status + response
+    const requestTimeout = AbortSignal.timeout(90_000);
     const responseStream = new ReadableStream({
       async start(controller) {
         try {
           const connector = await getConnector(cacheKey, project.dbType, connectionString);
           controller.enqueue(encoder.encode(statusLine("connecting", "Connecting to database...")));
-
           // Schema discovery
           let schema: CollectionSchema[];
           const cacheAge = project.schemaCachedAt
@@ -76,6 +105,18 @@ export async function POST(request: Request) {
               project.schemaCachedAt = new Date();
               await project.save();
             }
+          }
+
+          // Filter schema to only show allowed collections to the agent
+          const allowed = project.allowedCollections as string[];
+          const blocked = project.blockedCollections as string[];
+          if (allowed.length > 0 || blocked.length > 0) {
+            schema = schema.filter((s) => {
+              const name = s.name.toLowerCase();
+              if (blocked.some((b: string) => b.toLowerCase() === name)) return false;
+              if (allowed.length > 0 && !allowed.some((a: string) => a.toLowerCase() === name)) return false;
+              return true;
+            });
           }
 
           const tools = createAgentTools(
@@ -136,6 +177,7 @@ export async function POST(request: Request) {
             maxOutputTokens: 4096,
             temperature: 0.3,
             stopWhen: stepCountIs(50),
+            abortSignal: requestTimeout,
           });
 
           // Pipe the AI text stream into our controller
@@ -151,9 +193,12 @@ export async function POST(request: Request) {
           controller.enqueue(encoder.encode(statusLine("done", "Done")));
           logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools) });
         } catch (e: any) {
-          controller.enqueue(encoder.encode(`\nError: ${e.message}\n`));
-          logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
+          const isTimeout = e.name === "TimeoutError" || e.message?.includes("timeout");
+          const msg = isTimeout ? "Request timed out — the database or AI took too long to respond. Please try again." : e.message;
+          controller.enqueue(encoder.encode(`\nError: ${msg}\n`));
+          logRequest({ status: isTimeout ? 504 : 500, latencyMs: Date.now() - startTime, error: msg });
         } finally {
+          releaseRateLimit(keyPrefix);
           controller.close();
         }
       },

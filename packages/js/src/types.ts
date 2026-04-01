@@ -17,6 +17,11 @@ export interface SyncAgentConfig {
   connectionString: string;
   /** Custom tools the AI agent can call — executed client-side in your app */
   tools?: Record<string, ToolDefinition>;
+  /**
+   * Override the API base URL. Defaults to https://syncagent.dev
+   * Use this in development: baseUrl: "http://localhost:3100"
+   */
+  baseUrl?: string;
 }
 
 export interface Message {

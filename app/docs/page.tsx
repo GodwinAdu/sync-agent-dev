@@ -323,7 +323,7 @@ await agent.chat(
         {/* Vanilla JS Widget */}
         <section className="space-y-4">
           <h2 className="text-2xl font-bold">Script Widget (Vanilla JS)</h2>
-          <p className="text-sm text-[var(--muted-foreground)]">No npm required — drop a script tag into any HTML page.</p>
+          <p className="text-sm text-[var(--muted-foreground)]">No npm required — drop a script tag into any HTML page. Supports markdown, status events, reactions, and persistence.</p>
           <Code>{`<script src="https://syncagent.dev/api/v1/widget"></script>
 <script>
   SyncAgent.init({
@@ -387,6 +387,76 @@ await agent.chat(
             <li><strong className="text-[var(--foreground)]">delete</strong> — remove records (always confirms first)</li>
           </ul>
           <p className="text-sm text-[var(--muted-foreground)]">Built-in safety: empty filter deletes are blocked, results capped at 50, agent confirms before writes, connection string never stored.</p>
+        </section>
+
+        {/* New features */}
+        <section className="space-y-5">
+          <h2 className="text-2xl font-bold">New Features</h2>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">Conversation persistence</h3>
+            <p className="text-sm text-[var(--muted-foreground)]">Pass <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">persistKey</code> to save chat history to localStorage across page refreshes.</p>
+            <Code>{`<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  persistKey="project-123"   // unique per project or user
+/>`}</Code>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">Context injection</h3>
+            <p className="text-sm text-[var(--muted-foreground)]">Inject per-message context so the agent knows what the user is looking at.</p>
+            <Code>{`<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  context={{ userId: currentUser.id, page: "orders", selectedId: "ord_123" }}
+/>`}</Code>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">onData — react to query results</h3>
+            <p className="text-sm text-[var(--muted-foreground)]">Called whenever a DB tool returns structured data. Use it to update your own UI components.</p>
+            <Code>{`<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  onData={(data) => {
+    // data.collection, data.data[], data.count
+    if (data.collection === "orders") setOrders(data.data);
+  }}
+/>`}</Code>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">Message reactions</h3>
+            <p className="text-sm text-[var(--muted-foreground)]">👍/👎 buttons on AI responses. Use <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">onReaction</code> to track feedback.</p>
+            <Code>{`<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  onReaction={(messageIndex, reaction, content) => {
+    // reaction: "up" | "down"
+    analytics.track("chat_reaction", { reaction, content });
+  }}
+/>`}</Code>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">baseUrl — development mode</h3>
+            <p className="text-sm text-[var(--muted-foreground)]">Override the API URL to point at your local server during development.</p>
+            <Code>{`// Development
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  baseUrl: "http://localhost:3100",
+});
+
+// Production (default — can omit)
+baseUrl: "https://syncagent.dev"`}</Code>
+          </div>
+        </section>
+
+        {/* Trial period */}
+        <section className="space-y-4">
+          <h2 className="text-2xl font-bold">Trial Period</h2>
+          <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-sm">
+            <p className="font-medium text-emerald-800 dark:text-emerald-200">🎁 Every new project gets a 14-day trial with 500 free requests.</p>
+            <p className="text-emerald-700 dark:text-emerald-300 mt-1">No credit card required. After the trial, the project moves to the Free plan (100 requests/month).</p>
+          </div>
         </section>
 
         {/* Plans */}

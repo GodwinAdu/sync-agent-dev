@@ -207,3 +207,22 @@ export async function clearSchemaCache(projectId: string) {
     return { success: false, error: e.message };
   }
 }
+
+export async function updateCollectionAccess(projectId: string, data: {
+  allowedCollections: string[];
+  blockedCollections: string[];
+}) {
+  try {
+    const user = await requireUser();
+    await connectPlatformDB();
+    const project = await Project.findOneAndUpdate(
+      { _id: projectId, userId: (user as any)._id },
+      { $set: { allowedCollections: data.allowedCollections, blockedCollections: data.blockedCollections } },
+      { new: true }
+    );
+    if (!project) return { success: false, error: "Project not found" };
+    return { success: true };
+  } catch (e: any) {
+    return { success: false, error: e.message };
+  }
+}

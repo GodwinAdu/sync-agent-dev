@@ -1,7 +1,7 @@
 import type { SyncAgentConfig, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition, ToolData } from "./types";
 import { parseChunkFull } from "./stream";
 
-const SYNCAGENT_API_URL = "https://syncagent.dev";
+const SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 
 export class SyncAgentClient {
   private apiKey: string;
@@ -13,7 +13,7 @@ export class SyncAgentClient {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
     if (!config.connectionString) throw new Error("SyncAgent: connectionString is required");
     this.apiKey = config.apiKey;
-    this.baseUrl = SYNCAGENT_API_URL;
+    this.baseUrl = (config.baseUrl || SYNCAGENT_API_URL).replace(/\/$/, "");
     this.connectionString = config.connectionString;
     this.tools = config.tools || {};
   }
