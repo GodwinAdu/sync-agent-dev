@@ -9,7 +9,8 @@ const plans = [
     period: "forever",
     desc: "Perfect for trying out SyncAgent.",
     features: [
-      "100 requests / month",
+      "14-day trial: 500 requests + unlimited collections",
+      "Then: 100 requests / month",
       "5 collections",
       "All database types",
       "Embeddable widget",
@@ -74,6 +75,10 @@ const plans = [
 
 const faqs = [
   {
+    q: "What's included in the 14-day free trial?",
+    a: "All new free accounts get a 14-day trial with 500 requests and unlimited collections. After the trial, your account continues on the Free plan with 100 requests/month and 5 collections. No credit card required.",
+  },
+  {
     q: "Do you store my database connection string?",
     a: "No. Your connection string is passed through the SDK at runtime and is never stored on our servers. It's used only to process the current request and immediately discarded.",
   },
@@ -107,10 +112,13 @@ export default function PricingPage() {
       {/* Hero */}
       <div className="max-w-6xl mx-auto px-6 pt-16 pb-8 text-center">
         <p className="text-sm text-emerald-600 font-medium mb-3">Pricing</p>
-        <h1 className="text-4xl md:text-5xl font-bold mb-4">Simple, transparent pricing</h1>
-        <p className="text-[var(--muted-foreground)] max-w-lg mx-auto">
+        <h1 className="text-4xl md:5xl font-bold mb-4">Simple, transparent pricing</h1>
+        <p className="text-[var(--muted-foreground)] max-w-lg mx-auto mb-3">
           Start free with 100 requests per month. Upgrade when you&apos;re ready to scale.
         </p>
+        <div className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-sm text-emerald-600">
+          ✨ New accounts get a 14-day trial with 500 requests + unlimited collections
+        </div>
       </div>
 
       {/* Plans */}
@@ -179,8 +187,8 @@ export default function PricingPage() {
             </thead>
             <tbody className="text-[var(--muted-foreground)]">
               {[
-                ["Requests / month", "100", "5,000", "50,000", "Unlimited"],
-                ["Collections", "5", "20", "Unlimited", "Unlimited"],
+                ["Requests / month", "100 (500 trial)", "5,000", "50,000", "Unlimited"],
+                ["Collections", "5 (∞ trial)", "20", "Unlimited", "Unlimited"],
                 ["MongoDB", "✓", "✓", "✓", "✓"],
                 ["PostgreSQL", "✓", "✓", "✓", "✓"],
                 ["MySQL", "✓", "✓", "✓", "✓"],

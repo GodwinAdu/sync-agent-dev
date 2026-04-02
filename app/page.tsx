@@ -141,9 +141,9 @@ export default function HomePage() {
         <p className="text-center text-[var(--muted-foreground)] mb-12">Start free. Scale as you grow.</p>
         <div className="grid md:grid-cols-4 gap-6 max-w-5xl mx-auto">
           {[
-            { name: "Free", price: "$0", requests: "100/mo", collections: "5", cta: "Get Started", href: "/auth/register" },
-            { name: "Starter", price: "$29", requests: "5,000/mo", collections: "20", cta: "Get Started", href: "/auth/register" },
-            { name: "Pro", price: "$99", requests: "50,000/mo", collections: "Unlimited", cta: "Get Started", href: "/auth/register", popular: true },
+            { name: "Free", price: "GH₵0", requests: "100/mo", collections: "5", cta: "Get Started", href: "/auth/register", trial: "14-day trial: 500 req + ∞ collections" },
+            { name: "Starter", price: "GH₵150", requests: "5,000/mo", collections: "20", cta: "Get Started", href: "/auth/register" },
+            { name: "Pro", price: "GH₵500", requests: "50,000/mo", collections: "Unlimited", cta: "Get Started", href: "/auth/register", popular: true },
             { name: "Enterprise", price: "Custom", requests: "Unlimited", collections: "Unlimited", cta: "Contact Sales", href: "/contact" },
           ].map((plan) => (
             <div key={plan.name} className={`p-6 rounded-xl border ${plan.popular ? "border-emerald-500 bg-emerald-500/5 shadow-lg" : "border-[var(--border)] bg-[var(--card)]"} flex flex-col`}>
@@ -151,6 +151,7 @@ export default function HomePage() {
               <h3 className="font-bold text-lg">{plan.name}</h3>
               <div className="text-3xl font-bold mt-2 mb-4">{plan.price}<span className="text-sm font-normal text-[var(--muted-foreground)]">/mo</span></div>
               <div className="space-y-2 text-sm text-[var(--muted-foreground)] flex-1">
+                {plan.trial && <p className="text-emerald-600 font-medium text-xs">✨ {plan.trial}</p>}
                 <p>✓ {plan.requests} requests</p>
                 <p>✓ {plan.collections} collections</p>
                 <p>✓ All database types</p>

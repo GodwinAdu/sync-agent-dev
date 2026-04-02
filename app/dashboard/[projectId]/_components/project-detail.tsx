@@ -36,6 +36,8 @@ interface ProjectData {
   allowedCollections: string[];
   blockedCollections: string[];
   knownCollections: string[];
+  trialEndsAt: string | null;
+  isOnTrial: boolean;
 }
 
 type Tab = "overview" | "keys" | "analytics" | "team" | "webhooks" | "billing" | "setup" | "settings";
@@ -66,6 +68,8 @@ export function ProjectDetail({
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [showKeyNameModal, setShowKeyNameModal] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("");
 
   // Settings form
   const [editName, setEditName] = useState(project.name);
@@ -91,15 +95,21 @@ export function ProjectDetail({
   }
 
   async function handleNewKey() {
+    if (!newKeyName.trim()) {
+      showError("Please enter a name for the API key");
+      return;
+    }
     setActionLoading("newkey");
     try {
-      const result = await generateNewApiKey(project.id, "New Key");
+      const result = await generateNewApiKey(project.id, newKeyName.trim());
       if (result.success) {
         setNewKey(result.apiKey!);
         setProject((p) => ({
           ...p,
-          keys: [...p.keys, { id: `new-${Date.now()}`, prefix: result.apiKey!.substring(0, 12), name: "New Key", createdAt: new Date().toISOString(), lastUsedAt: null }],
+          keys: [...p.keys, { id: `new-${Date.now()}`, prefix: result.apiKey!.substring(0, 12), name: newKeyName.trim(), createdAt: new Date().toISOString(), lastUsedAt: null }],
         }));
+        setShowKeyNameModal(false);
+        setNewKeyName("");
       } else showError(result.error || "Failed to generate key");
     } catch { showError("Network error"); }
     setActionLoading(null);
@@ -254,7 +264,13 @@ export function ProjectDetail({
                     { label: "Requests this month", value: project.requestsThisMonth.toLocaleString() },
                     { label: "API Keys", value: project.keys.length.toString() },
                     { label: "Team members", value: project.memberCount.toString() },
-                    { label: "Operations", value: project.allowedOperations.join(", ") },
+                    { label: "Collections", value: (() => {
+                      const count = project.knownCollections.length;
+                      if (project.isOnTrial) return `${count} (trial)`;
+                      const limits: Record<string,number> = { free:5, starter:20, pro:Infinity, enterprise:Infinity };
+                      const limit = limits[project.plan] ?? 5;
+                      return limit === Infinity ? count.toString() : `${count}/${limit}`;
+                    })() },
                   ].map((s) => (
                     <div key={s.label} className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
                       <p className="text-xs text-[var(--muted-foreground)]">{s.label}</p>
@@ -288,6 +304,29 @@ export function ProjectDetail({
                   );
                 })()}
 
+                {/* Collection limit warning */}
+                {(() => {
+                  if (project.isOnTrial) return null; // No collection limit during trial
+                  const collLimits: Record<string,number> = { free:5, starter:20, pro:Infinity, enterprise:Infinity };
+                  const limit = collLimits[project.plan] ?? 5;
+                  if (limit === Infinity) return null;
+                  const count = project.knownCollections.length;
+                  const pct = (count / limit) * 100;
+                  if (pct < 70) return null;
+                  const color = pct >= 90 ? "#ef4444" : "#f59e0b";
+                  return (
+                    <div className="p-4 border rounded-xl" style={{ borderColor: color, backgroundColor: `${color}10` }}>
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-sm font-medium" style={{ color }}>Collection Limit</p>
+                        <span className="text-xs" style={{ color }}>{count} / {limit} collections</span>
+                      </div>
+                      <p className="text-xs" style={{ color }}>
+                        {pct >= 100 ? "⛔ Collection limit reached — upgrade to discover more collections" : `⚠️ ${Math.round(pct)}% of collection limit used`}
+                      </p>
+                    </div>
+                  );
+                })()}
+
                 <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
                   <p className="text-sm font-medium mb-2">Quick info</p>
                   <div className="grid grid-cols-2 gap-y-2 text-sm">
@@ -297,6 +336,12 @@ export function ProjectDetail({
                     <span>{project.lastSchemaSync ? new Date(project.lastSchemaSync).toLocaleDateString() : "Never"}</span>
                     <span className="text-[var(--muted-foreground)]">Subscription</span>
                     <span className="capitalize">{project.subscriptionStatus}</span>
+                    {project.knownCollections.length > 0 && (
+                      <>
+                        <span className="text-[var(--muted-foreground)]">Discovered collections</span>
+                        <span className="font-mono text-xs">{project.knownCollections.join(", ")}</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -307,11 +352,45 @@ export function ProjectDetail({
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xl font-bold">API Keys</h2>
-                  <button onClick={handleNewKey} disabled={actionLoading === "newkey"}
-                    className="px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50">
-                    {actionLoading === "newkey" ? "Generating..." : "+ Generate Key"}
+                  <button onClick={() => setShowKeyNameModal(true)}
+                    className="px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600">
+                    + Generate Key
                   </button>
                 </div>
+
+                {/* Key name modal */}
+                {showKeyNameModal && (
+                  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowKeyNameModal(false)}>
+                    <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 max-w-md w-full mx-4" onClick={(e) => e.stopPropagation()}>
+                      <h3 className="text-lg font-bold mb-4">Name your API key</h3>
+                      <p className="text-sm text-[var(--muted-foreground)] mb-4">Give this key a descriptive name to help you identify it later (e.g., "Production", "Development", "Mobile App").</p>
+                      <input
+                        type="text"
+                        value={newKeyName}
+                        onChange={(e) => setNewKeyName(e.target.value)}
+                        placeholder="e.g., Production API Key"
+                        className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm mb-4"
+                        autoFocus
+                        onKeyDown={(e) => { if (e.key === "Enter") handleNewKey(); if (e.key === "Escape") { setShowKeyNameModal(false); setNewKeyName(""); } }}
+                      />
+                      <div className="flex gap-3 justify-end">
+                        <button
+                          onClick={() => { setShowKeyNameModal(false); setNewKeyName(""); }}
+                          className="px-4 py-2 border border-[var(--border)] rounded-lg text-sm font-medium hover:bg-[var(--muted)]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          onClick={handleNewKey}
+                          disabled={actionLoading === "newkey" || !newKeyName.trim()}
+                          className="px-4 py-2 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50"
+                        >
+                          {actionLoading === "newkey" ? "Generating..." : "Generate Key"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-2">
                   {project.keys.map((k) => (
                     <div key={k.id} className="flex items-center gap-3 p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">

@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { connectPlatformDB } from "../db/platform";
 import Project from "../models/project";
+import User from "../models/user";
 import RequestLog from "../models/request-log";
 import { PLAN_LIMITS } from "../models/plans";
 import { fireWebhook } from "../webhooks/dispatch";
@@ -51,10 +52,12 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
 
   const limits = PLAN_LIMITS[project.plan] || PLAN_LIMITS.free;
 
-  // Trial period: 500 requests for 14 days on free plan
-  const isOnTrial = project.plan === "free" &&
-    project.trialEndsAt &&
-    new Date(project.trialEndsAt) > now;
+  // Trial period: check user's trial, not project's
+  const user = await User.findById(project.userId);
+  const isOnTrial = user &&
+    project.plan === "free" &&
+    user.trialEndsAt &&
+    new Date(user.trialEndsAt) > now;
 
   const effectiveLimits = isOnTrial
     ? { requests: 500, collections: Infinity }
@@ -132,7 +135,9 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
       toolsUsed: data.toolsUsed || [],
       error: data.error || null,
       tokensUsed: data.tokensUsed || 0,
-    }).catch(() => {}); // non-blocking
+    }).catch((err) => {
+      console.error("[RequestLog] Failed to log request:", err.message);
+    }); // non-blocking
   }
 
   return { project, logRequest };

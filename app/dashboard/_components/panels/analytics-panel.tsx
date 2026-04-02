@@ -81,24 +81,41 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
         daily.length === 0 ? (
           <p className="text-sm text-[var(--muted-foreground)] text-center py-6">No requests in the last 30 days.</p>
         ) : (
-          <div className="flex items-end gap-1 h-32">
-            {daily.map((d) => (
-              <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group relative">
-                <div
-                  className="w-full bg-emerald-500/80 rounded-t hover:bg-emerald-500 transition-colors min-h-[2px]"
-                  style={{ height: `${(d.count / maxCount) * 100}%` }}
-                />
-                {d.errors > 0 && (
-                  <div
-                    className="w-full bg-red-500/80 rounded-t absolute bottom-0"
-                    style={{ height: `${(d.errors / maxCount) * 100}%` }}
-                  />
-                )}
-                <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition z-10">
-                  {d.date}: {d.count} req{d.errors > 0 ? `, ${d.errors} err` : ""}
-                </div>
+          <div className="space-y-2">
+            <div className="flex items-end gap-1 h-40 bg-gray-100 dark:bg-gray-900 rounded-lg p-3 border border-[var(--border)]">
+              {daily.map((d) => {
+                const barHeight = Math.max((d.count / maxCount) * 100, 2);
+                return (
+                  <div key={d.date} className="flex-1 flex flex-col justify-end items-center group relative h-full">
+                    <div
+                      className="w-full bg-emerald-500 hover:bg-emerald-600 transition-colors rounded-t"
+                      style={{ height: `${barHeight}%` }}
+                    />
+                    {d.errors > 0 && (
+                      <div
+                        className="w-full bg-red-500 rounded-t absolute bottom-0"
+                        style={{ height: `${Math.max((d.errors / maxCount) * 100, 2)}%` }}
+                      />
+                    )}
+                    <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-gray-900 text-white border border-gray-700 rounded px-2 py-1 text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition z-10 shadow-lg">
+                      <div className="font-semibold">{d.date}</div>
+                      <div>{d.count} requests</div>
+                      {d.errors > 0 && <div className="text-red-400">{d.errors} errors</div>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-center gap-4 text-xs text-[var(--muted-foreground)]">
+              <div className="flex items-center gap-1">
+                <div className="w-3 h-3 bg-emerald-500 rounded"></div>
+                <span>Requests</span>
               </div>
-            ))}
+              <div className="flex items-center gap-1">
+                <div className="w-3 h-3 bg-red-500 rounded"></div>
+                <span>Errors</span>
+              </div>
+            </div>
           </div>
         )
       ) : (

@@ -32,7 +32,6 @@ export interface IProject extends Document {
     periodStart: Date;
   };
   plan: "free" | "starter" | "pro" | "enterprise";
-  trialEndsAt: Date | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -77,7 +76,6 @@ const ProjectSchema = new Schema<IProject>(
       periodStart: { type: Date, default: Date.now },
     },
     plan: { type: String, enum: ["free", "starter", "pro", "enterprise"], default: "free" },
-    trialEndsAt: { type: Date, default: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
