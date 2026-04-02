@@ -42,6 +42,8 @@ export default function App() {
 | `suggestions`    | `string[]`                        | `["Show all records", ...]`| Quick-start suggestion chips                     |
 | `persistKey`     | `string`                          | —                          | localStorage key for conversation persistence    |
 | `context`        | `Record<string, any>`             | —                          | Extra context injected into every message        |
+| `filter`         | `Record<string, any>`             | —                          | Mandatory query filter — scopes ALL DB operations. Use for multi-tenant SaaS. |
+| `operations`     | `("read"\|"create"\|"update"\|"delete")[]` | —             | Restrict operations for this session. Subset of project's configured ops. |
 | `onReaction`     | `(idx, reaction, content) => void`| —                          | Called when user reacts 👍/👎 to a message       |
 | `onData`         | `(data: ToolData) => void`        | —                          | Called when a DB tool returns structured data    |
 | `className`      | `string`                          | —                          | CSS class on the panel container                 |
@@ -66,6 +68,36 @@ export default function App() {
 - **Resize handle** — drag the top edge to resize the floating panel
 - **Mobile responsive** — full-width on small screens
 - **Dark mode** — respects `prefers-color-scheme`
+
+## Multi-tenant SaaS — scoping queries per organization
+
+Pass `filter` to scope every agent operation to the current user's organization. Enforced server-side — the agent cannot query outside this scope.
+
+```tsx
+// In your app, after the user logs in:
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    filter: { organizationId: currentUser.orgId },
+  }}
+/>
+
+// Every query is now automatically scoped:
+// "Show all orders" → db.orders.find({ organizationId: "org_123" })
+// "Add a product"   → db.products.insertOne({ ...doc, organizationId: "org_123" })
+```
+
+**Without `filter`** — agent queries everything (single-tenant or admin tools).
+**With `filter`** — every read, write, update, and delete is strictly scoped.
+
+```tsx
+// Common patterns:
+filter: { organizationId: org.id }        // by org
+filter: { tenant: "acme-corp" }           // by tenant slug
+filter: { userId: currentUser.id }        // personal data only
+filter: { orgId: org.id, deleted: false } // multiple conditions
+```
 
 ## Conversation Persistence
 

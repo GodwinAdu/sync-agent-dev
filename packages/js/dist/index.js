@@ -72,15 +72,16 @@ function parseChunk(chunk) {
 }
 
 // src/client.ts
-var SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 var SyncAgentClient = class {
   constructor(config) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
     if (!config.connectionString) throw new Error("SyncAgent: connectionString is required");
     this.apiKey = config.apiKey;
-    this.baseUrl = (config.baseUrl || SYNCAGENT_API_URL).replace(/\/$/, "");
+    this.baseUrl = (config.baseUrl || "https://syncagent.dev").replace(/\/$/, "");
     this.connectionString = config.connectionString;
     this.tools = config.tools || {};
+    this.filter = config.filter || {};
+    this.operations = config.operations || null;
   }
   headers() {
     return {
@@ -135,6 +136,8 @@ var SyncAgentClient = class {
         body: JSON.stringify({
           messages: wireMessages,
           connectionString: this.connectionString,
+          ...this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter },
+          ...this.operations && { operations: this.operations },
           ...clientTools && { clientTools }
         }),
         signal: opts.signal

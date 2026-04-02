@@ -20,6 +20,34 @@ interface SyncAgentConfig {
      * Use this in development: baseUrl: "http://localhost:3100"
      */
     baseUrl?: string;
+    /**
+     * Mandatory query filter applied to EVERY database operation.
+     * Use this for multi-tenant SaaS apps to scope the agent to the current user's data.
+     *
+     * @example
+     * // MongoDB — scope to current organization
+     * filter: { organizationId: currentUser.orgId }
+     *
+     * // SQL — scope to current tenant
+     * filter: { tenant_id: currentUser.tenantId }
+     *
+     * // Multiple fields
+     * filter: { org_id: org.id, deleted: false }
+     */
+    filter?: Record<string, any>;
+    /**
+     * Restrict which operations the agent can perform for this session.
+     * Must be a subset of the operations enabled in your project dashboard.
+     * Use this to give different users different levels of access.
+     *
+     * @example
+     * // Read-only for regular users
+     * operations: ["read"]
+     *
+     * // Full access for admins
+     * operations: ["read", "create", "update", "delete"]
+     */
+    operations?: ("read" | "create" | "update" | "delete")[];
 }
 interface Message {
     role: "user" | "assistant";
@@ -65,6 +93,8 @@ declare class SyncAgentClient {
     private baseUrl;
     private connectionString;
     private tools;
+    private filter;
+    private operations;
     constructor(config: SyncAgentConfig);
     private headers;
     private toWireMessages;

@@ -210,7 +210,8 @@ export function buildSystemPrompt(
   projectName: string,
   dbType: string,
   schema: CollectionSchema[],
-  allowedOps: string[]
+  allowedOps: string[],
+  mandatoryFilter: Record<string, any> = {}
 ): string {
   const isSQL     = dbType === "postgresql" || dbType === "mysql";
   const entityWord = isSQL ? "table" : "collection";
@@ -220,6 +221,22 @@ export function buildSystemPrompt(
   const canCreate = allowedOps.includes("create");
   const canUpdate = allowedOps.includes("update");
   const canDelete = allowedOps.includes("delete");
+
+  const hasMandatoryFilter = Object.keys(mandatoryFilter).length > 0;
+  const scopeBlock = hasMandatoryFilter ? `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DATA SCOPE  (mandatory — cannot be overridden)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Every query, count, aggregation, insert, update, and delete is automatically
+scoped to: ${JSON.stringify(mandatoryFilter)}
+
+This means:
+- You can ONLY see and modify records that match this scope
+- You MUST NOT attempt to query outside this scope
+- When a user asks "how many users do we have?" — they mean within this scope
+- When inserting records, these fields are automatically added
+- This is a multi-tenant system — the scope isolates one tenant's data from others
+` : "";
 
   // ── Date context ────────────────────────────────────────────────────────────
   const now = new Date();
@@ -302,6 +319,7 @@ Database type: ${dbType.toUpperCase()}
 SCHEMA  (live counts may differ from cache)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${schemaBlock}
+${scopeBlock}
 ${dateContext}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

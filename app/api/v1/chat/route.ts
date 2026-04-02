@@ -54,8 +54,15 @@ export async function POST(request: Request) {
 
   const { project, logRequest } = auth;
   const body = await request.json();
-  const { messages, connectionString, clientTools } = body;
+  const { messages, connectionString, clientTools, filter, operations } = body;
   const startTime = Date.now();
+  const mandatoryFilter: Record<string, any> = (filter && typeof filter === "object" && !Array.isArray(filter)) ? filter : {};
+
+  // Intersect client-requested operations with project's allowed operations
+  // Client can only restrict further — never grant more than the project allows
+  const effectiveOps: string[] = operations && Array.isArray(operations)
+    ? project.allowedOperations.filter((op: string) => operations.includes(op))
+    : project.allowedOperations;
 
   if (!messages || !Array.isArray(messages)) {
     logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "messages array is required" });
@@ -121,13 +128,14 @@ export async function POST(request: Request) {
 
           const tools = createAgentTools(
             connector, schema,
-            project.allowedOperations,
+            effectiveOps,
             project.allowedCollections,
-            project.blockedCollections
+            project.blockedCollections,
+            mandatoryFilter
           );
 
           const systemPrompt = buildSystemPrompt(
-            project.name, project.dbType, schema, project.allowedOperations
+            project.name, project.dbType, schema, effectiveOps, mandatoryFilter
           );
 
           let allTools = { ...tools };

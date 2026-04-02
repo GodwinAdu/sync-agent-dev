@@ -43,13 +43,9 @@ interface SyncAgentChatProps {
     className?: string;
     style?: CSSProperties;
     suggestions?: string[];
-    /** Unique key for localStorage persistence */
     persistKey?: string;
-    /** Extra context injected into every message */
     context?: Record<string, any>;
-    /** Called when user reacts to a message */
     onReaction?: (messageIndex: number, reaction: "up" | "down", content: string) => void;
-    /** Called when a DB tool returns structured data */
     onData?: (data: ToolData) => void;
 }
 declare function SyncAgentChat({ config, ...props }: SyncAgentChatProps): react_jsx_runtime.JSX.Element;

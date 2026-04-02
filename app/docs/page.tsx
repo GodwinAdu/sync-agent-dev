@@ -450,6 +450,84 @@ baseUrl: "https://syncagent.dev"`}</Code>
           </div>
         </section>
 
+        {/* Multi-tenancy */}
+        <section className="space-y-5">
+          <h2 className="text-2xl font-bold">Multi-tenant SaaS</h2>
+          <div className="p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl text-sm">
+            <p className="font-medium text-blue-800 dark:text-blue-200">🏢 Building a SaaS app? Use the <code className="font-mono">filter</code> prop.</p>
+            <p className="text-blue-700 dark:text-blue-300 mt-1">
+              When multiple organizations share the same database, pass <code className="font-mono text-xs bg-blue-100 dark:bg-blue-800 px-1.5 py-0.5 rounded">filter</code> to scope every agent operation to the current user&apos;s organization. Enforced server-side — the agent cannot query outside this scope.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">React SDK</h3>
+            <Code>{`<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    filter: { organizationId: currentUser.orgId },
+  }}
+/>
+
+// Every operation is now scoped:
+// "Show all orders" → db.orders.find({ organizationId: "org_123" })
+// "Count users"     → db.users.countDocuments({ organizationId: "org_123" })
+// "Add a product"   → db.products.insertOne({ ...doc, organizationId: "org_123" })`}</Code>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">JS SDK</h3>
+            <Code>{`const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  filter: { organizationId: currentUser.orgId },
+});`}</Code>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">Common patterns</h3>
+            <Code>{`filter: { organizationId: org.id }         // by organization
+filter: { tenant: "acme-corp" }            // by tenant slug
+filter: { userId: currentUser.id }         // personal data only
+filter: { orgId: org.id, deleted: false }  // multiple conditions
+filter: { tenant_id: tenant.id }           // SQL databases`}</Code>
+          </div>
+
+          <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl text-sm">
+            <p className="font-medium text-amber-800 dark:text-amber-200">⚠️ Without <code className="font-mono">filter</code></p>
+            <p className="text-amber-700 dark:text-amber-300 mt-1">The agent queries everything in the database. This is fine for single-tenant apps, internal tools, or admin dashboards where full access is intended.</p>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">Per-user operation restrictions</h3>
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Use <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">operations</code> to give different users different levels of access. The client can only restrict further — never grant more than the project dashboard allows.
+            </p>
+            <Code>{`// Read-only for regular users
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    filter: { organizationId: currentUser.orgId },
+    operations: ["read"],
+  }}
+/>
+
+// Full access for admins
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    filter: { organizationId: currentUser.orgId },
+    operations: currentUser.role === "admin"
+      ? ["read", "create", "update", "delete"]
+      : ["read"],
+  }}
+/>`}</Code>
+          </div>
+        </section>
+
         {/* Trial period */}
         <section className="space-y-4">
           <h2 className="text-2xl font-bold">Trial Period</h2>

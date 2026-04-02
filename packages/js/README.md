@@ -37,6 +37,8 @@ new SyncAgentClient(config: SyncAgentConfig)
 | `connectionString` | `string`                         | ✅       | Your database URL — sent at runtime, never stored              |
 | `tools`            | `Record<string, ToolDefinition>` | —        | Custom tools the agent can call client-side                    |
 | `baseUrl`          | `string`                         | —        | Override API URL. Defaults to `https://syncagent.dev`          |
+| `filter`           | `Record<string, any>`            | —        | Mandatory query filter — scopes ALL operations to matching records. Use for multi-tenant SaaS. |
+| `operations`       | `("read"\|"create"\|"update"\|"delete")[]` | — | Restrict which operations are allowed for this session. Must be a subset of the project's configured operations. |
 
 ## `client.chat(messages, options?)`
 
@@ -140,6 +142,49 @@ const agent = new SyncAgentClient({
 });
 ```
 
+## Multi-tenant SaaS — scoping queries per organization
+
+When building a SaaS app, multiple organizations share the same database. Pass `filter` to scope every agent operation to the current user's organization. The agent cannot query, insert, update, or delete outside this scope — it's enforced server-side.
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+// Scope to the current user's organization
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  filter: { organizationId: currentUser.orgId },
+});
+
+// Every query is now automatically scoped:
+// "Show all orders" → db.orders.find({ organizationId: "org_123" })
+// "Count users"     → db.users.countDocuments({ organizationId: "org_123" })
+// "Add a product"   → db.products.insertOne({ ...doc, organizationId: "org_123" })
+```
+
+**Without `filter`** — agent queries everything (suitable for single-tenant apps or admin tools).
+
+**With `filter`** — every read, write, update, and delete is strictly scoped. The agent is told about the scope in its system prompt and cannot override it.
+
+Common patterns:
+
+```typescript
+// By organization ID
+filter: { organizationId: org.id }
+
+// By tenant slug
+filter: { tenant: "acme-corp" }
+
+// By user ID (personal data)
+filter: { userId: currentUser.id }
+
+// Multiple fields
+filter: { orgId: org.id, deleted: false }
+
+// SQL databases (same syntax)
+filter: { tenant_id: tenant.id }
+```
+
 ## Multi-turn conversations
 
 ```typescript
@@ -173,3 +218,25 @@ import type {
 ## License
 
 MIT
+
+## Per-user operation restrictions
+
+Use `operations` to give different users different levels of access within the same project. The client can only restrict further — it can never grant more than what the project dashboard allows.
+
+```typescript
+// Read-only for regular users
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  filter: { organizationId: currentUser.orgId },
+  operations: ["read"],
+});
+
+// Full access for admins
+const adminAgent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  filter: { organizationId: currentUser.orgId },
+  operations: ["read", "create", "update", "delete"],
+});
+```
