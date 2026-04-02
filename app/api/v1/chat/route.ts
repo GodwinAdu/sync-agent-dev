@@ -266,6 +266,13 @@ export async function POST(request: Request) {
                 controller.enqueue(encoder.encode(statusLine("querying", label)));
                 // Self-healing execute: retries on throw, returns structured error on failure
                 const result = await selfHealingExecute(args);
+                // Truncate large results to prevent context overflow
+                if (result?.data && Array.isArray(result.data) && result.data.length > 20) {
+                  result.data = result.data.slice(0, 20);
+                  result.truncated = true;
+                  result.totalCount = result.count;
+                  result.count = 20;
+                }
                 // Emit structured data for read tools
                 if (result?.success && result?.data && ["query_documents","aggregate_documents"].includes(name)) {
                   const dataLine = `\n__sa_data:${JSON.stringify({ tool: name, collection: args.collection, data: result.data, count: result.count })}\n`;
@@ -302,7 +309,7 @@ export async function POST(request: Request) {
             system: systemPrompt,
             messages: await convertToModelMessages(processedMessages),
             tools: instrumentedTools,
-            maxOutputTokens: 4096,
+            maxOutputTokens: 8192,
             temperature: 0.3,
             stopWhen: stepCountIs(80),
             abortSignal: requestTimeout,
@@ -340,7 +347,7 @@ export async function POST(request: Request) {
                 system: "You are SyncAgent, an AI database assistant. Answer the user's question. If you need data, use the available tools.",
                 messages: await convertToModelMessages(retryMessages),
                 tools: instrumentedTools,
-                maxOutputTokens: 4096,
+                maxOutputTokens: 8192,
                 temperature: 0.3,
                 stopWhen: stepCountIs(20),
                 abortSignal: requestTimeout,
