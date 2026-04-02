@@ -1,26 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { Navbar } from "@/app/_components/navbar";
 import { Footer } from "@/app/_components/footer";
+import { CodeBlock } from "@/app/_components/code-block";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function Code({ children, lang = "" }: { children: string; lang?: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="relative group">
-      <pre className={`p-4 bg-gray-900 text-gray-300 rounded-xl text-sm overflow-x-auto whitespace-pre language-${lang}`}>
-        {children}
-      </pre>
-      <button
-        onClick={() => { navigator.clipboard?.writeText(children); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
-        className="absolute top-3 right-3 px-2 py-1 text-xs bg-gray-700 text-gray-300 rounded opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-600"
-      >
-        {copied ? "✓ Copied" : "Copy"}
-      </button>
-    </div>
-  );
+function Code({ children, lang = "typescript" }: { children: string; lang?: string }) {
+  return <CodeBlock language={lang}>{children}</CodeBlock>;
 }
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
