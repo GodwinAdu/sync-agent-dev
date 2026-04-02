@@ -36,6 +36,7 @@ function useSyncAgent(options = {}) {
   const [error, setError] = useState(null);
   const [status, setStatus] = useState(null);
   const [lastData, setLastData] = useState(null);
+  const [contextAlert, setContextAlert] = useState(null);
   const abortRef = useRef(null);
   const sendMessage = useCallback(
     async (content) => {
@@ -58,6 +59,12 @@ function useSyncAgent(options = {}) {
           onData: (data) => {
             setLastData(data);
             options.onData?.(data);
+          },
+          onAction: (action) => {
+            if (action.type === "context_warning") setContextAlert("warning");
+            if (action.type === "force_compact") setContextAlert("force_compact");
+            if (action.type === "context_compacted") setContextAlert(null);
+            options.onAction?.(action);
           },
           onToken: (token) => {
             placeholder.content += token;
@@ -96,6 +103,18 @@ function useSyncAgent(options = {}) {
   const stop = useCallback(() => {
     abortRef.current?.abort();
   }, []);
+  const compactHistory = useCallback(() => {
+    if (messages.length <= 6) return;
+    const recent = messages.slice(-6);
+    const oldSummary = messages.slice(0, -6).map((m) => `${m.role}: ${m.content.slice(0, 150)}`).join("\n");
+    const summaryMsg = {
+      role: "assistant",
+      content: `\u{1F4CB} **Previous conversation summary:**
+${oldSummary}`
+    };
+    setMessages([summaryMsg, ...recent]);
+    setContextAlert(null);
+  }, [messages]);
   const reset = useCallback(() => {
     abortRef.current?.abort();
     setMessages([]);
@@ -103,8 +122,9 @@ function useSyncAgent(options = {}) {
     setIsLoading(false);
     setStatus(null);
     setLastData(null);
+    setContextAlert(null);
   }, []);
-  return { messages, isLoading, error, status, lastData, sendMessage, stop, reset };
+  return { messages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
 }
 
 // src/chat.tsx
@@ -168,17 +188,6 @@ ${md2}`], { type: "text/markdown" });
   a.download = "conversation.md";
   a.click();
   URL.revokeObjectURL(url);
-}
-var CONTEXT_WARN = 6e4;
-function estimateSize(messages) {
-  return messages.reduce((s, m) => s + (m.content?.length || 0), 0);
-}
-function compactMessages(messages) {
-  if (messages.length <= 6) return messages;
-  const recent = messages.slice(-6);
-  const summary = messages.slice(0, -6).map((m) => `${m.role}: ${m.content.slice(0, 200)}`).join("\n");
-  return [{ role: "assistant", content: `\u{1F4CB} **Previous conversation summary:**
-${summary}` }, ...recent];
 }
 function detectChartData(data) {
   if (!data?.data?.length) return null;
@@ -504,7 +513,7 @@ function ChatInner({
   onReaction,
   onData
 }) {
-  const { messages, isLoading, error, status, lastData, sendMessage, stop, reset } = useSyncAgent({ context, onData });
+  const { messages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory } = useSyncAgent({ context, onData });
   const [open, setOpen] = useState2(defaultOpen);
   const [input, setInput] = useState2("");
   const [ts, setTs] = useState2([]);
@@ -556,8 +565,9 @@ function ChatInner({
     }
   }, [lastData]);
   useEffect(() => {
-    setContextWarning(estimateSize(messages) > CONTEXT_WARN);
-  }, [messages]);
+    if (contextAlert === "warning" || contextAlert === "force_compact") setContextWarning(true);
+    else setContextWarning(false);
+  }, [contextAlert]);
   useEffect(() => {
     const h = (e) => {
       const s = e.detail;
@@ -702,11 +712,9 @@ function ChatInner({
     contextWarning && /* @__PURE__ */ jsxs("div", { style: { padding: "7px 14px", background: "#fffbeb", borderBottom: "1px solid #fde68a", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }, children: [
       /* @__PURE__ */ jsx2("span", { style: { fontSize: 12, color: "#92400e", flex: 1 }, children: "\u26A0\uFE0F Conversation is getting long \u2014 responses may slow down." }),
       /* @__PURE__ */ jsx2("button", { onClick: () => {
-        const c = compactMessages(messages);
-        reset();
-        c.forEach((m) => sendMessage(m.content));
+        compactHistory();
         setContextWarning(false);
-      }, style: { padding: "3px 10px", borderRadius: 6, border: "1px solid #fde68a", background: "white", color: "#92400e", cursor: "pointer", fontSize: 11, fontWeight: 600, flexShrink: 0 }, children: "Compact" })
+      }, style: { padding: "3px 10px", borderRadius: 6, border: "1px solid #fde68a", background: "white", color: "#92400e", cursor: "pointer", fontSize: 11, fontWeight: 600, flexShrink: 0 }, children: "Compact History" })
     ] }),
     /* @__PURE__ */ jsxs("div", { className: "sa-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 8px", display: "flex", flexDirection: "column", gap: 16, background: "#f8fafc" }, children: [
       noMsgs && /* @__PURE__ */ jsxs("div", { style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "32px 20px", textAlign: "center" }, children: [

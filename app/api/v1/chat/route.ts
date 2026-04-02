@@ -266,20 +266,19 @@ export async function POST(request: Request) {
           // ── Token management: estimate, warn, compact, trim ──────────────
           let processedMessages = messages;
           const charEstimate = estimateTokenChars(messages) + systemPrompt.length;
+          console.log(`[SyncAgent] Message chars: ${estimateTokenChars(messages)}, System prompt chars: ${systemPrompt.length}, Total: ${charEstimate}, Messages count: ${messages.length}`);
 
           if (charEstimate > TOKEN_HARD_LIMIT) {
-            // Emergency: force trim to fit
             controller.enqueue(encoder.encode(statusLine("context_warning", "⚠️ Context too large — trimming old messages to continue.")));
             processedMessages = hardTrimMessages(messages, TOKEN_HARD_LIMIT - systemPrompt.length);
+            console.log(`[SyncAgent] Hard trimmed: ${messages.length} → ${processedMessages.length} messages`);
           } else if (charEstimate > TOKEN_AUTO_COMPACT) {
-            // Auto-compact: summarize old messages
             controller.enqueue(encoder.encode(statusLine("compacting", "Compacting conversation history...")));
             const { messages: compacted } = await compactHistory(messages);
             processedMessages = compacted;
-            // Tell the client to show the compact button for next time
             controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "context_compacted", originalSize: messages.length, newSize: compacted.length })}\n`));
+            console.log(`[SyncAgent] Auto-compacted: ${messages.length} → ${compacted.length} messages`);
           } else if (charEstimate > TOKEN_WARN_THRESHOLD) {
-            // Warn: tell the client the context is getting large
             controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "context_warning", charEstimate, threshold: TOKEN_AUTO_COMPACT })}\n`));
           }
 
@@ -294,25 +293,67 @@ export async function POST(request: Request) {
             abortSignal: requestTimeout,
           });
 
-          // Pipe the AI text stream into our controller
+          // Pipe the text stream to the client, tracking actual content length
+          let textLength = 0;
           const reader = result.toTextStreamResponse().body?.getReader();
-          let hasContent = false;
+          const decoder = new TextDecoder();
           if (reader) {
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
-              if (value && value.length > 0) hasContent = true;
               controller.enqueue(value);
+              // toTextStreamResponse() returns plain text — count all non-status bytes
+              const chunk = decoder.decode(value, { stream: true });
+              for (const line of chunk.split("\n")) {
+                const trimmed = line.trim();
+                // Skip our own status/data/action lines
+                if (trimmed.startsWith(STATUS_PREFIX) || trimmed.startsWith("__sa_data:") || trimmed.startsWith("__sa_action:")) continue;
+                textLength += trimmed.length;
+              }
             }
           }
 
-          // If the model returned nothing (empty response), tell the user
-          if (!hasContent) {
-            controller.enqueue(encoder.encode(
-              "\n⚠️ The conversation got too long and the AI returned an empty response. " +
-              "Please click **Compact History** or start a **New Conversation** to continue.\n"
-            ));
-            controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "force_compact" })}\n`));
+          // If the model produced no actual text, it's an empty response
+          // This can happen when context is too large or the model gets confused
+          if (textLength === 0) {
+            console.log(`[SyncAgent] Empty response detected. Retrying with trimmed context...`);
+            // Retry with just the last 2 messages and a shorter system prompt
+            try {
+              const retryMessages = processedMessages.slice(-2);
+              const retryResult = streamText({
+                model: openai("gpt-4o-mini"),
+                system: "You are SyncAgent, an AI database assistant. Answer the user's question. If you need data, use the available tools.",
+                messages: await convertToModelMessages(retryMessages),
+                tools: instrumentedTools,
+                maxOutputTokens: 4096,
+                temperature: 0.3,
+                stopWhen: stepCountIs(20),
+                abortSignal: requestTimeout,
+              });
+              const retryReader = retryResult.toTextStreamResponse().body?.getReader();
+              let retryHasText = false;
+              if (retryReader) {
+                while (true) {
+                  const { done, value } = await retryReader.read();
+                  if (done) break;
+                  controller.enqueue(value);
+                  const retryChunk = decoder.decode(value, { stream: true });
+                  for (const line of retryChunk.split("\n")) {
+                    if (line.startsWith("0:")) retryHasText = true;
+                  }
+                }
+              }
+              if (!retryHasText) {
+                controller.enqueue(encoder.encode(
+                  "\n⚠️ The AI returned an empty response. " +
+                  "Please start a **New Conversation** to continue.\n"
+                ));
+                controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "force_compact" })}\n`));
+              }
+            } catch (retryErr: any) {
+              console.log(`[SyncAgent] Retry also failed: ${retryErr.message}`);
+              controller.enqueue(encoder.encode(`\nError: ${retryErr.message}\n`));
+            }
           }
 
           controller.enqueue(encoder.encode(statusLine("done", "Done")));

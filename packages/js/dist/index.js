@@ -27,6 +27,7 @@ module.exports = __toCommonJS(index_exports);
 // src/stream.ts
 var STATUS_PREFIX = "__sa_status:";
 var DATA_PREFIX = "__sa_data:";
+var ACTION_PREFIX = "__sa_action:";
 function parseChunkFull(chunk) {
   return parseChunk(chunk);
 }
@@ -35,6 +36,7 @@ function parseChunk(chunk) {
   const tokens = [];
   let status;
   let data;
+  let action;
   const lines = chunk.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -49,6 +51,13 @@ function parseChunk(chunk) {
     if (trimmed.startsWith(DATA_PREFIX)) {
       try {
         data = JSON.parse(trimmed.slice(DATA_PREFIX.length));
+      } catch {
+      }
+      continue;
+    }
+    if (trimmed.startsWith(ACTION_PREFIX)) {
+      try {
+        action = JSON.parse(trimmed.slice(ACTION_PREFIX.length));
       } catch {
       }
       continue;
@@ -68,7 +77,7 @@ function parseChunk(chunk) {
     }
     tokens.push(line + (i < lines.length - 1 ? "\n" : ""));
   }
-  return { tokens, status, data };
+  return { tokens, status, data, action };
 }
 
 // src/client.ts
@@ -115,11 +124,11 @@ var SyncAgentClient = class {
     return serialized;
   }
   async chat(messages, options = {}) {
-    const { onToken, onComplete, onError, onToolCall, onStatus, onData, signal, context } = options;
+    const { onToken, onComplete, onError, onToolCall, onStatus, onData, onAction, signal, context } = options;
     const wireMessages = this.toWireMessages(messages, context);
     const clientTools = this.serializeTools();
     try {
-      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, onData, signal });
+      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, onData, onAction, signal });
       onComplete?.(fullText);
       return { text: fullText };
     } catch (e) {
@@ -158,6 +167,16 @@ var SyncAgentClient = class {
         const { tokens, status, data } = parseChunkFull(chunk);
         if (status) opts.onStatus?.(status.step, status.label);
         if (data) opts.onData?.(data);
+        for (const rawLine of chunk.split("\n")) {
+          const trimLine = rawLine.trim();
+          if (trimLine.startsWith("__sa_action:")) {
+            try {
+              const actionData = JSON.parse(trimLine.slice("__sa_action:".length));
+              opts.onAction?.(actionData);
+            } catch {
+            }
+          }
+        }
         for (const line of chunk.split("\n")) {
           if (line.startsWith("a:")) {
             try {

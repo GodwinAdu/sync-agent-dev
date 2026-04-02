@@ -9,12 +9,18 @@ declare function SyncAgentProvider({ config, children, }: {
 }): react_jsx_runtime.JSX.Element;
 declare function useSyncAgentClient(): SyncAgentClient;
 
+interface ActionEvent {
+    type: string;
+    [key: string]: any;
+}
 interface UseSyncAgentOptions {
     client?: SyncAgentClient;
     /** Extra context injected into every message */
     context?: Record<string, any>;
     /** Called when a DB tool returns structured data */
     onData?: (data: ToolData) => void;
+    /** Called when the server signals a context action */
+    onAction?: (action: ActionEvent) => void;
 }
 declare function useSyncAgent(options?: UseSyncAgentOptions): {
     messages: Message[];
@@ -25,9 +31,11 @@ declare function useSyncAgent(options?: UseSyncAgentOptions): {
         label: string;
     } | null;
     lastData: ToolData | null;
+    contextAlert: "warning" | "force_compact" | null;
     sendMessage: (content: string) => Promise<void>;
     stop: () => void;
     reset: () => void;
+    compactHistory: () => void;
 };
 
 interface SyncAgentChatProps {
