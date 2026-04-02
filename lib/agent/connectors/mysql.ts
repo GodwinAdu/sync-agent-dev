@@ -1,5 +1,5 @@
 import mysql from "mysql2/promise";
-import type { DBConnector, CollectionSchema, QueryResult, MutationResult } from "./interface";
+import type { DBConnector, CollectionSchema, QueryResult, MutationResult, IndexInfo } from "./interface";
 
 export class MySQLConnector implements DBConnector {
   private pool: mysql.Pool | null = null;
@@ -176,6 +176,92 @@ export class MySQLConnector implements DBConnector {
       const { clause, values } = this.buildWhere(filter);
       const [result] = await this.getPool().query(`DELETE FROM \`${collection}\` ${clause} LIMIT 1`, values) as any[];
       return { success: true, deletedCount: result.affectedRows };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  // Power operations
+
+  async bulkDelete(collection: string, filter: Record<string, any>): Promise<{ deletedCount: number }> {
+    const { clause, values } = this.buildWhere(filter);
+    const [result] = await this.getPool().query(`DELETE FROM \`${collection}\` ${clause}`, values) as any[];
+    return { deletedCount: result.affectedRows };
+  }
+
+  async rawQuery(query: string, params?: any[]): Promise<QueryResult> {
+    try {
+      const [rows] = await this.getPool().query(query, params) as any[];
+      return { success: true, data: Array.isArray(rows) ? rows : [rows], count: Array.isArray(rows) ? rows.length : 1 };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async listIndexes(collection: string): Promise<IndexInfo[]> {
+    const [rows] = await this.getPool().query(`SHOW INDEX FROM \`${collection}\``) as any[];
+    const indexMap = new Map<string, IndexInfo>();
+    for (const r of rows) {
+      if (!indexMap.has(r.Key_name)) {
+        indexMap.set(r.Key_name, { name: r.Key_name, keys: {}, unique: !r.Non_unique });
+      }
+      indexMap.get(r.Key_name)!.keys[r.Column_name] = r.Collation === "A" ? 1 : -1;
+    }
+    return Array.from(indexMap.values());
+  }
+
+  async createIndex(collection: string, keys: Record<string, any>, options?: { unique?: boolean; name?: string }): Promise<{ success: boolean; name?: string; error?: string }> {
+    try {
+      const cols = Object.keys(keys).map(k => `\`${k}\``).join(", ");
+      const name = options?.name || `idx_${collection}_${Object.keys(keys).join("_")}`;
+      const unique = options?.unique ? "UNIQUE " : "";
+      await this.getPool().query(`CREATE ${unique}INDEX \`${name}\` ON \`${collection}\` (${cols})`);
+      return { success: true, name };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async dropIndex(collection: string, indexName: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      await this.getPool().query(`DROP INDEX \`${indexName}\` ON \`${collection}\``);
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async getDistinct(collection: string, field: string, filter?: Record<string, any>): Promise<any[]> {
+    const { clause, values } = this.buildWhere(filter || {});
+    const [rows] = await this.getPool().query(`SELECT DISTINCT \`${field}\` FROM \`${collection}\` ${clause} LIMIT 200`, values) as any[];
+    return rows.map((r: any) => r[field]);
+  }
+
+  async getSamples(collection: string, size: number): Promise<any[]> {
+    const [rows] = await this.getPool().query(`SELECT * FROM \`${collection}\` ORDER BY RAND() LIMIT ?`, [size]) as any[];
+    return rows;
+  }
+
+  async getCollectionStats(collection: string): Promise<any> {
+    const [countRows] = await this.getPool().query(`SELECT COUNT(*) AS count FROM \`${collection}\``) as any[];
+    const [indexRows] = await this.getPool().query(`SHOW INDEX FROM \`${collection}\``) as any[];
+    return { count: countRows[0].count, indexCount: indexRows.length, indexes: indexRows };
+  }
+
+  async getFieldDistribution(collection: string, field: string): Promise<{ value: any; count: number }[]> {
+    const [rows] = await this.getPool().query(
+      `SELECT \`${field}\` AS value, COUNT(*) AS count FROM \`${collection}\` GROUP BY \`${field}\` ORDER BY count DESC LIMIT 50`
+    ) as any[];
+    return rows;
+  }
+
+  async findDuplicates(collection: string, fields: string[]): Promise<QueryResult> {
+    try {
+      const cols = fields.map(f => `\`${f}\``).join(", ");
+      const [rows] = await this.getPool().query(
+        `SELECT ${cols}, COUNT(*) AS count FROM \`${collection}\` GROUP BY ${cols} HAVING COUNT(*) > 1 ORDER BY count DESC LIMIT 50`
+      ) as any[];
+      return { success: true, data: rows, count: rows.length };
     } catch (e: any) {
       return { success: false, error: e.message };
     }

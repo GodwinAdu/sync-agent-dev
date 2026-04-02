@@ -19,4 +19,4 @@ export function createConnector(dbType: string, connectionString: string): DBCon
   }
 }
 
-export type { DBConnector, CollectionSchema, QueryResult, MutationResult } from "./interface";
+export type { DBConnector, CollectionSchema, QueryResult, MutationResult, IndexInfo } from "./interface";

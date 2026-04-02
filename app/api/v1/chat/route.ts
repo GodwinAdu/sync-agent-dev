@@ -1,12 +1,86 @@
 import { openai } from "@ai-sdk/openai";
-import { streamText, convertToModelMessages, stepCountIs } from "ai";
+import { generateText, streamText, convertToModelMessages, stepCountIs } from "ai";
 import { authenticateApiKey } from "@/lib/auth/api-key";
 import { createConnector } from "@/lib/agent/connectors";
 import { createAgentTools } from "@/lib/agent/tools/database";
+import { createAdvancedTools } from "@/lib/agent/tools/advanced";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt";
+import { AgentOrchestrator } from "@/lib/agent/orchestrator";
 import type { CollectionSchema } from "@/lib/agent/connectors";
 
 export const maxDuration = 120;
+
+// ── Token management ─────────────────────────────────────────────────────────
+// ~4 chars per token for English text is a reasonable estimate
+const CHARS_PER_TOKEN = 4;
+const TOKEN_WARN_THRESHOLD = 80_000;  // ~20k tokens — warn the user
+const TOKEN_AUTO_COMPACT   = 110_000; // ~27k tokens — auto-compact before sending
+const TOKEN_HARD_LIMIT     = 140_000; // ~35k tokens — force trim oldest messages
+
+function estimateTokenChars(messages: any[]): number {
+  return messages.reduce((sum: number, m: any) => {
+    if (typeof m.content === "string") return sum + m.content.length;
+    if (m.parts) return sum + m.parts.reduce((s: number, p: any) => s + (p.text?.length || JSON.stringify(p.result || "").length || 0), 0);
+    return sum;
+  }, 0);
+}
+
+/**
+ * Summarize older messages into a single compact message.
+ * Keeps the last `keepRecent` messages intact.
+ */
+async function compactHistory(messages: any[], keepRecent = 6): Promise<{ messages: any[]; compacted: boolean }> {
+  if (messages.length <= keepRecent + 2) return { messages, compacted: false };
+
+  const old = messages.slice(0, -keepRecent);
+  const recent = messages.slice(-keepRecent);
+
+  // Build a text summary of old messages for the AI to compress
+  const oldText = old.map((m: any) => {
+    const role = m.role || "unknown";
+    const text = typeof m.content === "string" ? m.content
+      : m.parts?.map((p: any) => p.text || JSON.stringify(p.result || "").slice(0, 300)).join(" ") || "";
+    return `${role}: ${text.slice(0, 500)}`;
+  }).join("\n");
+
+  try {
+    const result = await generateText({
+      model: openai("gpt-4o-mini"),
+      prompt: `Summarize this conversation history in 2-3 concise sentences. Focus on what was discussed, what data was queried, and any important results. Be factual and brief:\n\n${oldText.slice(0, 4000)}`,
+      temperature: 0.1,
+      maxOutputTokens: 200,
+    });
+
+    const summaryMsg = {
+      id: "summary_" + Date.now(),
+      role: "assistant",
+      parts: [{ type: "text", text: `📋 **Conversation summary:** ${result.text}` }],
+    };
+
+    return { messages: [summaryMsg, ...recent], compacted: true };
+  } catch {
+    // If summarization fails, just trim old messages
+    return { messages: recent, compacted: true };
+  }
+}
+
+/**
+ * Hard trim: just keep the most recent messages to stay under the limit.
+ */
+function hardTrimMessages(messages: any[], targetChars: number): any[] {
+  let total = 0;
+  const result: any[] = [];
+  // Walk backwards, keep messages until we hit the budget
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    const size = typeof m.content === "string" ? m.content.length
+      : m.parts?.reduce((s: number, p: any) => s + (p.text?.length || JSON.stringify(p.result || "").length || 0), 0) || 0;
+    if (total + size > targetChars && result.length >= 2) break;
+    total += size;
+    result.unshift(m);
+  }
+  return result;
+}
 
 const connectorCache = new Map<string, { connector: any; expiresAt: number }>();
 const CACHE_TTL = 2 * 60 * 1000;
@@ -134,11 +208,23 @@ export async function POST(request: Request) {
             mandatoryFilter
           );
 
+          // Add advanced tools with mandatory filter support
+          const advancedTools = createAdvancedTools(connector, schema, effectiveOps, mandatoryFilter);
+
+          // Add orchestrator's dynamic tools (cross-search, compare, health check)
+          const orchestrator = new AgentOrchestrator();
+          orchestrator.setEventCallback((event) => {
+            controller.enqueue(encoder.encode(statusLine(event.type, event.message)));
+          });
+          const dynamicTools = orchestrator.createDynamicTool(connector, schema, "user task");
+
+          const allDatabaseTools = { ...tools, ...advancedTools, ...dynamicTools };
+
           const systemPrompt = buildSystemPrompt(
             project.name, project.dbType, schema, effectiveOps, mandatoryFilter
           );
 
-          let allTools = { ...tools };
+          let allTools = { ...allDatabaseTools };
           if (clientTools && typeof clientTools === "object") {
             for (const [name, def] of Object.entries(clientTools) as [string, any][]) {
               allTools[`client_${name}`] = {
@@ -177,25 +263,56 @@ export async function POST(request: Request) {
 
           controller.enqueue(encoder.encode(statusLine("thinking", "Thinking...")));
 
+          // ── Token management: estimate, warn, compact, trim ──────────────
+          let processedMessages = messages;
+          const charEstimate = estimateTokenChars(messages) + systemPrompt.length;
+
+          if (charEstimate > TOKEN_HARD_LIMIT) {
+            // Emergency: force trim to fit
+            controller.enqueue(encoder.encode(statusLine("context_warning", "⚠️ Context too large — trimming old messages to continue.")));
+            processedMessages = hardTrimMessages(messages, TOKEN_HARD_LIMIT - systemPrompt.length);
+          } else if (charEstimate > TOKEN_AUTO_COMPACT) {
+            // Auto-compact: summarize old messages
+            controller.enqueue(encoder.encode(statusLine("compacting", "Compacting conversation history...")));
+            const { messages: compacted } = await compactHistory(messages);
+            processedMessages = compacted;
+            // Tell the client to show the compact button for next time
+            controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "context_compacted", originalSize: messages.length, newSize: compacted.length })}\n`));
+          } else if (charEstimate > TOKEN_WARN_THRESHOLD) {
+            // Warn: tell the client the context is getting large
+            controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "context_warning", charEstimate, threshold: TOKEN_AUTO_COMPACT })}\n`));
+          }
+
           const result = streamText({
             model: openai("gpt-4o-mini"),
             system: systemPrompt,
-            messages: await convertToModelMessages(messages),
+            messages: await convertToModelMessages(processedMessages),
             tools: instrumentedTools,
             maxOutputTokens: 4096,
             temperature: 0.3,
-            stopWhen: stepCountIs(50),
+            stopWhen: stepCountIs(80),
             abortSignal: requestTimeout,
           });
 
           // Pipe the AI text stream into our controller
           const reader = result.toTextStreamResponse().body?.getReader();
+          let hasContent = false;
           if (reader) {
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
+              if (value && value.length > 0) hasContent = true;
               controller.enqueue(value);
             }
+          }
+
+          // If the model returned nothing (empty response), tell the user
+          if (!hasContent) {
+            controller.enqueue(encoder.encode(
+              "\n⚠️ The conversation got too long and the AI returned an empty response. " +
+              "Please click **Compact History** or start a **New Conversation** to continue.\n"
+            ));
+            controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "force_compact" })}\n`));
           }
 
           controller.enqueue(encoder.encode(statusLine("done", "Done")));

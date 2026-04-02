@@ -58,12 +58,12 @@ export class SyncAgentClient {
     messages: Message[],
     options: ChatOptions & { context?: Record<string, any> } = {}
   ): Promise<ChatResult> {
-    const { onToken, onComplete, onError, onToolCall, onStatus, onData, signal, context } = options;
+    const { onToken, onComplete, onError, onToolCall, onStatus, onData, onAction, signal, context } = options;
     const wireMessages = this.toWireMessages(messages, context);
     const clientTools = this.serializeTools();
 
     try {
-      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, onData, signal });
+      const fullText = await this.chatLoop(wireMessages, clientTools, { onToken, onToolCall, onStatus, onData, onAction, signal });
       onComplete?.(fullText);
       return { text: fullText };
     } catch (e: any) {
@@ -81,6 +81,7 @@ export class SyncAgentClient {
       onToolCall?: (name: string, args: any, result: any) => void;
       onStatus?: (step: string, label: string) => void;
       onData?: (data: ToolData) => void;
+      onAction?: (action: { type: string; [key: string]: any }) => void;
       signal?: AbortSignal;
     },
     maxRounds = 10,
@@ -121,6 +122,17 @@ export class SyncAgentClient {
 
         if (status) opts.onStatus?.(status.step, status.label);
         if (data)   opts.onData?.(data);
+
+        // Parse action events from the chunk
+        for (const rawLine of chunk.split("\n")) {
+          const trimLine = rawLine.trim();
+          if (trimLine.startsWith("__sa_action:")) {
+            try {
+              const actionData = JSON.parse(trimLine.slice("__sa_action:".length));
+              opts.onAction?.(actionData);
+            } catch {}
+          }
+        }
 
         for (const line of chunk.split("\n")) {
           if (line.startsWith("a:")) {

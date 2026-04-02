@@ -2,12 +2,19 @@ import { useState, useCallback, useRef } from "react";
 import { SyncAgentClient, type Message, type ToolData } from "@syncagent/js";
 import { useSyncAgentClient } from "./provider";
 
+interface ActionEvent {
+  type: string;
+  [key: string]: any;
+}
+
 interface UseSyncAgentOptions {
   client?: SyncAgentClient;
   /** Extra context injected into every message */
   context?: Record<string, any>;
   /** Called when a DB tool returns structured data */
   onData?: (data: ToolData) => void;
+  /** Called when the server signals a context action */
+  onAction?: (action: ActionEvent) => void;
 }
 
 export function useSyncAgent(options: UseSyncAgentOptions = {}) {
@@ -24,6 +31,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
   const [error, setError] = useState<Error | null>(null);
   const [status, setStatus] = useState<{ step: string; label: string } | null>(null);
   const [lastData, setLastData] = useState<ToolData | null>(null);
+  const [contextAlert, setContextAlert] = useState<"warning" | "force_compact" | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const sendMessage = useCallback(
@@ -51,6 +59,12 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
           onData: (data: any) => {
             setLastData(data);
             options.onData?.(data);
+          },
+          onAction: (action: ActionEvent) => {
+            if (action.type === "context_warning") setContextAlert("warning");
+            if (action.type === "force_compact") setContextAlert("force_compact");
+            if (action.type === "context_compacted") setContextAlert(null);
+            options.onAction?.(action);
           },
           onToken: (token: string) => {
             placeholder.content += token;
@@ -89,6 +103,20 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
 
   const stop = useCallback(() => { abortRef.current?.abort(); }, []);
 
+  const compactHistory = useCallback(() => {
+    if (messages.length <= 6) return;
+    const recent = messages.slice(-6);
+    const oldSummary = messages.slice(0, -6)
+      .map(m => `${m.role}: ${m.content.slice(0, 150)}`)
+      .join("\n");
+    const summaryMsg: Message = {
+      role: "assistant",
+      content: `📋 **Previous conversation summary:**\n${oldSummary}`,
+    };
+    setMessages([summaryMsg, ...recent]);
+    setContextAlert(null);
+  }, [messages]);
+
   const reset = useCallback(() => {
     abortRef.current?.abort();
     setMessages([]);
@@ -96,7 +124,8 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
     setIsLoading(false);
     setStatus(null);
     setLastData(null);
+    setContextAlert(null);
   }, []);
 
-  return { messages, isLoading, error, status, lastData, sendMessage, stop, reset };
+  return { messages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
 }

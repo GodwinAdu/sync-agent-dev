@@ -1,5 +1,5 @@
 import { MongoClient, Db, ObjectId } from "mongodb";
-import type { DBConnector, CollectionSchema, QueryResult, MutationResult } from "./interface";
+import type { DBConnector, CollectionSchema, QueryResult, MutationResult, IndexInfo } from "./interface";
 
 export class MongoDBConnector implements DBConnector {
   private client: MongoClient;
@@ -189,6 +189,163 @@ export class MongoDBConnector implements DBConnector {
     try {
       const result = await this.getDb().collection(collection).deleteOne(this.parseFilter(filter));
       return { success: true, deletedCount: result.deletedCount };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  // Advanced operations
+  async bulkInsert(collection: string, documents: Record<string, any>[]): Promise<{ insertedCount: number }> {
+    const docsWithTimestamp = documents.map(doc => ({ ...doc, createdAt: new Date() }));
+    const result = await this.getDb().collection(collection).insertMany(docsWithTimestamp);
+    return { insertedCount: result.insertedCount };
+  }
+
+  async bulkUpdate(collection: string, filter: Record<string, any>, update: Record<string, any>): Promise<{ matchedCount: number; modifiedCount: number }> {
+    const result = await this.getDb().collection(collection).updateMany(
+      this.parseFilter(filter),
+      { $set: { ...update, updatedAt: new Date() } }
+    );
+    return { matchedCount: result.matchedCount, modifiedCount: result.modifiedCount };
+  }
+
+  async explainQuery(collection: string, filter: Record<string, any>): Promise<any> {
+    const explanation = await this.getDb().collection(collection).find(this.parseFilter(filter)).explain("executionStats");
+    return {
+      executionTimeMillis: explanation.executionStats?.executionTimeMillis || 0,
+      totalDocsExamined: explanation.executionStats?.totalDocsExamined || 0,
+      indexUsed: explanation.executionStats?.executionStages?.indexName || null,
+    };
+  }
+
+  async getDistinct(collection: string, field: string, filter?: Record<string, any>): Promise<any[]> {
+    return this.getDb().collection(collection).distinct(field, filter ? this.parseFilter(filter) : {});
+  }
+
+  async getSamples(collection: string, size: number): Promise<any[]> {
+    const samples = await this.getDb().collection(collection).aggregate([
+      { $sample: { size } }
+    ]).toArray();
+    return JSON.parse(JSON.stringify(samples));
+  }
+
+  async getCollectionStats(collection: string): Promise<any> {
+    const coll = this.getDb().collection(collection);
+    const count = await coll.countDocuments();
+    const indexes = await coll.indexes();
+    const sample = await coll.findOne();
+    return {
+      count,
+      indexCount: indexes.length,
+      indexes: indexes.map(i => ({ name: i.name, keys: i.key })),
+      sampleDocument: sample ? JSON.parse(JSON.stringify(sample)) : null,
+    };
+  }
+
+  // ── Power operations ──────────────────────────────────────────────
+
+  async bulkDelete(collection: string, filter: Record<string, any>): Promise<{ deletedCount: number }> {
+    const result = await this.getDb().collection(collection).deleteMany(this.parseFilter(filter));
+    return { deletedCount: result.deletedCount };
+  }
+
+  async rawQuery(query: string): Promise<QueryResult> {
+    try {
+      // Parse a simplified command format: { collection: "x", operation: "find", args: {...} }
+      const cmd = JSON.parse(query);
+      const coll = this.getDb().collection(cmd.collection);
+      let data: any[];
+
+      switch (cmd.operation) {
+        case "find":
+          data = await coll.find(cmd.filter || {}).limit(cmd.limit || 50).toArray();
+          break;
+        case "aggregate":
+          data = await coll.aggregate(cmd.pipeline || []).toArray();
+          break;
+        case "distinct":
+          data = await coll.distinct(cmd.field, cmd.filter || {});
+          return { success: true, data: data.map(v => ({ value: v })), count: data.length };
+        default:
+          return { success: false, error: `Unknown operation: ${cmd.operation}` };
+      }
+      return { success: true, data: JSON.parse(JSON.stringify(data)), count: data.length };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async listIndexes(collection: string): Promise<IndexInfo[]> {
+    const indexes = await this.getDb().collection(collection).indexes();
+    return indexes.map(i => ({ name: i.name!, keys: i.key as Record<string, any>, unique: !!i.unique }));
+  }
+
+  async createIndex(collection: string, keys: Record<string, any>, options?: { unique?: boolean; name?: string }): Promise<{ success: boolean; name?: string; error?: string }> {
+    try {
+      const name = await this.getDb().collection(collection).createIndex(keys, {
+        unique: options?.unique,
+        name: options?.name,
+      });
+      return { success: true, name };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async dropIndex(collection: string, indexName: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      await this.getDb().collection(collection).dropIndex(indexName);
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async renameCollection(oldName: string, newName: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      await this.getDb().collection(oldName).rename(newName);
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async copyCollection(source: string, destination: string, filter?: Record<string, any>): Promise<{ success: boolean; copiedCount?: number; error?: string }> {
+    try {
+      const docs = await this.getDb().collection(source).find(filter ? this.parseFilter(filter) : {}).toArray();
+      if (docs.length === 0) return { success: true, copiedCount: 0 };
+      // Remove _id so MongoDB generates new ones
+      const cleaned = docs.map(({ _id, ...rest }) => rest);
+      const result = await this.getDb().collection(destination).insertMany(cleaned);
+      return { success: true, copiedCount: result.insertedCount };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async getFieldDistribution(collection: string, field: string): Promise<{ value: any; count: number }[]> {
+    const pipeline = [
+      { $group: { _id: `$${field}`, count: { $sum: 1 } } },
+      { $sort: { count: -1 as const } },
+      { $limit: 50 },
+      { $project: { _id: 0, value: "$_id", count: 1 } },
+    ];
+    const data = await this.getDb().collection(collection).aggregate(pipeline).toArray();
+    return data as { value: any; count: number }[];
+  }
+
+  async findDuplicates(collection: string, fields: string[]): Promise<QueryResult> {
+    try {
+      const groupId: Record<string, string> = {};
+      for (const f of fields) groupId[f] = `$${f}`;
+      const pipeline = [
+        { $group: { _id: groupId, count: { $sum: 1 } } },
+        { $match: { count: { $gt: 1 } } },
+        { $sort: { count: -1 as const } },
+        { $limit: 50 },
+      ];
+      const data = await this.getDb().collection(collection).aggregate(pipeline).toArray();
+      return { success: true, data: JSON.parse(JSON.stringify(data)), count: data.length };
     } catch (e: any) {
       return { success: false, error: e.message };
     }

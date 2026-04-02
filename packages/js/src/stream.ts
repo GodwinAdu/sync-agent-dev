@@ -5,14 +5,24 @@ export interface StatusEvent {
   label: string;
 }
 
+export interface ActionEvent {
+  type: "context_warning" | "context_compacted" | "force_compact";
+  charEstimate?: number;
+  threshold?: number;
+  originalSize?: number;
+  newSize?: number;
+}
+
 export interface ParsedChunk {
   tokens: string[];
   status?: StatusEvent;
   data?: ToolData;
+  action?: ActionEvent;
 }
 
 const STATUS_PREFIX = "__sa_status:";
 const DATA_PREFIX   = "__sa_data:";
+const ACTION_PREFIX = "__sa_action:";
 
 export function parseDataStreamChunk(chunk: string): string[] {
   return parseChunk(chunk).tokens;
@@ -28,6 +38,7 @@ function parseChunk(chunk: string): ParsedChunk {
   const tokens: string[] = [];
   let status: StatusEvent | undefined;
   let data: ToolData | undefined;
+  let action: ActionEvent | undefined;
   const lines = chunk.split("\n");
 
   for (let i = 0; i < lines.length; i++) {
@@ -41,6 +52,11 @@ function parseChunk(chunk: string): ParsedChunk {
 
     if (trimmed.startsWith(DATA_PREFIX)) {
       try { data = JSON.parse(trimmed.slice(DATA_PREFIX.length)); } catch {}
+      continue;
+    }
+
+    if (trimmed.startsWith(ACTION_PREFIX)) {
+      try { action = JSON.parse(trimmed.slice(ACTION_PREFIX.length)); } catch {}
       continue;
     }
 
@@ -61,5 +77,5 @@ function parseChunk(chunk: string): ParsedChunk {
     tokens.push(line + (i < lines.length - 1 ? "\n" : ""));
   }
 
-  return { tokens, status, data };
+  return { tokens, status, data, action };
 }

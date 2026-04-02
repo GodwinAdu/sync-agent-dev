@@ -77,6 +77,8 @@ export interface ChatOptions {
   onStatus?: (step: string, label: string) => void;
   /** Called whenever a DB tool returns structured data */
   onData?: (data: ToolData) => void;
+  /** Called when the server signals a context action (warning, compacted, force_compact) */
+  onAction?: (action: { type: string; [key: string]: any }) => void;
   signal?: AbortSignal;
 }
 

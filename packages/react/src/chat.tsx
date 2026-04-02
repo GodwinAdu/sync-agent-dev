@@ -406,7 +406,7 @@ function ChatInner({
   suggestions=["Show all records","Count total entries","Show recent activity"],
   persistKey,context,onReaction,onData,
 }:Omit<SyncAgentChatProps,"config">) {
-  const {messages,isLoading,error,status,lastData,sendMessage,stop,reset}=useSyncAgent({context,onData});
+  const {messages,isLoading,error,status,lastData,contextAlert,sendMessage,stop,reset,compactHistory}=useSyncAgent({context,onData});
   const [open,setOpen]=useState(defaultOpen);
   const [input,setInput]=useState("");
   const [ts,setTs]=useState<(Date|null)[]>([]);
@@ -424,6 +424,7 @@ function ChatInner({
   const [showPinned,setShowPinned]=useState(false);
   const [contextWarning,setContextWarning]=useState(false);
   const endRef=useRef<HTMLDivElement>(null);
+
   const inputRef=useRef<HTMLTextAreaElement>(null);
   const PKEY=persistKey||"default";
 
@@ -456,8 +457,11 @@ function ChatInner({
     }
   },[lastData]);
 
-  // Context size warning
-  useEffect(()=>{setContextWarning(estimateSize(messages)>CONTEXT_WARN);},[messages]);
+  // Context size warning — driven by server action events
+  useEffect(()=>{
+    if (contextAlert === "warning" || contextAlert === "force_compact") setContextWarning(true);
+    else setContextWarning(false);
+  },[contextAlert]);
 
   // Follow-up listener
   useEffect(()=>{
@@ -576,7 +580,7 @@ function ChatInner({
       {contextWarning&&(
         <div style={{padding:"7px 14px",background:"#fffbeb",borderBottom:"1px solid #fde68a",display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
           <span style={{fontSize:12,color:"#92400e",flex:1}}>⚠️ Conversation is getting long — responses may slow down.</span>
-          <button onClick={()=>{const c=compactMessages(messages);reset();c.forEach(m=>sendMessage(m.content));setContextWarning(false);}} style={{padding:"3px 10px",borderRadius:6,border:"1px solid #fde68a",background:"white",color:"#92400e",cursor:"pointer",fontSize:11,fontWeight:600,flexShrink:0}}>Compact</button>
+          <button onClick={()=>{compactHistory();setContextWarning(false);}} style={{padding:"3px 10px",borderRadius:6,border:"1px solid #fde68a",background:"white",color:"#92400e",cursor:"pointer",fontSize:11,fontWeight:600,flexShrink:0}}>Compact History</button>
         </div>
       )}
 
