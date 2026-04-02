@@ -20,7 +20,7 @@ async function requireUser() {
 
 export async function createProject(data: {
   name: string;
-  dbType: "mongodb" | "postgresql" | "mysql";
+  dbType: "mongodb" | "postgresql" | "mysql" | "sqlite" | "mssql" | "supabase";
   allowedOperations: string[];
 }) {
   try {
@@ -124,7 +124,7 @@ export async function generateNewApiKey(projectId: string, keyName: string) {
 
 export async function updateProject(projectId: string, data: {
   name?: string;
-  dbType?: "mongodb" | "postgresql" | "mysql";
+  dbType?: "mongodb" | "postgresql" | "mysql" | "sqlite" | "mssql" | "supabase";
   allowedOperations?: string[];
 }) {
   try {

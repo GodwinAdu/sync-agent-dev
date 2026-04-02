@@ -9,7 +9,7 @@ export interface IProjectMember {
 export interface IProject extends Document {
   userId: mongoose.Types.ObjectId;
   name: string;
-  dbType: "mongodb" | "postgresql" | "mysql";
+  dbType: "mongodb" | "postgresql" | "mysql" | "sqlite" | "mssql" | "supabase";
   allowedOperations: ("read" | "create" | "update" | "delete")[];
   allowedCollections: string[];
   blockedCollections: string[];
@@ -42,7 +42,7 @@ const ProjectSchema = new Schema<IProject>(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     name: { type: String, required: true },
-    dbType: { type: String, enum: ["mongodb", "postgresql", "mysql"], required: true },
+    dbType: { type: String, enum: ["mongodb", "postgresql", "mysql", "sqlite", "mssql", "supabase"], required: true },
     allowedOperations: {
       type: [String],
       enum: ["read", "create", "update", "delete"],

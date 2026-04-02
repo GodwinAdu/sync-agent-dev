@@ -10,7 +10,7 @@ export default function HomePage() {
       {/* Hero */}
       <section className="max-w-6xl mx-auto px-6 py-24 text-center">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-sm text-emerald-600 mb-6">
-          ✨ Works with MongoDB, PostgreSQL & MySQL
+          ✨ Works with MongoDB, PostgreSQL, MySQL, SQLite, SQL Server & Supabase
         </div>
         <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-6">
           AI Agent for{" "}
@@ -119,11 +119,14 @@ export default function HomePage() {
       {/* Supported DBs */}
       <section className="max-w-6xl mx-auto px-6 py-20 text-center">
         <h2 className="text-3xl font-bold mb-8">Supported Databases</h2>
-        <div className="flex justify-center gap-8 flex-wrap">
+        <div className="flex justify-center gap-6 flex-wrap">
           {[
             { name: "MongoDB", color: "text-green-600" },
             { name: "PostgreSQL", color: "text-blue-600" },
             { name: "MySQL", color: "text-orange-600" },
+            { name: "SQLite", color: "text-gray-600" },
+            { name: "SQL Server", color: "text-red-600" },
+            { name: "Supabase", color: "text-teal-600" },
           ].map((db) => (
             <div key={db.name} className="px-8 py-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
               <span className={`text-xl font-bold ${db.color}`}>{db.name}</span>

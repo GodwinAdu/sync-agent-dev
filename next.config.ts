@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ["mongoose", "pg", "mysql2"],
+  serverExternalPackages: ["mongoose", "pg", "mysql2", "better-sqlite3", "mssql"],
   async headers() {
     return [
       {

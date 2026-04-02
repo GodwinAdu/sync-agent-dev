@@ -523,7 +523,6 @@ function ChatInner({
   const [contextWarning, setContextWarning] = useState2(false);
   const endRef = useRef2(null);
   const inputRef = useRef2(null);
-  const resizeRef = useRef2(null);
   const PKEY = persistKey || "default";
   useEffect(() => {
     if (messages.length > ts.length) {
@@ -655,13 +654,14 @@ function ChatInner({
   }, [reset, persistKey]);
   const onResizeStart = useCallback2((e) => {
     e.preventDefault();
-    resizeRef.current = { startY: e.clientY, startH: panelH };
+    const startY = e.clientY;
+    const startH = panelH;
     const onMove = (ev) => {
-      if (!resizeRef.current) return;
-      setPanelH(Math.min(Math.max(resizeRef.current.startH + (resizeRef.current.startY - ev.clientY), 320), window.innerHeight - 120));
+      const delta = startY - ev.clientY;
+      const newH = Math.min(Math.max(startH + delta, 320), window.innerHeight - 100);
+      setPanelH(newH);
     };
     const onUp = () => {
-      resizeRef.current = null;
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
@@ -670,7 +670,7 @@ function ChatInner({
   }, [panelH]);
   const noMsgs = messages.length === 0;
   const allChips = [.../* @__PURE__ */ new Set([...pinnedQueries, ...noMsgs ? suggestions : []])];
-  const effectiveH = maximized ? window.innerHeight - 20 : panelH;
+  const effectiveH = maximized ? typeof window !== "undefined" ? window.innerHeight - 20 : 800 : panelH;
   const panel = /* @__PURE__ */ jsxs("div", { className: `sa-panel ${className || ""}`, style: { height: mode === "inline" ? "100%" : effectiveH, maxHeight: mode === "inline" ? "none" : maximized ? "none" : "calc(100vh - 110px)", background: "#f8fafc", borderRadius: mode === "inline" ? 14 : 20, boxShadow: mode === "inline" ? "0 2px 20px rgba(0,0,0,.08)" : "0 24px 64px rgba(0,0,0,.18),0 4px 24px rgba(0,0,0,.08)", display: "flex", flexDirection: "column", overflow: "hidden", fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif", border: "1px solid rgba(0,0,0,.07)", position: "relative", ...customStyle }, children: [
     /* @__PURE__ */ jsx2("style", { children: CSS(accentColor) }),
     showHistory && /* @__PURE__ */ jsx2(HistorySidebar, { accent: accentColor, onLoad: (msgs) => {

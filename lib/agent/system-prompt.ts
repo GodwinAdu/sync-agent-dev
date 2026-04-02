@@ -195,11 +195,78 @@ limit: 10, skip: 20          // LIMIT 10 OFFSET 20
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+const SQLITE_GUIDE = `
+## SQLITE QUERY SYNTAX
+
+### Equality & comparison
+\`\`\`
+{ field: "value" }               // WHERE field = 'value'
+{ age: { $gt: 18 } }             // WHERE age > 18
+{ age: { $gte: 18 } }            // WHERE age >= 18
+{ age: { $lte: 65 } }            // WHERE age <= 65
+{ status: { $ne: "inactive" } }  // WHERE status != 'inactive'
+\`\`\`
+
+### Multiple conditions (AND)
+\`\`\`
+{ status: "active", role: "admin" }
+\`\`\`
+
+### Sorting & pagination
+\`\`\`
+sort: { created_at: -1 }   // ORDER BY created_at DESC
+limit: 10, skip: 20        // LIMIT 10 OFFSET 20
+\`\`\`
+
+### Important SQLite notes
+- Column names are case-sensitive — use exact names from schema
+- No native boolean type — use 1/0 or "true"/"false"
+- Dates stored as TEXT (ISO format) or INTEGER (Unix timestamp)
+- No AUTO_INCREMENT — use INTEGER PRIMARY KEY (auto-increments)
+- Connection string is a file path: /path/to/database.sqlite`;
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MSSQL_GUIDE = `
+## SQL SERVER QUERY SYNTAX
+
+### Equality & comparison
+\`\`\`
+{ field: "value" }               // WHERE [field] = 'value'
+{ age: { $gt: 18 } }             // WHERE [age] > 18
+{ age: { $gte: 18 } }            // WHERE [age] >= 18
+{ age: { $lte: 65 } }            // WHERE [age] <= 65
+{ status: { $ne: "inactive" } }  // WHERE [status] != 'inactive'
+\`\`\`
+
+### Multiple conditions (AND)
+\`\`\`
+{ status: "active", role: "admin" }
+\`\`\`
+
+### Sorting & pagination
+\`\`\`
+sort: { created_at: -1 }   // ORDER BY [created_at] DESC
+limit: 10, skip: 20        // OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY
+\`\`\`
+
+### Important SQL Server notes
+- Column names use square bracket quoting: [column_name]
+- Boolean: use 1/0 (BIT type)
+- IDENTITY columns are auto-generated — don't include in inserts
+- Date columns: pass ISO strings "2024-01-01"
+- Connection string format: Server=host;Database=db;User Id=user;Password=pass;`;
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 function getDbGuide(dbType: string): string {
   switch (dbType) {
     case "mongodb":    return MONGODB_GUIDE;
     case "postgresql": return POSTGRESQL_GUIDE;
     case "mysql":      return MYSQL_GUIDE;
+    case "sqlite":     return SQLITE_GUIDE;
+    case "mssql":      return MSSQL_GUIDE;
+    case "supabase":   return POSTGRESQL_GUIDE; // Supabase is PostgreSQL
     default:           return "";
   }
 }

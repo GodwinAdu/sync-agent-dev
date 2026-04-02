@@ -425,7 +425,6 @@ function ChatInner({
   const [contextWarning,setContextWarning]=useState(false);
   const endRef=useRef<HTMLDivElement>(null);
   const inputRef=useRef<HTMLTextAreaElement>(null);
-  const resizeRef=useRef<{startY:number;startH:number}|null>(null);
   const PKEY=persistKey||"default";
 
   // Timestamps
@@ -516,15 +515,26 @@ function ChatInner({
   },[reset,persistKey]);
 
   const onResizeStart=useCallback((e:React.MouseEvent<HTMLDivElement>)=>{
-    e.preventDefault();resizeRef.current={startY:e.clientY,startH:panelH};
-    const onMove=(ev:globalThis.MouseEvent)=>{if(!resizeRef.current)return;setPanelH(Math.min(Math.max(resizeRef.current.startH+(resizeRef.current.startY-ev.clientY),320),window.innerHeight-120));};
-    const onUp=()=>{resizeRef.current=null;window.removeEventListener("mousemove",onMove);window.removeEventListener("mouseup",onUp);};
-    window.addEventListener("mousemove",onMove);window.addEventListener("mouseup",onUp);
+    e.preventDefault();
+    const startY=e.clientY;
+    const startH=panelH;
+    const onMove=(ev:globalThis.MouseEvent)=>{
+      // Panel grows upward — dragging up (smaller Y) increases height
+      const delta=startY-ev.clientY;
+      const newH=Math.min(Math.max(startH+delta,320),window.innerHeight-100);
+      setPanelH(newH);
+    };
+    const onUp=()=>{
+      window.removeEventListener("mousemove",onMove);
+      window.removeEventListener("mouseup",onUp);
+    };
+    window.addEventListener("mousemove",onMove);
+    window.addEventListener("mouseup",onUp);
   },[panelH]);
 
   const noMsgs=messages.length===0;
   const allChips=[...new Set([...pinnedQueries,...(noMsgs?suggestions:[])])];
-  const effectiveH=maximized?window.innerHeight-20:panelH;
+  const effectiveH=maximized?(typeof window!=="undefined"?window.innerHeight-20:800):panelH;
 
   const panel=(
     <div className={`sa-panel ${className||""}`} style={{height:mode==="inline"?"100%":effectiveH,maxHeight:mode==="inline"?"none":maximized?"none":"calc(100vh - 110px)",background:"#f8fafc",borderRadius:mode==="inline"?14:20,boxShadow:mode==="inline"?"0 2px 20px rgba(0,0,0,.08)":"0 24px 64px rgba(0,0,0,.18),0 4px 24px rgba(0,0,0,.08)",display:"flex",flexDirection:"column",overflow:"hidden",fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",border:"1px solid rgba(0,0,0,.07)",position:"relative",...customStyle}}>

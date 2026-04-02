@@ -79,7 +79,7 @@ const faqs = [
   },
   {
     q: "What databases are supported?",
-    a: "We currently support MongoDB, PostgreSQL, and MySQL. More databases are on the roadmap — contact us if you need a specific one.",
+    a: "We support MongoDB, PostgreSQL, MySQL, SQLite, SQL Server (MSSQL), and Supabase. More databases are on the roadmap — contact us if you need a specific one.",
   },
   {
     q: "What counts as a request?",
@@ -184,6 +184,9 @@ export default function PricingPage() {
                 ["MongoDB", "✓", "✓", "✓", "✓"],
                 ["PostgreSQL", "✓", "✓", "✓", "✓"],
                 ["MySQL", "✓", "✓", "✓", "✓"],
+                ["SQLite", "✓", "✓", "✓", "✓"],
+                ["SQL Server", "✓", "✓", "✓", "✓"],
+                ["Supabase", "✓", "✓", "✓", "✓"],
                 ["React SDK", "✓", "✓", "✓", "✓"],
                 ["JS SDK", "✓", "✓", "✓", "✓"],
                 ["Embeddable widget", "✓", "✓", "✓", "✓"],
