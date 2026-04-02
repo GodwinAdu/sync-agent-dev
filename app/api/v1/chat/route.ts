@@ -211,14 +211,7 @@ export async function POST(request: Request) {
           // Add advanced tools with mandatory filter support
           const advancedTools = createAdvancedTools(connector, schema, effectiveOps, mandatoryFilter);
 
-          // Add orchestrator's dynamic tools (cross-search, compare, health check)
-          const orchestrator = new AgentOrchestrator();
-          orchestrator.setEventCallback((event) => {
-            controller.enqueue(encoder.encode(statusLine(event.type, event.message)));
-          });
-          const dynamicTools = orchestrator.createDynamicTool(connector, schema, "user task");
-
-          const allDatabaseTools = { ...tools, ...advancedTools, ...dynamicTools };
+          const allDatabaseTools = { ...tools, ...advancedTools };
 
           const systemPrompt = buildSystemPrompt(
             project.name, project.dbType, schema, effectiveOps, mandatoryFilter
