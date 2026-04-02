@@ -86,7 +86,7 @@ export function createAdvancedTools(
       description: "Execute a raw database query/command. For SQL: pass SQL string. For MongoDB: pass JSON command string. Use when standard tools can't handle the request.",
       inputSchema: z.object({
         query: z.string().describe("The raw query string"),
-        params: z.array(z.any()).optional().describe("Query parameters (for SQL parameterized queries)"),
+        params: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional().describe("Query parameters (for SQL parameterized queries)"),
       }),
       execute: async ({ query, params }) => {
         try {
