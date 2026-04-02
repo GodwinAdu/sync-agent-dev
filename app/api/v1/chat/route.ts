@@ -172,7 +172,7 @@ export async function POST(request: Request) {
             : Infinity;
 
           const hasFreshCache =
-            cacheAge < 60 * 60 * 1000 &&
+            cacheAge < 5 * 60 * 1000 &&
             project.schemaCache &&
             Object.keys(project.schemaCache).length > 0;
 
@@ -217,6 +217,24 @@ export async function POST(request: Request) {
             project.name, project.dbType, schema, effectiveOps, mandatoryFilter
           );
 
+          // Set up the orchestrator for self-healing tool execution
+          const orchestrator = new AgentOrchestrator();
+          orchestrator.setEventCallback((event) => {
+            controller.enqueue(encoder.encode(statusLine(event.type, event.message)));
+          });
+          // Auto-refresh schema when a tool hits a "collection not found" type error
+          orchestrator.setSchemaRefresher(async () => {
+            controller.enqueue(encoder.encode(statusLine("schema", "Refreshing schema...")));
+            const freshSchema = await connector.discoverSchema();
+            if (freshSchema.length > 0) {
+              schema = freshSchema;
+              project.schemaCache = Object.fromEntries(freshSchema.map((s: CollectionSchema) => [s.name, s]));
+              project.schemaCachedAt = new Date();
+              await project.save();
+            }
+            return freshSchema;
+          });
+
           let allTools = { ...allDatabaseTools };
           if (clientTools && typeof clientTools === "object") {
             for (const [name, def] of Object.entries(clientTools) as [string, any][]) {
@@ -228,9 +246,12 @@ export async function POST(request: Request) {
             }
           }
 
-          // Wrap tools to emit status when called
+          // Wrap tools with: status emission + orchestrator self-healing
           const instrumentedTools: Record<string, any> = {};
           for (const [name, toolDef] of Object.entries(allTools)) {
+            // Wrap the raw execute with orchestrator recovery
+            const selfHealingExecute = orchestrator.wrapToolExecute(name, toolDef.execute, schema);
+
             instrumentedTools[name] = {
               ...toolDef,
               execute: async (args: any) => {
@@ -243,7 +264,8 @@ export async function POST(request: Request) {
                             : name === "get_schema"          ? "Reading schema..."
                             : `Running ${name}...`;
                 controller.enqueue(encoder.encode(statusLine("querying", label)));
-                const result = await toolDef.execute(args);
+                // Self-healing execute: retries on throw, returns structured error on failure
+                const result = await selfHealingExecute(args);
                 // Emit structured data for read tools
                 if (result?.success && result?.data && ["query_documents","aggregate_documents"].includes(name)) {
                   const dataLine = `\n__sa_data:${JSON.stringify({ tool: name, collection: args.collection, data: result.data, count: result.count })}\n`;

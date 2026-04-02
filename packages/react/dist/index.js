@@ -337,69 +337,146 @@ function SlashMenu({ query, onSelect, accent }) {
 }
 function BarChart({ data, accent }) {
   const max = Math.max(...data.map((d) => d.value), 1);
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { margin: "10px 0", padding: "12px", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { display: "flex", alignItems: "flex-end", gap: 6, height: 80 }, children: data.slice(0, 12).map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, minWidth: 0 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: "100%", background: `${accent}cc`, borderRadius: "3px 3px 0 0", height: `${d.value / max * 68}px`, minHeight: 2 }, title: `${d.label}: ${d.value}` }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 9, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%", textAlign: "center" }, children: d.label })
-  ] }, i)) }) });
+  const total = data.reduce((s, d) => s + d.value, 0);
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { margin: "10px 0", padding: "14px 16px", background: "white", borderRadius: 12, border: "1px solid #e2e8f0", boxShadow: "0 1px 4px rgba(0,0,0,.04)" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 11, fontWeight: 600, color: "#64748b", textTransform: "uppercase", letterSpacing: ".04em" }, children: "Distribution" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { fontSize: 11, color: "#94a3b8" }, children: [
+        "Total: ",
+        total.toLocaleString()
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { display: "flex", alignItems: "flex-end", gap: 4, height: 100 }, children: data.slice(0, 15).map((d, i) => {
+      const pct = d.value / max * 85;
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, minWidth: 0 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 9, fontWeight: 600, color: "#64748b" }, children: d.value > 999 ? (d.value / 1e3).toFixed(1) + "k" : d.value }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "div",
+          {
+            style: { width: "100%", background: `linear-gradient(180deg,${accent},${adj(accent, -15)})`, borderRadius: "4px 4px 2px 2px", height: `${pct}px`, minHeight: 3, animation: "sa-bar-grow .4s ease-out", transformOrigin: "bottom", opacity: 0.85, transition: "opacity .15s" },
+            title: `${d.label}: ${d.value.toLocaleString()}`,
+            onMouseEnter: (e) => {
+              e.target.style.opacity = "1";
+            },
+            onMouseLeave: (e) => {
+              e.target.style.opacity = ".85";
+            }
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 8, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%", textAlign: "center", lineHeight: 1.2 }, children: d.label })
+      ] }, i);
+    }) })
+  ] });
 }
 var CSS = (accent) => `
   @keyframes sa-bounce{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-5px);opacity:1}}
   @keyframes sa-fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes sa-slidein{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
   @keyframes sa-cursor{0%,100%{opacity:1}50%{opacity:0}}
   @keyframes sa-pulse{0%,100%{opacity:.6}50%{opacity:1}}
-  .sa-msg{animation:sa-fadein .22s cubic-bezier(.16,1,.3,1)}
+  @keyframes sa-shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+  @keyframes sa-bar-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  @keyframes sa-spin{to{transform:rotate(360deg)}}
+  .sa-msg{animation:sa-fadein .28s cubic-bezier(.16,1,.3,1)}
   .sa-fab:hover{transform:scale(1.08)}.sa-fab:active{transform:scale(.96)}
-  .sa-chip:hover{background:${accent}22!important;border-color:${accent}88!important}
+  .sa-chip:hover{background:${accent}22!important;border-color:${accent}88!important;transform:translateY(-1px)}
+  .sa-chip{transition:all .15s cubic-bezier(.16,1,.3,1)!important}
   .sa-send:hover:not(:disabled){filter:brightness(1.1);transform:scale(1.05)}
   .sa-send:disabled{opacity:.4;cursor:not-allowed}
   .sa-act:hover{opacity:1!important;background:rgba(0,0,0,.06)!important}
-  .sa-react:hover{transform:scale(1.2)}
-  .sa-scroll::-webkit-scrollbar{width:4px}
-  .sa-scroll::-webkit-scrollbar-thumb{background:rgba(0,0,0,.12);border-radius:4px}
-  .sa-cursor{display:inline-block;width:2px;height:1em;background:currentColor;margin-left:1px;vertical-align:text-bottom;animation:sa-cursor .7s infinite}
-  .sa-md table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
-  .sa-md th{padding:7px 10px;text-align:left;font-weight:600;background:rgba(0,0,0,.04);border-bottom:2px solid rgba(0,0,0,.1);white-space:nowrap}
-  .sa-md td{padding:6px 10px;border-bottom:1px solid rgba(0,0,0,.06);vertical-align:top}
-  .sa-md tr:last-child td{border-bottom:none}.sa-md tr:hover td{background:rgba(0,0,0,.02)}
-  .sa-md pre{background:#0f1117;color:#e2e8f0;padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:12px;line-height:1.7;margin:10px 0;font-family:'Fira Code',monospace;border:1px solid rgba(255,255,255,.06)}
-  .sa-md code{background:rgba(0,0,0,.07);padding:2px 6px;border-radius:4px;font-size:12px;font-family:monospace;color:#1e293b}
-  .sa-md pre code{background:none;padding:0;color:inherit}
-  .sa-md ul,.sa-md ol{margin:6px 0;padding-left:20px}.sa-md li{margin:3px 0;line-height:1.6}
-  .sa-md h1{font-size:16px;font-weight:700;margin:14px 0 6px;color:#0f172a}
-  .sa-md h2{font-size:14px;font-weight:700;margin:12px 0 5px;color:#0f172a}
-  .sa-md h3{font-size:13px;font-weight:600;margin:10px 0 4px;color:#1e293b}
-  .sa-md p{margin:4px 0;line-height:1.65}.sa-md strong{font-weight:600;color:#0f172a}
+  .sa-react:hover{transform:scale(1.15)}
+  .sa-scroll::-webkit-scrollbar{width:5px}
+  .sa-scroll::-webkit-scrollbar-track{background:transparent}
+  .sa-scroll::-webkit-scrollbar-thumb{background:rgba(0,0,0,.1);border-radius:10px}
+  .sa-scroll::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.2)}
+  .sa-cursor{display:inline-block;width:2px;height:1em;background:${accent};margin-left:2px;vertical-align:text-bottom;animation:sa-cursor .7s infinite;border-radius:1px}
+
+  /* \u2500\u2500 Tables \u2500\u2500 */
+  .sa-md table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;margin:12px 0;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden}
+  .sa-md thead{background:linear-gradient(135deg,${accent}08,${accent}14)}
+  .sa-md th{padding:9px 12px;text-align:left;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:${accent};border-bottom:2px solid ${accent}22;white-space:nowrap}
+  .sa-md td{padding:8px 12px;border-bottom:1px solid #f1f5f9;vertical-align:top;color:#334155;font-size:12.5px}
+  .sa-md tr:last-child td{border-bottom:none}
+  .sa-md tr:nth-child(even) td{background:#f8fafc}
+  .sa-md tr:hover td{background:${accent}08}
+  .sa-md td:first-child{font-weight:500;color:#1e293b}
+
+  /* \u2500\u2500 Code blocks \u2500\u2500 */
+  .sa-md .sa-code-block{position:relative;margin:12px 0;border-radius:12px;overflow:hidden;border:1px solid #1e293b}
+  .sa-md .sa-code-header{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:#1a1d27;border-bottom:1px solid #2d3348}
+  .sa-md .sa-code-lang{font-size:10px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em}
+  .sa-md .sa-code-copy{font-size:10px;color:#64748b;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);border-radius:5px;padding:2px 8px;cursor:pointer;transition:all .15s}
+  .sa-md .sa-code-copy:hover{background:rgba(255,255,255,.15);color:#e2e8f0}
+  .sa-md pre{background:#0f1117;color:#e2e8f0;padding:14px 16px;overflow-x:auto;font-size:12.5px;line-height:1.75;font-family:'JetBrains Mono','Fira Code',monospace;margin:0}
+  .sa-md pre code{background:none;padding:0;color:inherit;font-size:inherit}
+  .sa-md code{background:${accent}0d;color:${accent};padding:2px 7px;border-radius:5px;font-size:12px;font-family:'JetBrains Mono','Fira Code',monospace;font-weight:500;border:1px solid ${accent}18}
+
+  /* \u2500\u2500 Typography \u2500\u2500 */
+  .sa-md ul,.sa-md ol{margin:8px 0;padding-left:22px}
+  .sa-md ul{list-style:none}
+  .sa-md ul li{position:relative;margin:4px 0;line-height:1.65;padding-left:4px}
+  .sa-md ul li::before{content:'';position:absolute;left:-14px;top:8px;width:5px;height:5px;border-radius:50%;background:${accent}}
+  .sa-md ol li{margin:4px 0;line-height:1.65}
+  .sa-md h1{font-size:17px;font-weight:800;margin:16px 0 8px;color:#0f172a;letter-spacing:-.02em}
+  .sa-md h2{font-size:15px;font-weight:700;margin:14px 0 6px;color:#0f172a;letter-spacing:-.01em}
+  .sa-md h3{font-size:13.5px;font-weight:600;margin:12px 0 4px;color:#1e293b}
+  .sa-md p{margin:5px 0;line-height:1.7;color:#334155}
+  .sa-md strong{font-weight:700;color:#0f172a}
   .sa-md em{font-style:italic;color:#475569}
-  .sa-md blockquote{border-left:3px solid rgba(0,0,0,.15);padding:4px 12px;margin:8px 0;color:#64748b;font-style:italic}
-  .sa-md hr{border:none;border-top:1px solid rgba(0,0,0,.1);margin:12px 0}
-  .sa-md a{color:${accent};text-decoration:underline}
+  .sa-md blockquote{border-left:3px solid ${accent}44;padding:8px 14px;margin:10px 0;color:#64748b;font-style:italic;background:${accent}06;border-radius:0 8px 8px 0}
+  .sa-md hr{border:none;border-top:1px solid #e2e8f0;margin:14px 0}
+  .sa-md a{color:${accent};text-decoration:none;font-weight:500;border-bottom:1px solid ${accent}44}
+  .sa-md a:hover{border-bottom-color:${accent}}
+
+  /* \u2500\u2500 Status bar \u2500\u2500 */
+  .sa-status-bar{animation:sa-slidein .2s ease-out}
+  .sa-status-spinner{width:14px;height:14px;border:2px solid ${accent}33;border-top-color:${accent};border-radius:50%;animation:sa-spin .6s linear infinite}
+
+  /* \u2500\u2500 Responsive \u2500\u2500 */
   @media(max-width:480px){
     .sa-panel-float{width:calc(100vw - 24px)!important;right:12px!important;left:12px!important;bottom:76px!important}
     .sa-panel{border-radius:14px!important;height:calc(100vh - 100px)!important;max-height:none!important}
   }
 `;
 function md(text) {
-  let s = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/```(\w*)\n?([\s\S]*?)```/g, (_, l, c) => `<pre><code class="lang-${l}">${c.trimEnd()}</code></pre>`).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/^### (.+)$/gm, "<h3>$1</h3>").replace(/^## (.+)$/gm, "<h2>$1</h2>").replace(/^# (.+)$/gm, "<h1>$1</h1>").replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>").replace(/^> (.+)$/gm, "<blockquote>$1</blockquote>").replace(/^---$/gm, "<hr/>").replace(/\|(.+)\|\r?\n\|[-| :]+\|\r?\n((?:\|.+\|\r?\n?)+)/g, (_, h, b) => {
+  let s = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    const l = lang || "code";
+    const escaped = code.trimEnd();
+    const copyId = `cb_${Math.random().toString(36).slice(2, 8)}`;
+    return `<div class="sa-code-block"><div class="sa-code-header"><span class="sa-code-lang">${l}</span><button class="sa-code-copy" onclick="(function(){var c=document.getElementById('${copyId}');navigator.clipboard.writeText(c.textContent);var b=event.target;b.textContent='Copied!';setTimeout(function(){b.textContent='Copy'},1500)})()">Copy</button></div><pre><code id="${copyId}">${escaped}</code></pre></div>`;
+  }).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/^### (.+)$/gm, "<h3>$1</h3>").replace(/^## (.+)$/gm, "<h2>$1</h2>").replace(/^# (.+)$/gm, "<h1>$1</h1>").replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>").replace(/^> (.+)$/gm, "<blockquote>$1</blockquote>").replace(/^---$/gm, "<hr/>").replace(/\|(.+)\|\r?\n\|[-| :]+\|\r?\n((?:\|.+\|\r?\n?)+)/g, (_, h, b) => {
     const ths = h.split("|").filter((c) => c.trim()).map((c) => `<th>${c.trim()}</th>`).join("");
     const trs = b.trim().split("\n").map((r) => {
       const tds = r.split("|").filter((c) => c.trim()).map((c) => `<td>${c.trim()}</td>`).join("");
       return `<tr>${tds}</tr>`;
     }).join("");
-    return `<div style="overflow-x:auto"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
-  }).replace(/^[-*+] (.+)$/gm, "<li>$1</li>").replace(/(<li>[\s\S]*?<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`).replace(/^\d+\. (.+)$/gm, "<li>$1</li>").replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br/>");
+    return `<div style="overflow-x:auto;margin:8px 0"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+  }).replace(/(^\d+\. .+$\n?)+/gm, (match) => {
+    const items = match.trim().split("\n").map((l) => l.replace(/^\d+\.\s+/, ""));
+    return `<ol>${items.map((i) => `<li>${i}</li>`).join("")}</ol>`;
+  }).replace(/^[-*+] (.+)$/gm, "<li>$1</li>").replace(/(<li>[\s\S]*?<\/li>\n?)+/g, (m) => {
+    if (m.includes("<ol>")) return m;
+    return `<ul>${m}</ul>`;
+  }).replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br/>");
   return `<p>${s}</p>`;
 }
 function Dots({ color }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { display: "inline-flex", gap: 4, alignItems: "center", padding: "4px 2px" }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { width: 7, height: 7, borderRadius: "50%", background: color, display: "inline-block", animation: "sa-bounce 1.3s infinite", animationDelay: `${i * 0.18}s` } }, i)) });
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { display: "inline-flex", gap: 5, alignItems: "center", padding: "8px 4px" }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { width: 8, height: 8, borderRadius: "50%", background: color, display: "inline-block", animation: "sa-bounce 1.3s infinite", animationDelay: `${i * 0.15}s`, opacity: 0.7 } }, i)) });
+}
+function ActionBtn({ icon, label, onClick, active, activeColor }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { className: "sa-act", onClick, style: { background: active ? `${activeColor || "#e2e8f0"}18` : "none", border: active ? `1px solid ${activeColor || "#e2e8f0"}44` : "1px solid transparent", cursor: "pointer", padding: "3px 8px", borderRadius: 6, fontSize: 11, color: active ? activeColor || "#64748b" : "#94a3b8", opacity: active ? 1 : 0.6, transition: "all .15s", display: "flex", alignItems: "center", gap: 4, fontWeight: active ? 600 : 400 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 12 }, children: icon }),
+    label
+  ] });
 }
 function CopyBtn({ text }) {
   const [ok, setOk] = (0, import_react3.useState)(false);
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "sa-act", onClick: () => {
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ActionBtn, { icon: ok ? "\u2713" : "\u2398", label: ok ? "Copied" : "Copy", onClick: () => {
     navigator.clipboard?.writeText(text).then(() => {
       setOk(true);
       setTimeout(() => setOk(false), 1600);
     });
-  }, style: { background: "none", border: "none", cursor: "pointer", padding: "3px 7px", borderRadius: 5, fontSize: 11, color: "#94a3b8", opacity: 0.65, transition: "all .15s", display: "flex", alignItems: "center", gap: 3 }, children: ok ? "\u2713 Copied" : "\u2398 Copy" });
+  }, active: ok, activeColor: "#10b981" });
 }
 function Bubble({ role, content, streaming, accent, time, idx, reactions, onReact, onRetry, chartData, hasTable, isPinned, onPin, onFollowUp }) {
   const isUser = role === "user";
@@ -408,34 +485,47 @@ function Bubble({ role, content, streaming, accent, time, idx, reactions, onReac
   const csv = hasTable ? mdTableToCSV(content) : null;
   const checklist = !isUser ? renderChecklist(content) : null;
   const followUps = !isUser && !streaming && content ? getSuggestions(content) : [];
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "sa-msg", style: { display: "flex", flexDirection: "column", alignItems: isUser ? "flex-end" : "flex-start", gap: 4, maxWidth: "90%", alignSelf: isUser ? "flex-end" : "flex-start" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexDirection: isUser ? "row-reverse" : "row" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 26, height: 26, borderRadius: "50%", flexShrink: 0, background: isUser ? `linear-gradient(135deg,${accent},${adj(accent, -25)})` : "linear-gradient(135deg,#6366f1,#8b5cf6)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "white", fontWeight: 700 }, children: isUser ? "U" : "\u2726" }),
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "sa-msg", style: { display: "flex", flexDirection: "column", alignItems: isUser ? "flex-end" : "flex-start", gap: 5, maxWidth: isUser ? "85%" : "92%", alignSelf: isUser ? "flex-end" : "flex-start" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 7, flexDirection: isUser ? "row-reverse" : "row" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 28, height: 28, borderRadius: "50%", flexShrink: 0, background: isUser ? `linear-gradient(135deg,${accent},${adj(accent, -25)})` : "linear-gradient(135deg,#6366f1,#8b5cf6)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "white", fontWeight: 700, boxShadow: isUser ? `0 2px 8px ${accent}44` : "0 2px 8px rgba(99,102,241,.3)" }, children: isUser ? "U" : "\u2726" }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 11.5, fontWeight: 600, color: isUser ? "#475569" : "#6366f1" }, children: isUser ? "You" : "SyncAgent" }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 10, color: "#cbd5e1" }, children: t }),
       isPinned && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 10, color: "#f59e0b" }, children: "\u{1F4CC}" })
     ] }),
-    checklist && checklist.total > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { paddingLeft: 32, width: "calc(100% - 32px)" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { flex: 1, height: 4, background: "#e2e8f0", borderRadius: 2, overflow: "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { height: "100%", background: accent, borderRadius: 2, width: `${checklist.done / checklist.total * 100}%`, transition: "width .3s" } }) }),
+    checklist && checklist.total > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { paddingLeft: 35, width: "calc(100% - 35px)" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { flex: 1, height: 5, background: "#e2e8f0", borderRadius: 3, overflow: "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { height: "100%", background: `linear-gradient(90deg,${accent},${adj(accent, 20)})`, borderRadius: 3, width: `${checklist.done / checklist.total * 100}%`, transition: "width .4s ease-out" } }) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { fontSize: 11, color: "#64748b", fontWeight: 600, flexShrink: 0 }, children: [
         checklist.done,
         "/",
         checklist.total
       ] })
     ] }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: isUser ? "10px 14px" : "12px 16px", borderRadius: isUser ? "18px 4px 18px 18px" : "4px 18px 18px 18px", background: isUser ? `linear-gradient(135deg,${accent},${adj(accent, -20)})` : "#ffffff", color: isUser ? "white" : "#1e293b", fontSize: 13.5, lineHeight: 1.65, wordBreak: "break-word", border: isUser ? "none" : "1px solid #e8edf3", boxShadow: isUser ? `0 4px 16px ${accent}33` : "0 2px 12px rgba(0,0,0,0.07)", maxWidth: "100%" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: {
+      padding: isUser ? "10px 16px" : "14px 18px",
+      borderRadius: isUser ? "18px 4px 18px 18px" : "4px 18px 18px 18px",
+      background: isUser ? `linear-gradient(135deg,${accent},${adj(accent, -20)})` : "#ffffff",
+      color: isUser ? "white" : "#1e293b",
+      fontSize: 13.5,
+      lineHeight: 1.7,
+      wordBreak: "break-word",
+      border: isUser ? "none" : "1px solid #e8edf3",
+      boxShadow: isUser ? `0 4px 20px ${accent}30` : "0 2px 16px rgba(0,0,0,0.06),0 0 0 1px rgba(0,0,0,.02)",
+      maxWidth: "100%",
+      backdropFilter: isUser ? "none" : "blur(8px)"
+    }, children: [
       streaming && !content ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Dots, { color: accent }) : isUser ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { whiteSpace: "pre-wrap" }, children: content }) : checklist ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { dangerouslySetInnerHTML: { __html: checklist.html } }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "sa-md", dangerouslySetInnerHTML: { __html: md(content) } }),
-      streaming && content && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "sa-cursor", style: { color: accent } })
+      streaming && content && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "sa-cursor" })
     ] }),
-    !isUser && !streaming && chartData && chartData.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { paddingLeft: 32, width: "calc(100% - 32px)" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BarChart, { data: chartData, accent }) }),
-    !isUser && content && !streaming && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { paddingLeft: 32, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }, children: [
+    !isUser && !streaming && chartData && chartData.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { paddingLeft: 35, width: "calc(100% - 35px)" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BarChart, { data: chartData, accent }) }),
+    !isUser && content && !streaming && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { paddingLeft: 35, display: "flex", gap: 3, alignItems: "center", flexWrap: "wrap" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(CopyBtn, { text: content }),
-      csv && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "sa-act", onClick: () => downloadCSV(csv), style: { background: "none", border: "none", cursor: "pointer", padding: "3px 7px", borderRadius: 5, fontSize: 11, color: "#94a3b8", opacity: 0.65, transition: "all .15s", display: "flex", alignItems: "center", gap: 3 }, children: "\u2B07 CSV" }),
-      onPin && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "sa-act", onClick: () => onPin(idx), title: isPinned ? "Unpin" : "Pin", style: { background: "none", border: "none", cursor: "pointer", padding: "3px 7px", borderRadius: 5, fontSize: 11, color: isPinned ? "#f59e0b" : "#94a3b8", opacity: 0.65, transition: "all .15s" }, children: isPinned ? "\u{1F4CC}" : "\u{1F4CD}" }),
-      ["up", "down"].map((r) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "sa-react", onClick: () => onReact(idx, r), style: { background: cur === r ? r === "up" ? `${accent}18` : "#fef2f2" : "none", border: cur === r ? `1px solid ${r === "up" ? accent + "44" : "#fecaca"}` : "none", cursor: "pointer", padding: "3px 6px", borderRadius: 5, fontSize: 13, transition: "all .15s", opacity: cur && cur !== r ? 0.3 : 0.7 }, children: r === "up" ? "\u{1F44D}" : "\u{1F44E}" }, r)),
-      onRetry && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "sa-act", onClick: onRetry, style: { background: "none", border: "none", cursor: "pointer", padding: "3px 7px", borderRadius: 5, fontSize: 11, color: "#94a3b8", opacity: 0.65, transition: "all .15s", display: "flex", alignItems: "center", gap: 3 }, children: "\u21BA Retry" })
+      csv && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ActionBtn, { icon: "\u2B07", label: "CSV", onClick: () => downloadCSV(csv) }),
+      onPin && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ActionBtn, { icon: isPinned ? "\u{1F4CC}" : "\u{1F4CD}", label: isPinned ? "Pinned" : "Pin", onClick: () => onPin(idx), active: isPinned, activeColor: "#f59e0b" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ActionBtn, { icon: "\u{1F44D}", label: "", onClick: () => onReact(idx, "up"), active: cur === "up", activeColor: accent }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ActionBtn, { icon: "\u{1F44E}", label: "", onClick: () => onReact(idx, "down"), active: cur === "down", activeColor: "#ef4444" }),
+      onRetry && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ActionBtn, { icon: "\u21BA", label: "Retry", onClick: onRetry })
     ] }),
-    !isUser && !streaming && followUps.length > 0 && onFollowUp && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { paddingLeft: 32, display: "flex", gap: 5, flexWrap: "wrap", marginTop: 2 }, children: followUps.map((s) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { onClick: () => onFollowUp(s), style: { padding: "4px 10px", borderRadius: 16, fontSize: 11, cursor: "pointer", border: `1px solid ${accent}33`, background: `${accent}08`, color: accent, fontWeight: 500, transition: "all .15s" }, children: s }, s)) })
+    !isUser && !streaming && followUps.length > 0 && onFollowUp && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { paddingLeft: 35, display: "flex", gap: 5, flexWrap: "wrap", marginTop: 3 }, children: followUps.map((s) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { onClick: () => onFollowUp(s), className: "sa-chip", style: { padding: "5px 12px", borderRadius: 18, fontSize: 11.5, cursor: "pointer", border: `1px solid ${accent}28`, background: `${accent}06`, color: accent, fontWeight: 500, transition: "all .15s" }, children: s }, s)) })
   ] });
 }
 function Chips({ items, onPick, accent, onPin, pinned }) {
@@ -718,11 +808,11 @@ function ChatInner({
     }, onClose: () => setShowHistory(false) }),
     showPinned && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(PinnedPanel, { messages, pins: pinnedMsgs, accent: accentColor, onUnpin: pinMsg, onClose: () => setShowPinned(false) }),
     mode === "floating" && !maximized && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { onMouseDown: onResizeStart, style: { height: 8, flexShrink: 0, cursor: "ns-resize", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 32, height: 3, borderRadius: 2, background: "rgba(0,0,0,.1)" } }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "11px 16px", background: `linear-gradient(135deg,${accentColor},${adj(accentColor, -28)})`, display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0, boxShadow: "0 2px 12px rgba(0,0,0,.12)" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "12px 16px", background: `linear-gradient(135deg,${accentColor},${adj(accentColor, -30)})`, display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0, boxShadow: `0 4px 16px ${accentColor}33` }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 36, height: 36, borderRadius: "50%", background: "rgba(255,255,255,.18)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17 }, children: "\u2726" }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { color: "white", fontWeight: 700, fontSize: 14, lineHeight: 1.2, letterSpacing: "-0.01em" }, children: title }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { color: "white", fontWeight: 700, fontSize: 14.5, lineHeight: 1.2, letterSpacing: "-.015em" }, children: title }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { color: "rgba(255,255,255,.72)", fontSize: 11, marginTop: 1 }, children: isLoading ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { animation: "sa-pulse 1.2s infinite" }, children: [
             "\u25CF ",
             status?.label || "Thinking..."
@@ -738,17 +828,31 @@ function ChatInner({
         mode === "floating" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { onClick: () => setOpen(false), style: { background: "rgba(255,255,255,.15)", border: "none", color: "white", cursor: "pointer", borderRadius: 7, padding: "4px 8px", fontSize: 18, lineHeight: 1 }, children: "\xD7" })
       ] })
     ] }),
-    contextWarning && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "7px 14px", background: "#fffbeb", borderBottom: "1px solid #fde68a", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 12, color: "#92400e", flex: 1 }, children: "\u26A0\uFE0F Conversation is getting long \u2014 responses may slow down." }),
+    contextWarning && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "8px 14px", background: "linear-gradient(135deg,#fffbeb,#fef3c7)", borderBottom: "1px solid #fde68a", display: "flex", alignItems: "center", gap: 10, flexShrink: 0, boxShadow: "0 1px 4px rgba(245,158,11,.08)" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 24, height: 24, borderRadius: 6, background: "#fde68a", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: 12, fontWeight: 700, color: "#92400e" }, children: "!" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 12, color: "#92400e", flex: 1, fontWeight: 500 }, children: "Conversation is getting long" }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { onClick: () => {
         compactHistory();
         setContextWarning(false);
-      }, style: { padding: "3px 10px", borderRadius: 6, border: "1px solid #fde68a", background: "white", color: "#92400e", cursor: "pointer", fontSize: 11, fontWeight: 600, flexShrink: 0 }, children: "Compact History" })
+      }, style: { padding: "5px 12px", borderRadius: 8, border: "1px solid #fde68a", background: "white", color: "#92400e", cursor: "pointer", fontSize: 11, fontWeight: 600, flexShrink: 0, boxShadow: "0 1px 3px rgba(0,0,0,.06)", transition: "all .15s" }, children: "Compact History" })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "sa-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 8px", display: "flex", flexDirection: "column", gap: 16, background: "#f8fafc" }, children: [
-      noMsgs && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "32px 20px", textAlign: "center" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 56, height: 56, borderRadius: "50%", marginBottom: 14, background: `linear-gradient(135deg,${accentColor}18,${accentColor}35)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }, children: "\u2726" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: { fontSize: 14, color: "#64748b", lineHeight: 1.65, maxWidth: 260, margin: 0 }, children: welcomeMessage })
+      noMsgs && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "24px 16px", textAlign: "center", gap: 16 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 60, height: 60, borderRadius: 16, marginBottom: 4, background: `linear-gradient(135deg,${accentColor}15,${accentColor}30)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, boxShadow: `0 4px 16px ${accentColor}20` }, children: "\u2726" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: { fontSize: 15, fontWeight: 700, color: "#0f172a", margin: "0 0 4px", letterSpacing: "-.01em" }, children: title }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: { fontSize: 12.5, color: "#64748b", lineHeight: 1.6, maxWidth: 280, margin: "0 auto" }, children: welcomeMessage })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, width: "100%", maxWidth: 320, marginTop: 4 }, children: [
+          { icon: "\u{1F50D}", label: "Query Data", desc: "Search & filter records" },
+          { icon: "\u{1F4CA}", label: "Analytics", desc: "Counts, sums & trends" },
+          { icon: "\u270F\uFE0F", label: "Modify", desc: "Create, update & delete" },
+          { icon: "\u{1F6E0}\uFE0F", label: "Manage", desc: "Indexes, health & more" }
+        ].map((c) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "10px 12px", borderRadius: 10, border: "1px solid #e8edf3", background: "white", textAlign: "left", cursor: "default", transition: "all .15s", boxShadow: "0 1px 3px rgba(0,0,0,.04)" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 16 }, children: c.icon }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 12, fontWeight: 600, color: "#1e293b", marginTop: 4 }, children: c.label }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 10.5, color: "#94a3b8", marginTop: 1 }, children: c.desc })
+        ] }, c.label)) })
       ] }),
       messages.map((msg, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
         Bubble,
@@ -773,10 +877,13 @@ function ChatInner({
         },
         i
       )),
-      error && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "10px 14px", borderRadius: 10, fontSize: 13, background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 8 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "currentColor", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: error.message }),
-        lastUserMsg && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { onClick: () => send(lastUserMsg), style: { marginLeft: 4, padding: "3px 10px", borderRadius: 6, border: "1px solid #fecaca", background: "white", color: "#dc2626", cursor: "pointer", fontSize: 11, fontWeight: 600 }, children: "\u21BA Retry" })
+      error && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "sa-msg", style: { padding: "12px 16px", borderRadius: 12, fontSize: 13, background: "linear-gradient(135deg,#fef2f2,#fff1f2)", color: "#b91c1c", border: "1px solid #fecaca", alignSelf: "flex-start", display: "flex", alignItems: "flex-start", gap: 10, maxWidth: "92%", boxShadow: "0 2px 8px rgba(239,68,68,.1)" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 28, height: 28, borderRadius: 8, background: "#fee2e2", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "#dc2626", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" }) }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { flex: 1, minWidth: 0 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontWeight: 600, fontSize: 12, marginBottom: 2 }, children: "Something went wrong" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 12, color: "#dc2626", opacity: 0.85, lineHeight: 1.5 }, children: error.message })
+        ] }),
+        lastUserMsg && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { onClick: () => send(lastUserMsg), style: { padding: "5px 12px", borderRadius: 8, border: "1px solid #fecaca", background: "white", color: "#dc2626", cursor: "pointer", fontSize: 11, fontWeight: 600, flexShrink: 0, transition: "all .15s", boxShadow: "0 1px 3px rgba(0,0,0,.06)" }, children: "Retry" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { ref: endRef })
     ] }),
@@ -784,21 +891,29 @@ function ChatInner({
       setInput(s);
       inputRef.current?.focus();
     }, accent: accentColor, onPin: togglePin, pinned: pinnedQueries }),
-    isLoading && status && status.step !== "done" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "7px 14px", borderTop: "1px solid #f0f4f8", background: "#fafbfc", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { display: "flex", gap: 3 }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { width: 5, height: 5, borderRadius: "50%", background: accentColor, animation: "sa-bounce 1.2s infinite", animationDelay: `${i * 0.15}s` } }, i)) }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { fontSize: 11.5, color: "#64748b", fontWeight: 500 }, children: [
-        status.step === "connecting" && "\u{1F50C} ",
-        status.step === "schema" && "\u{1F4CB} ",
-        status.step === "thinking" && "\u{1F9E0} ",
-        status.step === "querying" && "\u{1F50D} ",
-        status.step === "writing" && "\u270F\uFE0F ",
-        status.label
-      ] })
+    isLoading && status && status.step !== "done" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "sa-status-bar", style: { padding: "8px 14px", borderTop: "1px solid #f0f4f8", background: "linear-gradient(90deg,#fafbfc,#f1f5f9,#fafbfc)", backgroundSize: "200% 100%", animation: "sa-shimmer 2s linear infinite", display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }, children: [
+      status.step === "recovered" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "#10b981", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" }) }) : status.step === "failed" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "#ef4444", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" }) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "sa-status-spinner" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { fontSize: 12, color: status.step === "recovered" ? "#059669" : status.step === "failed" ? "#dc2626" : "#475569", fontWeight: 500, flex: 1 }, children: [
+        status.step === "connecting" && "Connecting to database...",
+        status.step === "schema" && "Discovering schema...",
+        status.step === "thinking" && "Thinking...",
+        status.step === "compacting" && "Compacting history...",
+        (status.step === "querying" || status.step === "writing") && status.label,
+        status.step === "retry" && status.label,
+        status.step === "self_heal" && status.label,
+        status.step === "recovered" && status.label,
+        status.step === "failed" && status.label,
+        !["connecting", "schema", "thinking", "compacting", "querying", "writing", "retry", "self_heal", "recovered", "failed"].includes(status.step) && status.label
+      ] }),
+      status.step === "retry" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 10, color: "#f59e0b", fontWeight: 600, background: "#fef3c7", padding: "2px 8px", borderRadius: 6 }, children: "retrying" }),
+      status.step === "self_heal" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 10, color: "#8b5cf6", fontWeight: 600, background: "#ede9fe", padding: "2px 8px", borderRadius: 6 }, children: "healing" }),
+      status.step === "recovered" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 10, color: "#059669", fontWeight: 600, background: "#d1fae5", padding: "2px 8px", borderRadius: 6 }, children: "recovered" }),
+      status.step === "failed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 10, color: "#dc2626", fontWeight: 600, background: "#fee2e2", padding: "2px 8px", borderRadius: 6 }, children: "failed" })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { padding: "10px 12px 12px", borderTop: "1px solid #e8edf3", background: "#ffffff", flexShrink: 0 }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { position: "relative" }, children: [
         showSlash && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(SlashMenu, { query: slashQuery, onSelect: selectSlash, accent: accentColor }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "flex-end", background: "#f1f5f9", borderRadius: 14, border: "1.5px solid #e2e8f0", padding: "8px 8px 8px 14px", transition: "border-color .15s,box-shadow .15s" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "flex-end", background: "#f8fafc", borderRadius: 14, border: "2px solid #e2e8f0", padding: "8px 8px 8px 14px", transition: "border-color .2s,box-shadow .2s,background .2s" }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "textarea",
             {
@@ -822,7 +937,8 @@ function ChatInner({
                 const p = e.target.parentElement;
                 if (p) {
                   p.style.borderColor = accentColor;
-                  p.style.boxShadow = `0 0 0 3px ${accentColor}1a`;
+                  p.style.boxShadow = `0 0 0 3px ${accentColor}15`;
+                  p.style.background = "#fff";
                 }
               },
               onBlur: (e) => {
@@ -830,6 +946,7 @@ function ChatInner({
                 if (p) {
                   p.style.borderColor = "#e2e8f0";
                   p.style.boxShadow = "none";
+                  p.style.background = "#f8fafc";
                 }
               },
               placeholder,
@@ -843,7 +960,7 @@ function ChatInner({
               /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "10", height: "10", viewBox: "0 0 24 24", fill: "currentColor", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("rect", { x: "4", y: "4", width: "16", height: "16" }) }),
               "Stop"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "sa-send", onClick: () => send(), disabled: isLoading || !input.trim(), style: { width: 36, height: 36, borderRadius: 10, border: "none", background: input.trim() && !isLoading ? `linear-gradient(135deg,${accentColor},${adj(accentColor, -20)})` : "#e2e8f0", color: input.trim() && !isLoading ? "white" : "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all .15s", flexShrink: 0, boxShadow: input.trim() && !isLoading ? `0 3px 12px ${accentColor}44` : "none" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "15", height: "15", viewBox: "0 0 24 24", fill: "currentColor", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" }) }) })
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "sa-send", onClick: () => send(), disabled: isLoading || !input.trim(), style: { width: 38, height: 38, borderRadius: 11, border: "none", background: input.trim() && !isLoading ? `linear-gradient(135deg,${accentColor},${adj(accentColor, -20)})` : "#e2e8f0", color: input.trim() && !isLoading ? "white" : "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all .2s cubic-bezier(.16,1,.3,1)", flexShrink: 0, boxShadow: input.trim() && !isLoading ? `0 4px 14px ${accentColor}40` : "none" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "currentColor", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" }) }) })
           ] })
         ] })
       ] }),
@@ -859,9 +976,9 @@ function ChatInner({
   const left = position === "bottom-left";
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "sa-panel-float", style: { position: "fixed", bottom: 84, zIndex: 99998, ...left ? { left: 16 } : { right: 16 }, width: maximized ? "calc(100vw - 32px)" : 430, maxWidth: "calc(100vw - 32px)", transition: "opacity .28s cubic-bezier(.16,1,.3,1),transform .28s cubic-bezier(.16,1,.3,1)", opacity: open ? 1 : 0, transform: open ? "translateY(0) scale(1)" : "translateY(20px) scale(.95)", pointerEvents: open ? "auto" : "none" }, children: panel }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { className: "sa-fab", onClick: () => setOpen((o) => !o), style: { position: "fixed", bottom: 16, zIndex: 99999, ...left ? { left: 16 } : { right: 16 }, width: 58, height: 58, borderRadius: "50%", border: "none", background: `linear-gradient(135deg,${accentColor},${adj(accentColor, -28)})`, cursor: "pointer", boxShadow: `0 6px 24px ${accentColor}55,0 2px 8px rgba(0,0,0,.18)`, display: "flex", alignItems: "center", justifyContent: "center", transition: "transform .2s,box-shadow .2s" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { className: "sa-fab", onClick: () => setOpen((o) => !o), style: { position: "fixed", bottom: 16, zIndex: 99999, ...left ? { left: 16 } : { right: 16 }, width: 60, height: 60, borderRadius: 16, border: "none", background: `linear-gradient(135deg,${accentColor},${adj(accentColor, -30)})`, cursor: "pointer", boxShadow: `0 8px 28px ${accentColor}50,0 2px 8px rgba(0,0,0,.15)`, display: "flex", alignItems: "center", justifyContent: "center", transition: "transform .2s cubic-bezier(.16,1,.3,1),box-shadow .2s" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { transition: "transform .3s cubic-bezier(.16,1,.3,1),opacity .2s", transform: open ? "rotate(90deg) scale(.9)" : "rotate(0) scale(1)", opacity: open ? 0.85 : 1, display: "flex" }, children: open ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "22", height: "22", viewBox: "0 0 24 24", fill: "white", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" }) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "24", height: "24", viewBox: "0 0 24 24", fill: "white", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z" }) }) }),
-      !open && messages.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { position: "absolute", top: 3, right: 3, width: 13, height: 13, borderRadius: "50%", background: "#ef4444", border: "2.5px solid white", animation: "sa-pulse 2s infinite" } })
+      !open && messages.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { position: "absolute", top: 1, right: 1, width: 14, height: 14, borderRadius: "50%", background: "linear-gradient(135deg,#ef4444,#dc2626)", border: "2.5px solid white", animation: "sa-pulse 2s infinite", boxShadow: "0 2px 6px rgba(239,68,68,.4)" } })
     ] })
   ] });
 }

@@ -186,7 +186,7 @@ export default function App() {
             <Sub title="Step 4 — That's it">
               <p className="text-sm text-[var(--muted-foreground)]">
                 A floating chat button appears in the bottom-right corner. Your users can now query your database in plain English.
-                The agent auto-discovers your schema on the first request and caches it for 1 hour.
+                The agent auto-discovers your schema on the first request and caches it for 5 minutes. If the schema changes mid-conversation, the agent automatically detects stale schema errors and refreshes it.
               </p>
             </Sub>
           </Section>

@@ -266,7 +266,7 @@ Remembers context:
 - Max 5 connections per pool
 
 ### Schema Caching
-- Caches schema for 1 hour
+- Caches schema for 5 minutes, auto-refreshes on schema errors
 - Reduces discovery overhead
 - Auto-refreshes when stale
 

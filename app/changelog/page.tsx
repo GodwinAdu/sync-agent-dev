@@ -1,0 +1,327 @@
+import { Navbar } from "@/app/_components/navbar";
+import { Footer } from "@/app/_components/footer";
+
+const CHANGELOG = [
+  {
+    version: "0.3.0",
+    date: "April 2, 2026",
+    tag: "latest",
+    summary: "TypeScript intellisense fix & package exports",
+    changes: [
+      { type: "fix", text: "TypeScript intellisense — full autocomplete and Go-to-Definition now works out of the box" },
+      { type: "fix", text: "package.json exports pointing to wrong file paths (.cjs → .js to match tsup output)" },
+      { type: "new", text: "typesVersions fallback for all moduleResolution settings (node, node16, nodenext, bundler)" },
+      { type: "new", text: "Conditional types in exports — separate .d.mts for ESM and .d.ts for CJS" },
+      { type: "improved", text: "Schema cache TTL reduced from 1 hour to 5 minutes for faster schema change detection" },
+      { type: "new", text: "Auto schema refresh — when a tool hits a 'collection not found' error, the agent automatically re-discovers the schema and retries" },
+    ],
+  },
+  {
+    version: "0.2.9",
+    date: "April 2, 2026",
+    summary: "Modern UI overhaul for the chat widget",
+    changes: [
+      { type: "new", text: "Tables with accent-colored headers, zebra striping, rounded corners, and hover highlights" },
+      { type: "new", text: "Code blocks with language label header and inline copy button" },
+      { type: "new", text: "Bar chart with value labels, gradient bars, grow animation, and total count" },
+      { type: "new", text: "Status bar with SVG spinner, shimmer animation, and orchestrator event badges (retrying, healing, recovered, failed)" },
+      { type: "new", text: "Redesigned welcome screen with 2×2 capability cards" },
+      { type: "new", text: "ActionBtn component for consistent action button styling" },
+      { type: "new", text: "Error banner with gradient background, icon box, and two-line layout" },
+      { type: "new", text: "Rounded square FAB with stronger shadow and spring animation" },
+      { type: "improved", text: "Markdown renderer: proper numbered lists, accent-colored bullet points, blockquotes with tint" },
+      { type: "improved", text: "Typography: better heading sizes, link hover effects, improved line height" },
+    ],
+  },
+  {
+    version: "0.2.8",
+    date: "April 2, 2026",
+    summary: "Token management & empty response prevention",
+    changes: [
+      { type: "new", text: "Server-side token estimation — auto-compacts conversation when context exceeds ~27k tokens" },
+      { type: "new", text: "Empty response detection with automatic retry using trimmed context" },
+      { type: "new", text: "onAction callback in JS SDK for context_warning, context_compacted, force_compact events" },
+      { type: "new", text: "Client-side Compact History button wired to server-driven alerts" },
+      { type: "fix", text: "raw_query params schema — z.any() replaced with explicit union type for OpenAI validation" },
+      { type: "fix", text: "Removed dynamic tools that caused OpenAI schema validation 400 errors" },
+      { type: "fix", text: "Empty response detection was checking protocol prefixes in plain text stream" },
+    ],
+  },
+  {
+    version: "0.2.7",
+    date: "April 2, 2026",
+    summary: "Power tools, self-healing orchestrator & autonomous agent",
+    changes: [
+      { type: "new", text: "18 advanced database tools: bulk ops, index management, field analysis, cross-search, data health check, and more" },
+      { type: "new", text: "Self-healing orchestrator — auto-retries failed tools, uses AI to analyze errors and return recovery hints" },
+      { type: "new", text: "MongoDB, PostgreSQL, MySQL connectors upgraded with rawQuery, listIndexes, createIndex, bulkDelete, findDuplicates, and more" },
+      { type: "new", text: "Autonomous agent system prompt — chains tools, never stops on errors, uses power tools aggressively" },
+      { type: "improved", text: "Step limit increased from 50 to 80 for longer tool chains" },
+      { type: "improved", text: "Advanced tools receive mandatoryFilter for multi-tenant scoping" },
+    ],
+  },
+  {
+    version: "0.2.6",
+    date: "April 2, 2026",
+    summary: "SDK updates & documentation improvements",
+    changes: [
+      { type: "new", text: "Updated SDK packages with latest agent improvements" },
+      { type: "improved", text: "Documentation page code examples with view/copy functionality" },
+      { type: "fix", text: "Code block display on docs page" },
+    ],
+  },
+  {
+    version: "0.2.4",
+    date: "April 1, 2026",
+    summary: "Multi-database connector support",
+    changes: [
+      { type: "new", text: "SQLite connector with WAL mode support" },
+      { type: "new", text: "MSSQL (SQL Server) connector with parameterized queries" },
+      { type: "new", text: "Supabase connector via REST API with two connection string formats" },
+      { type: "improved", text: "Connector factory pattern — createConnector() auto-selects the right driver" },
+    ],
+  },
+  {
+    version: "0.2.3",
+    date: "April 1, 2026",
+    summary: "Widget endpoint & SDK packaging fixes",
+    changes: [
+      { type: "new", text: "Widget API endpoint (/api/v1/widget) for embeddable chat" },
+      { type: "fix", text: "SDK build output and packaging issues" },
+    ],
+  },
+  {
+    version: "0.2.2",
+    date: "April 1, 2026",
+    summary: "Documentation & SDK refinements",
+    changes: [
+      { type: "improved", text: "Documentation page with Quick Start, React SDK, JS SDK, Node.js, Custom Tools, and REST API sections" },
+      { type: "improved", text: "SDK README files with usage examples" },
+    ],
+  },
+  {
+    version: "0.2.1",
+    date: "April 1, 2026",
+    summary: "New features & agent improvements",
+    changes: [
+      { type: "new", text: "Webhook system for real-time event notifications" },
+      { type: "new", text: "Team management with role-based access" },
+      { type: "new", text: "Analytics panel with request logging" },
+      { type: "improved", text: "Agent query handling and response quality" },
+    ],
+  },
+  {
+    version: "0.2.0",
+    date: "March 31, 2026",
+    summary: "Major feature release — chat widget, multi-tenant filter, client tools",
+    changes: [
+      { type: "new", text: "Floating chat widget with slash commands, suggestions, history, and pinned messages" },
+      { type: "new", text: "Mandatory filter support — scope all queries to a tenant (multi-tenant SaaS)" },
+      { type: "new", text: "Client-side custom tools — define tools that execute in the user's browser" },
+      { type: "new", text: "Operations restriction — limit agent to read/create/update/delete per session" },
+      { type: "new", text: "Structured data streaming (__sa_data events) for charts and tables" },
+      { type: "new", text: "Status streaming (__sa_status events) for real-time progress indicators" },
+    ],
+  },
+  {
+    version: "0.1.9",
+    date: "March 31, 2026",
+    summary: "Schema caching & agent prompt improvements",
+    changes: [
+      { type: "new", text: "Schema caching — 1-hour TTL, reduces discovery overhead on every request" },
+      { type: "improved", text: "System prompt with date context, business metric patterns, and smart field mapping" },
+      { type: "improved", text: "Aggregation pipeline support for MongoDB with $group, $sort, $limit, $lookup" },
+    ],
+  },
+  {
+    version: "0.1.8",
+    date: "March 31, 2026",
+    summary: "React SDK chat component",
+    changes: [
+      { type: "new", text: "SyncAgentChat React component with floating and inline modes" },
+      { type: "new", text: "useSyncAgent hook for custom chat UIs" },
+      { type: "new", text: "SyncAgentProvider context for shared client instance" },
+      { type: "new", text: "Markdown rendering with tables, code blocks, lists, and headings" },
+    ],
+  },
+  {
+    version: "0.1.7",
+    date: "March 31, 2026",
+    summary: "Advanced agent features",
+    changes: [
+      { type: "new", text: "Advanced tools: bulk_insert, bulk_update, explain_query, get_distinct_values, sample_data, validate_query, get_collection_stats" },
+      { type: "new", text: "Database-specific query guides (MongoDB, PostgreSQL, MySQL, SQLite, MSSQL)" },
+      { type: "improved", text: "System prompt with self-healing strategies and error recovery instructions" },
+    ],
+  },
+  {
+    version: "0.1.6",
+    date: "March 31, 2026",
+    summary: "Agent prompt & clear cache",
+    changes: [
+      { type: "new", text: "Clear schema cache action for forcing re-discovery" },
+      { type: "improved", text: "Agent system prompt with conversation continuity, pagination, and proactive insights" },
+      { type: "improved", text: "Number and currency formatting in agent responses" },
+    ],
+  },
+  {
+    version: "0.1.5",
+    date: "March 31, 2026",
+    summary: "Prompt improvements",
+    changes: [
+      { type: "improved", text: "Agent prompt with smart field name mapping and relationship inference" },
+      { type: "improved", text: "Better handling of ambiguous boolean/status values" },
+      { type: "improved", text: "Data validation before write operations" },
+    ],
+  },
+  {
+    version: "0.1.4",
+    date: "March 31, 2026",
+    summary: "Agent prompt refinements",
+    changes: [
+      { type: "improved", text: "System prompt with bulk operation safety, cross-collection search, and schema-aware suggestions" },
+      { type: "improved", text: "Error recovery with 5 fallback strategies" },
+    ],
+  },
+  {
+    version: "0.1.3",
+    date: "March 31, 2026",
+    summary: "Database connection fix",
+    changes: [
+      { type: "fix", text: "Database connection error when connection string was missing database name" },
+      { type: "new", text: "MongoDB auto-database selection — scans all databases to find the right one" },
+    ],
+  },
+  {
+    version: "0.1.2",
+    date: "March 31, 2026",
+    summary: "Error handling improvements",
+    changes: [
+      { type: "fix", text: "Various connection and query error handling improvements" },
+      { type: "improved", text: "Better error messages for common failure scenarios" },
+    ],
+  },
+  {
+    version: "0.1.1",
+    date: "March 31, 2026",
+    summary: "Initial bug fixes",
+    changes: [
+      { type: "fix", text: "SDK build configuration and export paths" },
+      { type: "fix", text: "Stream parsing for status and data events" },
+    ],
+  },
+  {
+    version: "0.1.0",
+    date: "March 31, 2026",
+    summary: "Initial release",
+    changes: [
+      { type: "new", text: "SyncAgent platform — AI-powered database agent as a service" },
+      { type: "new", text: "Dashboard with project management, API key generation, and usage analytics" },
+      { type: "new", text: "Chat API endpoint (/api/v1/chat) with streaming responses" },
+      { type: "new", text: "MongoDB connector with schema discovery, CRUD operations, and aggregation" },
+      { type: "new", text: "PostgreSQL connector with parameterized queries and aggregation translation" },
+      { type: "new", text: "MySQL connector with full CRUD and aggregation support" },
+      { type: "new", text: "@syncagent/js — JavaScript SDK with streaming chat client" },
+      { type: "new", text: "@syncagent/react — React SDK with provider, hook, and chat component" },
+      { type: "new", text: "AI agent with tool-calling: query, count, aggregate, create, update, delete" },
+      { type: "new", text: "Collection-level access control (allowed/blocked collections)" },
+      { type: "new", text: "Operation-level permissions (read, create, update, delete)" },
+      { type: "new", text: "API key authentication with request logging" },
+      { type: "new", text: "Paystack billing integration with subscription plans" },
+      { type: "new", text: "Rate limiting — 5 concurrent requests per API key" },
+      { type: "new", text: "Connection pooling with 2-minute cache TTL" },
+      { type: "new", text: "Landing page, pricing, docs, privacy policy, terms of service, and contact page" },
+    ],
+  },
+];
+
+const TYPE_STYLES: Record<string, { label: string; bg: string; text: string; darkBg: string; darkText: string }> = {
+  new:      { label: "New",      bg: "bg-emerald-100", text: "text-emerald-700", darkBg: "dark:bg-emerald-900/30", darkText: "dark:text-emerald-400" },
+  fix:      { label: "Fix",      bg: "bg-red-100",     text: "text-red-700",     darkBg: "dark:bg-red-900/30",     darkText: "dark:text-red-400" },
+  improved: { label: "Improved", bg: "bg-blue-100",    text: "text-blue-700",    darkBg: "dark:bg-blue-900/30",    darkText: "dark:text-blue-400" },
+};
+
+export default function ChangelogPage() {
+  return (
+    <>
+      <Navbar />
+      <main className="min-h-screen">
+        {/* Hero */}
+        <section className="pt-32 pb-16 px-6">
+          <div className="max-w-3xl mx-auto">
+            <div className="flex items-center gap-3 mb-4">
+              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">Changelog</h1>
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                v{CHANGELOG[0].version}
+              </span>
+            </div>
+            <p className="text-[var(--muted-foreground)] text-lg">
+              All notable changes to <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/js</code> and <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/react</code>.
+            </p>
+            <div className="flex gap-3 mt-6">
+              <a href="https://www.npmjs.com/package/@syncagent/js" target="_blank" rel="noopener noreferrer" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--foreground)]/20 transition text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+                npm: @syncagent/js
+              </a>
+              <a href="https://www.npmjs.com/package/@syncagent/react" target="_blank" rel="noopener noreferrer" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--foreground)]/20 transition text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+                npm: @syncagent/react
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* Timeline */}
+        <section className="pb-24 px-6">
+          <div className="max-w-3xl mx-auto">
+            <div className="relative">
+              {/* Vertical line */}
+              <div className="absolute left-[15px] top-2 bottom-2 w-px bg-[var(--border)]" />
+
+              <div className="space-y-10">
+                {CHANGELOG.map((release) => (
+                  <div key={release.version} className="relative pl-12">
+                    {/* Dot */}
+                    <div className={`absolute left-[9px] top-1.5 w-[13px] h-[13px] rounded-full border-2 ${
+                      release.tag === "latest"
+                        ? "bg-emerald-500 border-emerald-500 shadow-[0_0_8px_rgba(16,185,129,.4)]"
+                        : "bg-[var(--background)] border-[var(--border)]"
+                    }`} />
+
+                    {/* Header */}
+                    <div className="flex flex-wrap items-center gap-3 mb-2">
+                      <h2 className="font-mono text-lg font-bold">v{release.version}</h2>
+                      {release.tag && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500 text-white uppercase tracking-wider">
+                          {release.tag}
+                        </span>
+                      )}
+                      <span className="text-sm text-[var(--muted-foreground)]">{release.date}</span>
+                    </div>
+
+                    {/* Summary */}
+                    <p className="text-sm text-[var(--muted-foreground)] mb-3 font-medium">{release.summary}</p>
+
+                    {/* Changes */}
+                    <div className="space-y-1.5">
+                      {release.changes.map((change, i) => {
+                        const style = TYPE_STYLES[change.type] || TYPE_STYLES.new;
+                        return (
+                          <div key={i} className="flex gap-2.5 items-start">
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded mt-0.5 shrink-0 ${style.bg} ${style.text} ${style.darkBg} ${style.darkText}`}>
+                              {style.label}
+                            </span>
+                            <span className="text-sm text-[var(--muted-foreground)] leading-relaxed">{change.text}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+      <Footer />
+    </>
+  );
+}

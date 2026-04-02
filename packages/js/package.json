@@ -1,15 +1,26 @@
 {
   "name": "@syncagent/js",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "description": "SyncAgent JavaScript SDK — AI database agent for any app",
-  "main": "./dist/index.cjs",
+  "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      ".": ["./dist/index.d.ts"],
+      "*": ["./dist/index.d.ts"]
     }
   },
   "files": ["dist"],
