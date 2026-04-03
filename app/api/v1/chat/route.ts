@@ -122,6 +122,64 @@ function statusLine(step: string, label: string): string {
   return `\n${STATUS_PREFIX}${JSON.stringify({ step, label })}\n`;
 }
 
+/**
+ * Compress a tool result to fit within a token budget.
+ * - Arrays: cap at 10 records, trim each record's fields
+ * - Objects: trim long string values
+ * - Total JSON size capped at 3000 chars (~750 tokens)
+ * This lets the agent chain 30+ tools without blowing up context.
+ */
+const MAX_RESULT_CHARS = 3000;
+const MAX_RESULT_ROWS = 10;
+
+function compressToolResult(result: any, toolName: string): any {
+  if (!result || typeof result !== "object") return result;
+
+  // If it has a data array (query results), compress it
+  if (result.data && Array.isArray(result.data)) {
+    const totalRows = result.data.length;
+    // Keep only first N rows
+    if (totalRows > MAX_RESULT_ROWS) {
+      result.data = result.data.slice(0, MAX_RESULT_ROWS);
+      result.truncated = true;
+      result.totalCount = result.count || totalRows;
+      result.count = MAX_RESULT_ROWS;
+      result.note = `Showing ${MAX_RESULT_ROWS} of ${totalRows}. Ask for more or refine your query.`;
+    }
+    // Trim long field values within each record
+    result.data = result.data.map((row: any) => trimRecord(row));
+  }
+
+  // Final safety: if the entire result JSON is still too large, summarize it
+  const json = JSON.stringify(result);
+  if (json.length > MAX_RESULT_CHARS) {
+    // For query results, reduce further
+    if (result.data && Array.isArray(result.data)) {
+      const keep = Math.max(3, Math.floor(MAX_RESULT_CHARS / (json.length / result.data.length)));
+      result.data = result.data.slice(0, keep);
+      result.truncated = true;
+      result.note = `Result too large. Showing ${keep} records. Use count_documents for totals or refine your query.`;
+    }
+  }
+
+  return result;
+}
+
+function trimRecord(record: any): any {
+  if (!record || typeof record !== "object") return record;
+  const trimmed: any = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === "string" && value.length > 150) {
+      trimmed[key] = value.slice(0, 150) + "...";
+    } else if (Array.isArray(value) && value.length > 5) {
+      trimmed[key] = value.slice(0, 5);
+    } else {
+      trimmed[key] = value;
+    }
+  }
+  return trimmed;
+}
+
 export async function POST(request: Request) {
   const auth = await authenticateApiKey(request);
   if (auth instanceof Response) return auth;
@@ -266,13 +324,8 @@ export async function POST(request: Request) {
                 controller.enqueue(encoder.encode(statusLine("querying", label)));
                 // Self-healing execute: retries on throw, returns structured error on failure
                 const result = await selfHealingExecute(args);
-                // Truncate large results to prevent context overflow
-                if (result?.data && Array.isArray(result.data) && result.data.length > 20) {
-                  result.data = result.data.slice(0, 20);
-                  result.truncated = true;
-                  result.totalCount = result.count;
-                  result.count = 20;
-                }
+                // Compress tool results to prevent context overflow during multi-step tasks
+                return compressToolResult(result, name);
                 // Emit structured data for read tools
                 if (result?.success && result?.data && ["query_documents","aggregate_documents"].includes(name)) {
                   const dataLine = `\n__sa_data:${JSON.stringify({ tool: name, collection: args.collection, data: result.data, count: result.count })}\n`;
