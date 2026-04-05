@@ -135,13 +135,18 @@ export class SupabaseConnector implements DBConnector {
   async aggregate(collection: string, pipeline: Record<string, any>[]): Promise<QueryResult> {
     try {
       const client = this.getClient();
-      const stage = pipeline[0];
+      let matchFilter: Record<string, any> = {};
+      let groupStage: Record<string, any> | null = null;
 
-      if (stage?.$group) {
-        const group = stage.$group;
+      for (const stage of pipeline) {
+        if (stage.$match) matchFilter = { ...matchFilter, ...stage.$match };
+        if (stage.$group) groupStage = stage.$group;
+      }
+
+      if (groupStage) {
+        const group = groupStage;
         const groupField = group._id ? group._id.replace("$", "") : null;
 
-        // Build select string for Supabase
         const selects: string[] = [];
         if (groupField) selects.push(groupField);
 
@@ -153,7 +158,23 @@ export class SupabaseConnector implements DBConnector {
           else if (op.$count) selects.push("count()");
         }
 
-        const { data, error } = await client.from(collection).select(selects.join(","));
+        let query = client.from(collection).select(selects.join(","));
+        // Apply $match filter
+        for (const [key, value] of Object.entries(matchFilter)) {
+          if (typeof value === "object" && value !== null) {
+            for (const [op, val] of Object.entries(value)) {
+              if (op === "$gt")  query = query.gt(key, val as any);
+              else if (op === "$gte") query = query.gte(key, val as any);
+              else if (op === "$lt")  query = query.lt(key, val as any);
+              else if (op === "$lte") query = query.lte(key, val as any);
+              else if (op === "$ne")  query = query.neq(key, val as any);
+            }
+          } else {
+            query = query.eq(key, value);
+          }
+        }
+
+        const { data, error } = await query;
         if (error) return { success: false, error: error.message };
         return { success: true, data: data || [], count: data?.length || 0 };
       }
@@ -168,7 +189,17 @@ export class SupabaseConnector implements DBConnector {
     const client = this.getClient();
     let query = client.from(collection).select("*", { count: "exact", head: true });
     for (const [key, value] of Object.entries(filter)) {
-      if (typeof value !== "object") query = query.eq(key, value);
+      if (typeof value === "object" && value !== null) {
+        for (const [op, val] of Object.entries(value)) {
+          if (op === "$gt")  query = query.gt(key, val as any);
+          else if (op === "$gte") query = query.gte(key, val as any);
+          else if (op === "$lt")  query = query.lt(key, val as any);
+          else if (op === "$lte") query = query.lte(key, val as any);
+          else if (op === "$ne")  query = query.neq(key, val as any);
+        }
+      } else {
+        query = query.eq(key, value);
+      }
     }
     const { count } = await query;
     return count || 0;

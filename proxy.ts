@@ -9,6 +9,7 @@ const PUBLIC_PAGES = [
   "/contact",
   "/privacy",
   "/terms",
+  "/changelog"
 ];
 
 // Auth pages that should stay accessible even when logged in

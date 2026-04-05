@@ -103,10 +103,16 @@ export class MSSQLConnector implements DBConnector {
 
   async aggregate(collection: string, pipeline: Record<string, any>[]): Promise<QueryResult> {
     try {
-      const pool = this.getPool();
-      const stage = pipeline[0];
-      if (stage?.$group) {
-        const group = stage.$group;
+      let matchFilter: Record<string, any> = {};
+      let groupStage: Record<string, any> | null = null;
+
+      for (const stage of pipeline) {
+        if (stage.$match) matchFilter = { ...matchFilter, ...stage.$match };
+        if (stage.$group) groupStage = stage.$group;
+      }
+
+      if (groupStage) {
+        const group = groupStage;
         const groupBy = group._id && group._id !== null ? `[${group._id.replace("$", "")}]` : null;
         const selects: string[] = [];
         const aggs: string[] = [];
@@ -121,8 +127,9 @@ export class MSSQLConnector implements DBConnector {
           else if (op.$count) aggs.push(`COUNT(*) AS [${key}]`);
         }
 
-        const sql_str = `SELECT ${[...selects, ...aggs].join(", ")} FROM [${collection}]${groupBy ? ` GROUP BY ${groupBy}` : ""}`;
-        const result = await pool.request().query(sql_str);
+        const { clause, request } = this.buildWhere(matchFilter);
+        const sql_str = `SELECT ${[...selects, ...aggs].join(", ")} FROM [${collection}] ${clause}${groupBy ? ` GROUP BY ${groupBy}` : ""}`;
+        const result = await request.query(sql_str);
         return { success: true, data: result.recordset, count: result.recordset.length };
       }
 

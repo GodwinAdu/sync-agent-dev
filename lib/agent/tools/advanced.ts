@@ -81,7 +81,8 @@ export function createAdvancedTools(
   }
 
   // ── Raw Query ──────────────────────────────────────────────────────────────
-  if (connector.rawQuery) {
+  if (connector.rawQuery && !hasMandatory) {
+    // Raw queries bypass all scoping — only available when no mandatory filter is set
     tools.raw_query = tool({
       description: "Execute a raw database query/command. For SQL: pass SQL string. For MongoDB: pass JSON command string. Use when standard tools can't handle the request.",
       inputSchema: z.object({
@@ -160,6 +161,19 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, field }) => {
         try {
+          // For multi-tenant: use aggregation with mandatory filter instead of raw distribution
+          if (hasMandatory) {
+            const res = await connector.aggregate(collection, [
+              { $match: mandatoryFilter },
+              { $group: { _id: `$${field}`, count: { $sum: 1 } } },
+              { $sort: { count: -1 } },
+              { $limit: 50 },
+            ]);
+            if (res.success && res.data) {
+              const dist = res.data.map((r: any) => ({ value: r._id, count: r.count }));
+              return { success: true, distribution: dist, uniqueValues: dist.length };
+            }
+          }
           const dist = await connector.getFieldDistribution!(collection, field);
           return { success: true, distribution: dist, uniqueValues: dist.length };
         } catch (e: any) {
@@ -179,6 +193,17 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, fields }) => {
         try {
+          // For multi-tenant: scope duplicates to the tenant's data
+          if (hasMandatory) {
+            const groupId: Record<string, string> = {};
+            for (const f of fields) groupId[f] = `$${f}`;
+            const res = await connector.aggregate(collection, [
+              { $match: mandatoryFilter },
+              { $group: { _id: groupId, count: { $sum: 1 } } },
+              { $match: { count: { $gt: 1 } } },
+            ]);
+            return res;
+          }
           return await connector.findDuplicates!(collection, fields);
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -198,7 +223,9 @@ export function createAdvancedTools(
       }),
       execute: async ({ source, destination, filter }) => {
         try {
-          return await connector.copyCollection!(source, destination, filter ? applyFilter(filter) : undefined);
+          // Always scope: use mandatory filter when no user filter provided
+          const f = filter ? applyFilter(filter) : (hasMandatory ? mandatoryFilter : undefined);
+          return await connector.copyCollection!(source, destination, f);
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -207,7 +234,8 @@ export function createAdvancedTools(
   }
 
   // ── Rename Collection ──────────────────────────────────────────────────────
-  if (connector.renameCollection) {
+  // Disabled in multi-tenant mode — renaming affects ALL tenants
+  if (connector.renameCollection && !hasMandatory) {
     tools.rename_collection = tool({
       description: "Rename a collection/table. The old name will no longer exist.",
       inputSchema: z.object({
@@ -258,7 +286,8 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, field, filter }) => {
         try {
-          const values = await connector.getDistinct!(collection, field, filter ? applyFilter(filter) : undefined);
+          const f = filter ? applyFilter(filter) : (hasMandatory ? mandatoryFilter : undefined);
+          const values = await connector.getDistinct!(collection, field, f);
           return { success: true, values, count: values.length };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -277,6 +306,11 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, size }) => {
         try {
+          // For multi-tenant: query with filter instead of random sample
+          if (hasMandatory) {
+            const res = await connector.query(collection, mandatoryFilter, { limit: size || 3 });
+            return { success: true, samples: res.data || [], count: res.data?.length || 0 };
+          }
           const samples = await connector.getSamples!(collection, size || 3);
           return { success: true, samples, count: samples.length };
         } catch (e: any) {
@@ -293,6 +327,11 @@ export function createAdvancedTools(
       inputSchema: z.object({ collection: z.string() }),
       execute: async ({ collection }) => {
         try {
+          if (hasMandatory) {
+            const count = await connector.count(collection, mandatoryFilter);
+            const stats = await connector.getCollectionStats!(collection);
+            return { success: true, ...stats, count };
+          }
           return { success: true, ...(await connector.getCollectionStats!(collection)) };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -312,15 +351,19 @@ export function createAdvancedTools(
       const results: Record<string, any[]> = {};
       for (const s of schema) {
         try {
-          if (field) {
-            const res = await connector.query(s.name, applyFilter({ [field]: { $regex: searchTerm, $options: "i" } }), { limit: 5 });
-            if (res.success && res.data?.length) results[s.name] = res.data;
-          } else {
-            const res = await connector.query(s.name, applyFilter({}), { limit: 20 });
-            if (res.success && res.data) {
-              const matches = res.data.filter(doc => JSON.stringify(doc).toLowerCase().includes(searchTerm.toLowerCase()));
-              if (matches.length) results[s.name] = matches.slice(0, 5);
-            }
+          // Always use the generic approach — fetch scoped records and filter client-side
+          // This works for both MongoDB and SQL connectors
+          const baseFilter = applyFilter({});
+          const res = await connector.query(s.name, baseFilter, { limit: 50 });
+          if (res.success && res.data) {
+            const matches = res.data.filter(doc => {
+              if (field) {
+                const val = doc[field];
+                return val && String(val).toLowerCase().includes(searchTerm.toLowerCase());
+              }
+              return JSON.stringify(doc).toLowerCase().includes(searchTerm.toLowerCase());
+            });
+            if (matches.length) results[s.name] = matches.slice(0, 5);
           }
         } catch { /* skip */ }
       }

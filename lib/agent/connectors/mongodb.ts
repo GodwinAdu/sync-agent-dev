@@ -121,7 +121,8 @@ export class MongoDBConnector implements DBConnector {
   private parseFilter(filter: Record<string, any>): Record<string, any> {
     const parsed: Record<string, any> = {};
     for (const [key, value] of Object.entries(filter)) {
-      if (key === "_id" && typeof value === "string" && ObjectId.isValid(value)) {
+      if (typeof value === "string" && ObjectId.isValid(value) && value.length === 24) {
+        // Any field that looks like a 24-char hex ObjectId string — convert it
         parsed[key] = new ObjectId(value);
       } else if (typeof value === "object" && value !== null && !Array.isArray(value)) {
         parsed[key] = this.parseFilter(value);
@@ -150,7 +151,12 @@ export class MongoDBConnector implements DBConnector {
   async aggregate(collection: string, pipeline: Record<string, any>[]): Promise<QueryResult> {
     try {
       const coll = this.getDb().collection(collection);
-      const data = await coll.aggregate(pipeline).toArray();
+      // Parse ObjectId strings in $match stages so mandatory filters work
+      const parsedPipeline = pipeline.map(stage => {
+        if (stage.$match) return { $match: this.parseFilter(stage.$match) };
+        return stage;
+      });
+      const data = await coll.aggregate(parsedPipeline).toArray();
       return { success: true, data: JSON.parse(JSON.stringify(data)), count: data.length };
     } catch (e: any) {
       return { success: false, error: e.message };

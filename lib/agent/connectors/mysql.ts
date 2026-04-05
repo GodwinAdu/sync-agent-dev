@@ -95,9 +95,16 @@ export class MySQLConnector implements DBConnector {
 
   async aggregate(collection: string, pipeline: Record<string, any>[]): Promise<QueryResult> {
     try {
-      const stage = pipeline[0];
-      if (stage?.$group) {
-        const group = stage.$group;
+      let matchFilter: Record<string, any> = {};
+      let groupStage: Record<string, any> | null = null;
+
+      for (const stage of pipeline) {
+        if (stage.$match) matchFilter = { ...matchFilter, ...stage.$match };
+        if (stage.$group) groupStage = stage.$group;
+      }
+
+      if (groupStage) {
+        const group = groupStage;
         const groupBy = group._id && group._id !== null ? `\`${group._id.replace("$", "")}\`` : null;
         const selects: string[] = [];
         const aggs: string[] = [];
@@ -112,8 +119,9 @@ export class MySQLConnector implements DBConnector {
           else if (op.$count) aggs.push(`COUNT(*) AS \`${key}\``);
         }
 
-        const sql = `SELECT ${[...selects, ...aggs].join(", ")} FROM \`${collection}\`${groupBy ? ` GROUP BY ${groupBy}` : ""}`;
-        const [rows] = await this.getPool().query(sql) as any[];
+        const { clause, values } = this.buildWhere(matchFilter);
+        const sql = `SELECT ${[...selects, ...aggs].join(", ")} FROM \`${collection}\` ${clause}${groupBy ? ` GROUP BY ${groupBy}` : ""}`;
+        const [rows] = await this.getPool().query(sql, values) as any[];
         return { success: true, data: rows, count: rows.length };
       }
 

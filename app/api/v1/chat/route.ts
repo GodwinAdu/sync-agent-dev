@@ -335,14 +335,13 @@ export async function POST(request: Request) {
                 controller.enqueue(encoder.encode(statusLine("querying", label)));
                 // Self-healing execute: retries on throw, returns structured error on failure
                 const result = await selfHealingExecute(args);
-                // Compress tool results to prevent context overflow during multi-step tasks
-                return compressToolResult(result, name);
                 // Emit structured data for read tools
                 if (result?.success && result?.data && ["query_documents","aggregate_documents"].includes(name)) {
                   const dataLine = `\n__sa_data:${JSON.stringify({ tool: name, collection: args.collection, data: result.data, count: result.count })}\n`;
                   controller.enqueue(encoder.encode(dataLine));
                 }
-                return result;
+                // Compress tool results to prevent context overflow during multi-step tasks
+                return compressToolResult(result, name);
               },
             };
           }

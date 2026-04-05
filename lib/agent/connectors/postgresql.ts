@@ -101,12 +101,18 @@ export class PostgreSQLConnector implements DBConnector {
   }
 
   async aggregate(collection: string, pipeline: Record<string, any>[]): Promise<QueryResult> {
-    // For SQL, we translate simple aggregation pipelines to SQL
-    // This handles the most common case: GROUP BY with SUM/COUNT/AVG
     try {
-      const stage = pipeline[0];
-      if (stage?.$group) {
-        const group = stage.$group;
+      // Extract $match stage if present (used for mandatory filter scoping)
+      let matchFilter: Record<string, any> = {};
+      let groupStage: Record<string, any> | null = null;
+
+      for (const stage of pipeline) {
+        if (stage.$match) matchFilter = { ...matchFilter, ...stage.$match };
+        if (stage.$group) groupStage = stage.$group;
+      }
+
+      if (groupStage) {
+        const group = groupStage;
         const groupBy = group._id && group._id !== null ? `"${group._id.replace("$", "")}"` : null;
         const selects: string[] = [];
         const aggs: string[] = [];
@@ -121,8 +127,9 @@ export class PostgreSQLConnector implements DBConnector {
           else if (op.$count) aggs.push(`COUNT(*) AS "${key}"`);
         }
 
-        const sql = `SELECT ${[...selects, ...aggs].join(", ")} FROM "${collection}"${groupBy ? ` GROUP BY ${groupBy}` : ""}`;
-        const result = await this.pool.query(sql);
+        const { clause, values } = this.buildWhere(matchFilter);
+        const sql = `SELECT ${[...selects, ...aggs].join(", ")} FROM "${collection}" ${clause}${groupBy ? ` GROUP BY ${groupBy}` : ""}`;
+        const result = await this.pool.query(sql, values);
         return { success: true, data: result.rows, count: result.rowCount ?? 0 };
       }
 
