@@ -10,16 +10,18 @@ export class SyncAgentClient {
   private tools: Record<string, ToolDefinition>;
   private filter: Record<string, any>;
   private operations: string[] | null;
+  private toolsOnly: boolean;
 
   constructor(config: SyncAgentConfig) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
-    if (!config.connectionString) throw new Error("SyncAgent: connectionString is required");
+    if (!config.connectionString && !config.toolsOnly) throw new Error("SyncAgent: connectionString is required");
     this.apiKey = config.apiKey;
     this.baseUrl = (SYNCAGENT_API_URL || config.baseUrl).replace(/\/$/, "");
-    this.connectionString = config.connectionString;
+    this.connectionString = config.connectionString || "";
     this.tools = config.tools || {};
     this.filter = config.filter || {};
     this.operations = config.operations || null;
+    this.toolsOnly = config.toolsOnly || false;
   }
 
   private headers() {
@@ -98,6 +100,7 @@ export class SyncAgentClient {
           ...(this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter }),
           ...(this.operations && { operations: this.operations }),
           ...(clientTools && { clientTools }),
+          ...(this.toolsOnly && { toolsOnly: true }),
         }),
         signal: opts.signal,
       });

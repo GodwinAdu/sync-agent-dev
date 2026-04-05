@@ -174,10 +174,42 @@ this.agent.configure({
     },
   },
   onData: (data) => {
-    // Update your own table/chart when agent queries data
     if (data.collection === "orders") {
       this.orders = data.data;
     }
+  },
+});
+```
+
+## Tools-only mode
+
+Use `toolsOnly: true` when you want the agent to **only** call your custom tools — no database access.
+
+```typescript
+this.agent.configure({
+  apiKey: environment.syncagentKey,
+  toolsOnly: true,
+  tools: {
+    searchProducts: {
+      description: "Search products by name",
+      inputSchema: {
+        query: { type: "string", description: "Search query" },
+      },
+      execute: async ({ query }) => {
+        const res = await fetch(`/api/products?q=${query}`);
+        return res.json();
+      },
+    },
+    createTicket: {
+      description: "Create a support ticket",
+      inputSchema: {
+        title:   { type: "string" },
+        message: { type: "string" },
+      },
+      execute: async ({ title, message }) => {
+        return await this.ticketService.create({ title, message });
+      },
+    },
   },
 });
 ```

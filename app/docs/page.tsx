@@ -81,6 +81,7 @@ const NAV = [
   { id: "vue-sdk",        label: "Vue SDK" },
   { id: "angular-sdk",    label: "Angular SDK" },
   { id: "custom-tools",   label: "Custom Tools" },
+  { id: "tools-only",      label: "Tools-Only Mode" },
   { id: "multitenancy",   label: "Multi-tenancy" },
   { id: "operations",     label: "Operations" },
   { id: "context",        label: "Context" },
@@ -298,7 +299,7 @@ function MyChat() {
             </Sub>
             <Sub title="All SyncAgentChat props">
               <PropTable rows={[
-                ["config", "SyncAgentConfig", "required*", "API key, connection string, tools, filter, operations"],
+                ["config", "SyncAgentConfig", "required*", "API key, connection string, tools, filter, operations, toolsOnly"],
                 ["mode", '"floating" | "inline"', '"floating"', "Floating FAB or embedded panel"],
                 ["position", '"bottom-right" | "bottom-left"', '"bottom-right"', "FAB position (floating only)"],
                 ["defaultOpen", "boolean", "false", "Start with panel open"],
@@ -755,6 +756,114 @@ this.agent.status$
             </Sub>
           </Section>
 
+          {/* Tools-Only Mode */}
+          <Section id="tools-only" title="Tools-Only Mode">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              When you want the agent to <strong>only</strong> use your custom tools — with no database access at all — set <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">toolsOnly: true</code>. This is useful when you want to build an AI assistant powered by your own APIs, webhooks, or business logic.
+            </p>
+            <Note type="tip">In tools-only mode, <code className="text-xs">connectionString</code> is not required. No database connection is made, no schema is discovered, and no built-in DB tools are available.</Note>
+            <Sub title="React example">
+              <Code lang="tsx">{`import { SyncAgentChat } from "@syncagent/react";
+
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    toolsOnly: true,
+    tools: {
+      searchProducts: {
+        description: "Search products by name or category",
+        inputSchema: {
+          query: { type: "string", description: "Search query" },
+        },
+        execute: async ({ query }) => {
+          const res = await fetch(\`/api/products?q=\${query}\`);
+          return res.json();
+        },
+      },
+      createOrder: {
+        description: "Place an order for a product",
+        inputSchema: {
+          productId: { type: "string", description: "Product ID" },
+          quantity:  { type: "number", description: "Quantity" },
+        },
+        execute: async ({ productId, quantity }) => {
+          const res = await fetch("/api/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ productId, quantity }),
+          });
+          return res.json();
+        },
+      },
+    },
+  }}
+/>`}</Code>
+            </Sub>
+            <Sub title="JS SDK example">
+              <Code lang="typescript">{`import { SyncAgentClient } from "@syncagent/js";
+
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  toolsOnly: true,
+  tools: {
+    getWeather: {
+      description: "Get current weather for a city",
+      inputSchema: {
+        city: { type: "string", description: "City name" },
+      },
+      execute: async ({ city }) => {
+        const res = await fetch(\`https://api.weather.com/v1/\${city}\`);
+        return res.json();
+      },
+    },
+  },
+});
+
+const result = await agent.chat([
+  { role: "user", content: "What's the weather in Accra?" }
+]);
+console.log(result.text);`}</Code>
+            </Sub>
+            <Sub title="REST API">
+              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/chat \\
+  -H "Authorization: Bearer sa_your_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "toolsOnly": true,
+    "clientTools": {
+      "searchProducts": {
+        "description": "Search products by name",
+        "inputSchema": {
+          "query": { "type": "string", "description": "Search query" }
+        }
+      }
+    },
+    "messages": [{
+      "id": "1",
+      "role": "user",
+      "parts": [{ "type": "text", "text": "Find running shoes" }]
+    }]
+  }'`}</Code>
+            </Sub>
+            <Sub title="When to use tools-only mode">
+              <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
+                <li>You want an AI assistant that calls your own REST APIs instead of querying a database directly</li>
+                <li>Your data comes from third-party services (Stripe, Shopify, Salesforce, etc.)</li>
+                <li>You need the agent to trigger actions (send emails, create tickets, deploy code) without any DB access</li>
+                <li>You want full control over every tool the agent can use</li>
+              </ul>
+            </Sub>
+            <Sub title="How it works">
+              <ol className="text-sm text-[var(--muted-foreground)] list-decimal pl-5 space-y-1">
+                <li>You pass <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">toolsOnly: true</code> and your custom <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">tools</code></li>
+                <li>SyncAgent skips database connection and schema discovery entirely</li>
+                <li>The AI agent receives a system prompt listing only your custom tools</li>
+                <li>When the user asks a question, the agent decides which of your tools to call</li>
+                <li>Your <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">execute</code> function runs in your app, and the result is sent back to the AI</li>
+              </ol>
+            </Sub>
+          </Section>
+
           {/* Multi-tenancy */}
           <Section id="multitenancy" title="Multi-tenancy">
             <p className="text-sm text-[var(--muted-foreground)]">
@@ -981,11 +1090,12 @@ io.Copy(os.Stdout, res.Body)`}</Code>
 
             <Sub title="Request body parameters">
               <PropTable rows={[
-                ["connectionString", "string", "required", "Your database connection string"],
+                ["connectionString", "string", "required*", "Your database connection string. *Optional when toolsOnly is true."],
                 ["messages", "Message[]", "required", "Array of messages with id, role, and parts"],
                 ["filter", "Record<string,any>", "—", "Mandatory query filter for multi-tenancy"],
                 ["operations", "string[]", "—", "Restrict operations for this request"],
                 ["clientTools", "Record<string,ToolDef>", "—", "Custom tool schemas (execute runs client-side)"],
+                ["toolsOnly", "boolean", "—", "When true, disables all DB tools — agent only uses clientTools"],
               ]} />
             </Sub>
 

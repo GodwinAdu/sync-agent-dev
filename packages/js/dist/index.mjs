@@ -59,13 +59,14 @@ var SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 var SyncAgentClient = class {
   constructor(config) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
-    if (!config.connectionString) throw new Error("SyncAgent: connectionString is required");
+    if (!config.connectionString && !config.toolsOnly) throw new Error("SyncAgent: connectionString is required");
     this.apiKey = config.apiKey;
     this.baseUrl = (SYNCAGENT_API_URL || config.baseUrl).replace(/\/$/, "");
-    this.connectionString = config.connectionString;
+    this.connectionString = config.connectionString || "";
     this.tools = config.tools || {};
     this.filter = config.filter || {};
     this.operations = config.operations || null;
+    this.toolsOnly = config.toolsOnly || false;
   }
   headers() {
     return {
@@ -122,7 +123,8 @@ var SyncAgentClient = class {
           connectionString: this.connectionString,
           ...this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter },
           ...this.operations && { operations: this.operations },
-          ...clientTools && { clientTools }
+          ...clientTools && { clientTools },
+          ...this.toolsOnly && { toolsOnly: true }
         }),
         signal: opts.signal
       });

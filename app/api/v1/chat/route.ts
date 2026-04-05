@@ -186,7 +186,7 @@ export async function POST(request: Request) {
 
   const { project, logRequest } = auth;
   const body = await request.json();
-  const { messages, connectionString, clientTools, filter, operations } = body;
+  const { messages, connectionString, clientTools, filter, operations, toolsOnly } = body;
   const startTime = Date.now();
   const mandatoryFilter: Record<string, any> = (filter && typeof filter === "object" && !Array.isArray(filter)) ? filter : {};
 
@@ -200,13 +200,15 @@ export async function POST(request: Request) {
     logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "messages array is required" });
     return Response.json({ error: "messages array is required" }, { status: 400 });
   }
-  if (!connectionString) {
+  // toolsOnly mode requires client tools; otherwise connectionString is needed
+  const hasClientTools = clientTools && typeof clientTools === "object" && Object.keys(clientTools).length > 0;
+  if (!connectionString && !(toolsOnly && hasClientTools)) {
     logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "connectionString is required" });
-    return Response.json({ error: "connectionString is required — pass it via the SDK config" }, { status: 400 });
+    return Response.json({ error: "connectionString is required — pass it via the SDK config, or use toolsOnly with custom tools" }, { status: 400 });
   }
 
   try {
-    const cacheKey = `${project._id}_${simpleHash(connectionString)}`;
+    const cacheKey = connectionString ? `${project._id}_${simpleHash(connectionString)}` : `${project._id}_toolsonly`;
     const encoder = new TextEncoder();
 
     // Rate limit: max 5 requests per 10s per API key
@@ -221,59 +223,66 @@ export async function POST(request: Request) {
     const responseStream = new ReadableStream({
       async start(controller) {
         try {
-          const connector = await getConnector(cacheKey, project.dbType, connectionString);
-          controller.enqueue(encoder.encode(statusLine("connecting", "Connecting to database...")));
-          // Schema discovery
-          let schema: CollectionSchema[];
-          const cacheAge = project.schemaCachedAt
-            ? Date.now() - new Date(project.schemaCachedAt).getTime()
-            : Infinity;
+          // When toolsOnly is true, skip DB connection and schema entirely
+          const useToolsOnly = toolsOnly === true && clientTools && Object.keys(clientTools).length > 0;
 
-          const hasFreshCache =
-            cacheAge < 5 * 60 * 1000 &&
-            project.schemaCache &&
-            Object.keys(project.schemaCache).length > 0;
+          let connector: any = null;
+          let schema: CollectionSchema[] = [];
 
-          if (hasFreshCache) {
-            schema = Object.values(project.schemaCache) as CollectionSchema[];
-          } else {
-            controller.enqueue(encoder.encode(statusLine("schema", "Discovering schema...")));
-            schema = await connector.discoverSchema();
-            if (schema.length > 0) {
-              project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
-              project.schemaCachedAt = new Date();
-              await project.save();
+          if (!useToolsOnly) {
+            connector = await getConnector(cacheKey, project.dbType, connectionString);
+            controller.enqueue(encoder.encode(statusLine("connecting", "Connecting to database...")));
+            // Schema discovery
+            const cacheAge = project.schemaCachedAt
+              ? Date.now() - new Date(project.schemaCachedAt).getTime()
+              : Infinity;
+
+            const hasFreshCache =
+              cacheAge < 5 * 60 * 1000 &&
+              project.schemaCache &&
+              Object.keys(project.schemaCache).length > 0;
+
+            if (hasFreshCache) {
+              schema = Object.values(project.schemaCache) as CollectionSchema[];
+            } else {
+              controller.enqueue(encoder.encode(statusLine("schema", "Discovering schema...")));
+              schema = await connector.discoverSchema();
+              if (schema.length > 0) {
+                project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
+                project.schemaCachedAt = new Date();
+                await project.save();
+              }
+            }
+
+            // Filter schema to only show allowed collections to the agent
+            const allowed = project.allowedCollections as string[];
+            const blocked = project.blockedCollections as string[];
+            if (allowed.length > 0 || blocked.length > 0) {
+              schema = schema.filter((s) => {
+                const name = s.name.toLowerCase();
+                if (blocked.some((b: string) => b.toLowerCase() === name)) return false;
+                if (allowed.length > 0 && !allowed.some((a: string) => a.toLowerCase() === name)) return false;
+                return true;
+              });
             }
           }
 
-          // Filter schema to only show allowed collections to the agent
-          const allowed = project.allowedCollections as string[];
-          const blocked = project.blockedCollections as string[];
-          if (allowed.length > 0 || blocked.length > 0) {
-            schema = schema.filter((s) => {
-              const name = s.name.toLowerCase();
-              if (blocked.some((b: string) => b.toLowerCase() === name)) return false;
-              if (allowed.length > 0 && !allowed.some((a: string) => a.toLowerCase() === name)) return false;
-              return true;
-            });
+          let allDatabaseTools: Record<string, any> = {};
+          if (!useToolsOnly && connector) {
+            const tools = createAgentTools(
+              connector, schema,
+              effectiveOps,
+              project.allowedCollections,
+              project.blockedCollections,
+              mandatoryFilter
+            );
+            const advancedTools = createAdvancedTools(connector, schema, effectiveOps, mandatoryFilter);
+            allDatabaseTools = { ...tools, ...advancedTools };
           }
 
-          const tools = createAgentTools(
-            connector, schema,
-            effectiveOps,
-            project.allowedCollections,
-            project.blockedCollections,
-            mandatoryFilter
-          );
-
-          // Add advanced tools with mandatory filter support
-          const advancedTools = createAdvancedTools(connector, schema, effectiveOps, mandatoryFilter);
-
-          const allDatabaseTools = { ...tools, ...advancedTools };
-
-          const systemPrompt = buildSystemPrompt(
-            project.name, project.dbType, schema, effectiveOps, mandatoryFilter
-          );
+          const systemPrompt = useToolsOnly
+            ? buildToolsOnlyPrompt(project.name, clientTools)
+            : buildSystemPrompt(project.name, project.dbType, schema, effectiveOps, mandatoryFilter);
 
           // Set up the orchestrator for self-healing tool execution
           const orchestrator = new AgentOrchestrator();
@@ -281,17 +290,19 @@ export async function POST(request: Request) {
             controller.enqueue(encoder.encode(statusLine(event.type, event.message)));
           });
           // Auto-refresh schema when a tool hits a "collection not found" type error
-          orchestrator.setSchemaRefresher(async () => {
-            controller.enqueue(encoder.encode(statusLine("schema", "Refreshing schema...")));
-            const freshSchema = await connector.discoverSchema();
-            if (freshSchema.length > 0) {
-              schema = freshSchema;
-              project.schemaCache = Object.fromEntries(freshSchema.map((s: CollectionSchema) => [s.name, s]));
-              project.schemaCachedAt = new Date();
-              await project.save();
-            }
-            return freshSchema;
-          });
+          if (!useToolsOnly && connector) {
+            orchestrator.setSchemaRefresher(async () => {
+              controller.enqueue(encoder.encode(statusLine("schema", "Refreshing schema...")));
+              const freshSchema = await connector.discoverSchema();
+              if (freshSchema.length > 0) {
+                schema = freshSchema;
+                project.schemaCache = Object.fromEntries(freshSchema.map((s: CollectionSchema) => [s.name, s]));
+                project.schemaCachedAt = new Date();
+                await project.save();
+              }
+              return freshSchema;
+            });
+          }
 
           let allTools = { ...allDatabaseTools };
           if (clientTools && typeof clientTools === "object") {
@@ -471,4 +482,24 @@ function jsonSchemaFromParams(params: Record<string, any>) {
     if (val.required !== false) required.push(key);
   }
   return { type: "object" as const, properties, required };
+}
+
+function buildToolsOnlyPrompt(projectName: string, clientTools: Record<string, any>): string {
+  const toolList = Object.entries(clientTools)
+    .map(([name, def]: [string, any]) => `- client_${name}: ${def.description || name}`)
+    .join("\n");
+
+  return `You are SyncAgent — AI assistant for "${projectName}".
+
+You ONLY have access to the custom tools provided below. Do NOT attempt any database operations.
+Use these tools to fulfill the user's requests. If a request cannot be handled by the available tools, explain what tools are available and suggest how the user can rephrase their request.
+
+AVAILABLE TOOLS
+${toolList}
+
+RULES
+- ONLY call the tools listed above. You have no other capabilities.
+- Be direct and concise. Use markdown for formatting.
+- If a tool fails, explain the error in plain English and suggest alternatives.
+- Chain multiple tool calls when needed to complete complex tasks.`;
 }

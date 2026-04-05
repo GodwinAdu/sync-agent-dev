@@ -155,6 +155,44 @@ History saves to `localStorage` under `sa_chat_project-123`. The "New" button cl
 />
 ```
 
+## Tools-only mode
+
+When you want the agent to **only** use your custom tools — with no database access at all — set `toolsOnly: true`. No `connectionString` needed.
+
+```tsx
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    toolsOnly: true,
+    tools: {
+      searchProducts: {
+        description: "Search products by name",
+        inputSchema: {
+          query: { type: "string", description: "Search query" },
+        },
+        execute: async ({ query }) => {
+          const res = await fetch(`/api/products?q=${query}`);
+          return res.json();
+        },
+      },
+      placeOrder: {
+        description: "Place an order for a product",
+        inputSchema: {
+          productId: { type: "string" },
+          quantity:  { type: "number" },
+        },
+        execute: async (args) => {
+          const res = await fetch("/api/orders", { method: "POST", body: JSON.stringify(args) });
+          return res.json();
+        },
+      },
+    },
+  }}
+/>
+```
+
+The agent will only call your custom tools. No DB connection, no schema discovery, no built-in database tools.
+
 ## Custom UI with `useSyncAgent`
 
 ```tsx

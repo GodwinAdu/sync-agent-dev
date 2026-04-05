@@ -39,6 +39,7 @@ new SyncAgentClient(config: SyncAgentConfig)
 | `baseUrl`          | `string`                         | —        | Override API URL. Defaults to `https://syncagent.dev`          |
 | `filter`           | `Record<string, any>`            | —        | Mandatory query filter — scopes ALL operations to matching records. Use for multi-tenant SaaS. |
 | `operations`       | `("read"\|"create"\|"update"\|"delete")[]` | — | Restrict which operations are allowed for this session. Must be a subset of the project's configured operations. |
+| `toolsOnly`        | `boolean`                        | —        | When `true`, disables all built-in DB tools — the agent only uses your custom `tools`. `connectionString` becomes optional. |
 
 ## `client.chat(messages, options?)`
 
@@ -240,3 +241,45 @@ const adminAgent = new SyncAgentClient({
   operations: ["read", "create", "update", "delete"],
 });
 ```
+
+## Tools-only mode
+
+When you want the agent to **only** use your custom tools — with no database access at all — set `toolsOnly: true`. This is useful when you want to build an AI assistant powered by your own APIs, webhooks, or business logic.
+
+```typescript
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  toolsOnly: true, // no connectionString needed
+  tools: {
+    searchProducts: {
+      description: "Search products by name or category",
+      inputSchema: {
+        query: { type: "string", description: "Search query" },
+      },
+      execute: async ({ query }) => {
+        const res = await fetch(`/api/products?q=${query}`);
+        return res.json();
+      },
+    },
+    createOrder: {
+      description: "Create a new order for a customer",
+      inputSchema: {
+        productId: { type: "string", description: "Product ID" },
+        quantity:  { type: "number", description: "Quantity" },
+      },
+      execute: async ({ productId, quantity }) => {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          body: JSON.stringify({ productId, quantity }),
+        });
+        return res.json();
+      },
+    },
+  },
+});
+
+// The agent will ONLY call searchProducts and createOrder.
+// No database queries, no schema discovery, no DB connection.
+```
+
+You can also combine `toolsOnly` with a `connectionString` if you want — the DB connection is simply skipped when `toolsOnly` is enabled.

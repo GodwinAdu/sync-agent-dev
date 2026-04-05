@@ -13,8 +13,8 @@ export interface ToolDefinition {
 
 export interface SyncAgentConfig {
   apiKey: string;
-  /** Your database connection string — sent at runtime, never stored on SyncAgent servers */
-  connectionString: string;
+  /** Your database connection string — sent at runtime, never stored on SyncAgent servers. Optional when toolsOnly is true. */
+  connectionString?: string;
   /** Custom tools the AI agent can call — executed client-side in your app */
   tools?: Record<string, ToolDefinition>;
   /**
@@ -50,6 +50,18 @@ export interface SyncAgentConfig {
    * operations: ["read", "create", "update", "delete"]
    */
   operations?: ("read" | "create" | "update" | "delete")[];
+  /**
+   * When true, the agent will ONLY use the client-provided tools (passed via `tools`).
+   * All built-in database tools (query, create, update, delete, etc.) are disabled.
+   * Use this when you want full control over what the agent can do.
+   *
+   * @example
+   * toolsOnly: true,
+   * tools: {
+   *   searchProducts: { description: "Search products", inputSchema: { query: { type: "string" } }, execute: (args) => fetch(`/api/products?q=${args.query}`) },
+   * }
+   */
+  toolsOnly?: boolean;
 }
 
 export interface Message {

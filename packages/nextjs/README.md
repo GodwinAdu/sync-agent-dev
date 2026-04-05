@@ -72,9 +72,10 @@ NEXT_PUBLIC_SYNCAGENT_BASE_URL=http://localhost:3100
 | Option | Type | Required | Description |
 |--------|------|----------|-------------|
 | `apiKey` | `string` | ✅ | Your SyncAgent API key |
-| `connectionString` | `string` | ✅ | Your database URL — stays on the server |
+| `connectionString` | `string` | ✅* | Your database URL — stays on the server. *Optional when `toolsOnly: true`. |
 | `filter` | `Record<string,any>` | — | Mandatory query filter for multi-tenancy |
 | `operations` | `string[]` | — | Restrict operations for this session |
+| `toolsOnly` | `boolean` | — | When `true`, disables all DB tools — agent only uses your custom `tools` |
 | `baseUrl` | `string` | — | Override API URL (dev only) |
 
 ### `createServerConfigFromEnv(overrides?)` — server only

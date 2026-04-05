@@ -3,9 +3,22 @@ import { Footer } from "@/app/_components/footer";
 
 const CHANGELOG = [
   {
+    version: "0.3.1",
+    date: "April 5, 2026",
+    tag: "latest",
+    summary: "Tools-only mode — use the agent with only your custom tools, no database required",
+    changes: [
+      { type: "new", text: "toolsOnly config option — disables all built-in database tools so the agent only calls your custom tools" },
+      { type: "new", text: "connectionString is now optional when toolsOnly is enabled — no DB connection needed" },
+      { type: "new", text: "Dedicated tools-only system prompt that instructs the agent to exclusively use client-provided tools" },
+      { type: "new", text: "Server skips DB connection, schema discovery, and schema refresh entirely in tools-only mode" },
+      { type: "improved", text: "Edge case handling — toolsOnly without tools gracefully falls back to requiring connectionString" },
+      { type: "improved", text: "Documentation updated across all SDK READMEs and the docs page with tools-only examples" },
+    ],
+  },
+  {
     version: "0.3.0",
     date: "April 2, 2026",
-    tag: "latest",
     summary: "TypeScript intellisense fix & package exports",
     changes: [
       { type: "fix", text: "TypeScript intellisense — full autocomplete and Go-to-Definition now works out of the box" },

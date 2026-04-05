@@ -121,6 +121,34 @@ const { messages, sendMessage } = useSyncAgent({ client });
 </script>
 ```
 
+## Tools-only mode
+
+Use `toolsOnly: true` when you want the agent to **only** call your custom tools — no database access.
+
+```vue
+<script setup lang="ts">
+import { SyncAgentClient } from "@syncagent/js";
+import { useSyncAgent } from "@syncagent/vue";
+
+const client = new SyncAgentClient({
+  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
+  toolsOnly: true,
+  tools: {
+    searchProducts: {
+      description: "Search products by name",
+      inputSchema: { query: { type: "string" } },
+      execute: async ({ query }) => {
+        const res = await fetch(`/api/products?q=${query}`);
+        return res.json();
+      },
+    },
+  },
+});
+
+const { messages, sendMessage } = useSyncAgent({ client });
+</script>
+```
+
 ## API Reference
 
 ### `useSyncAgent(options)`
