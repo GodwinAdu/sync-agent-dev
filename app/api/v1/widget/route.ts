@@ -21,7 +21,7 @@ function buildWidget(apiBase: string): string {
 if(window.__sa_loaded)return;
 window.__sa_loaded=true;
 
-var CFG={apiKey:'',connStr:'',position:'right',accentColor:'#10b981',title:'SyncAgent',subtitle:'AI Database Assistant',persistKey:null,open:false};
+var CFG={apiKey:'',connStr:'',position:'right',accentColor:'#10b981',title:'SyncAgent',subtitle:'AI Database Assistant',persistKey:null,open:false,filter:null,context:null,systemInstruction:null,language:null,confirmWrites:false};
 var msgs=[],isOpen=false,isLoading=false,status=null,reactions={};
 var STATUS_PREFIX='__sa_status:';
 var DATA_PREFIX='__sa_data:';
@@ -213,7 +213,7 @@ function send(text){
   fetch('${apiBase}/api/v1/chat',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+CFG.apiKey},
-    body:JSON.stringify({messages:msgs.slice(0,-1).map(function(m){return{id:Math.random().toString(36).slice(2),role:m.role,parts:[{type:'text',text:m.content}]};}),connectionString:CFG.connStr}),
+    body:JSON.stringify({messages:msgs.slice(0,-1).map(function(m){return{id:Math.random().toString(36).slice(2),role:m.role,parts:[{type:'text',text:m.content}]};}),connectionString:CFG.connStr,filter:CFG.filter||undefined,context:CFG.context||undefined,systemInstruction:CFG.systemInstruction||undefined,language:CFG.language||undefined,confirmWrites:CFG.confirmWrites||undefined}),
     signal:abortCtrl.signal
   }).then(function(res){
     if(!res.ok)return res.json().then(function(e){throw new Error(e.error||'HTTP '+res.status);});
@@ -271,6 +271,11 @@ window.SyncAgent={
     CFG.title=config.title||'SyncAgent';
     CFG.subtitle=config.subtitle||'AI Database Assistant';
     CFG.persistKey=config.persistKey||null;
+    CFG.filter=config.filter||null;
+    CFG.context=config.context||null;
+    CFG.systemInstruction=config.systemInstruction||null;
+    CFG.language=config.language||null;
+    CFG.confirmWrites=config.confirmWrites||false;
     titleEl.textContent=CFG.title;
     subtitleEl.textContent=CFG.subtitle;
     setColors(CFG.accentColor);

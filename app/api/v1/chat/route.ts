@@ -186,7 +186,7 @@ export async function POST(request: Request) {
 
   const { project, logRequest } = auth;
   const body = await request.json();
-  const { messages, connectionString, clientTools, filter, operations, toolsOnly } = body;
+  const { messages, connectionString, clientTools, filter, operations, toolsOnly, context, systemInstruction, confirmWrites, language, maxResults, sensitiveFields } = body;
   const startTime = Date.now();
   const mandatoryFilter: Record<string, any> = (filter && typeof filter === "object" && !Array.isArray(filter)) ? filter : {};
 
@@ -269,20 +269,22 @@ export async function POST(request: Request) {
 
           let allDatabaseTools: Record<string, any> = {};
           if (!useToolsOnly && connector) {
+            const defaultLimit = (typeof maxResults === "number" && maxResults > 0) ? maxResults : 50;
             const tools = createAgentTools(
               connector, schema,
               effectiveOps,
               project.allowedCollections,
               project.blockedCollections,
-              mandatoryFilter
+              mandatoryFilter,
+              defaultLimit
             );
             const advancedTools = createAdvancedTools(connector, schema, effectiveOps, mandatoryFilter);
             allDatabaseTools = { ...tools, ...advancedTools };
           }
 
           const systemPrompt = useToolsOnly
-            ? buildToolsOnlyPrompt(project.name, clientTools)
-            : buildSystemPrompt(project.name, project.dbType, schema, effectiveOps, mandatoryFilter);
+            ? buildToolsOnlyPrompt(project.name, clientTools, context, systemInstruction, language)
+            : buildSystemPrompt(project.name, project.dbType, schema, effectiveOps, mandatoryFilter, context, systemInstruction, confirmWrites, language, sensitiveFields);
 
           // Set up the orchestrator for self-healing tool execution
           const orchestrator = new AgentOrchestrator();
@@ -483,16 +485,24 @@ function jsonSchemaFromParams(params: Record<string, any>) {
   return { type: "object" as const, properties, required };
 }
 
-function buildToolsOnlyPrompt(projectName: string, clientTools: Record<string, any>): string {
+function buildToolsOnlyPrompt(projectName: string, clientTools: Record<string, any>, context?: Record<string, any>, systemInstruction?: string, language?: string): string {
   const toolList = Object.entries(clientTools)
     .map(([name, def]: [string, any]) => `- client_${name}: ${def.description || name}`)
     .join("\n");
 
-  return `You are SyncAgent — AI assistant for "${projectName}".
+  const contextBlock = context && Object.keys(context).length > 0
+    ? `\nUSER CONTEXT\n${Object.entries(context).map(([k, v]) => `- ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n")}\nUse this context to understand what the user is looking at and personalize responses. Reference it when relevant.\n`
+    : "";
 
+  const instructionBlock = systemInstruction
+    ? `\nCUSTOM INSTRUCTIONS\n${systemInstruction}\n`
+    : "";
+
+  return `You are SyncAgent — AI assistant for "${projectName}".
+${instructionBlock}
 You ONLY have access to the custom tools provided below. Do NOT attempt any database operations.
 Use these tools to fulfill the user's requests. If a request cannot be handled by the available tools, explain what tools are available and suggest how the user can rephrase their request.
-
+${contextBlock}
 AVAILABLE TOOLS
 ${toolList}
 
@@ -500,5 +510,5 @@ RULES
 - ONLY call the tools listed above. You have no other capabilities.
 - Be direct and concise. Use markdown for formatting.
 - If a tool fails, explain the error in plain English and suggest alternatives.
-- Chain multiple tool calls when needed to complete complex tasks.`;
+- Chain multiple tool calls when needed to complete complex tasks.${language ? `\n- ALWAYS respond in ${language}. Every word of your response must be in ${language}.` : ""}`;
 }

@@ -40,6 +40,14 @@ new SyncAgentClient(config: SyncAgentConfig)
 | `filter`           | `Record<string, any>`            | —        | Mandatory query filter — scopes ALL operations to matching records. Use for multi-tenant SaaS. |
 | `operations`       | `("read"\|"create"\|"update"\|"delete")[]` | — | Restrict which operations are allowed for this session. Must be a subset of the project's configured operations. |
 | `toolsOnly`        | `boolean`                        | —        | When `true`, disables all built-in DB tools — the agent only uses your custom `tools`. `connectionString` becomes optional. |
+| `autoDetectPage`   | `boolean`                        | `true`   | Auto-detect current page from `window.location` and include in context. Set `false` to disable. |
+| `systemInstruction`| `string`                         | —        | Custom instructions for the agent — personality, tone, rules. Prepended to system prompt. |
+| `confirmWrites`    | `boolean`                        | `false`  | When `true`, agent asks for explicit user confirmation before any create/update/delete. |
+| `language`         | `string`                         | —        | Language the agent responds in. E.g. `"French"`, `"Spanish"`, `"Japanese"`. |
+| `maxResults`       | `number`                         | `50`     | Default max records per query. Set lower for mobile, higher for dashboards. |
+| `sensitiveFields`  | `string[]`                       | `["password","token","secret"]` | Fields the agent masks as "••••••••" in responses. |
+| `onBeforeToolCall` | `(name, args) => boolean`        | —        | Called before each client tool executes. Return `false` to block. |
+| `onAfterToolCall`  | `(name, args, result) => void`   | —        | Called after each client tool executes. Use for logging/analytics. |
 
 ## `client.chat(messages, options?)`
 
@@ -86,17 +94,43 @@ const schema = await agent.getSchema();
 
 ## Context injection
 
-Pass per-message context so the agent knows what the user is looking at:
+The SDK **automatically detects** the current page from `window.location` on every message. The agent knows what page the user is on, what record they're viewing, and any relevant query params — with zero developer code.
+
+```
+URL: /dashboard/orders/ord_123?tab=details
+
+Auto-detected context:
+  currentPage: "orders"
+  currentPath: "/dashboard/orders/ord_123"
+  currentRecordId: "ord_123"
+  param_tab: "details"
+```
+
+The user can now say "show me this order" and the agent knows to query `ord_123`.
+
+You can also pass **additional context** that merges on top of the auto-detected values:
 
 ```typescript
 await agent.chat(messages, {
   context: {
     userId: "user_123",
-    currentPage: "orders",
-    selectedOrderId: "ord_456",
+    userRole: "admin",
+    orgName: "Acme Corp",
   }
 });
 ```
+
+To disable auto-detection:
+
+```typescript
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  autoDetectPage: false, // only use manually passed context
+});
+```
+
+Context is sent as a dedicated field in the request body and injected into the AI system prompt — not appended to the user's message text.
 
 ## `onData` callback
 
@@ -283,3 +317,105 @@ const agent = new SyncAgentClient({
 ```
 
 You can also combine `toolsOnly` with a `connectionString` if you want — the DB connection is simply skipped when `toolsOnly` is enabled.
+
+## System Instructions
+
+Customize the agent's personality, tone, domain knowledge, or rules:
+
+```typescript
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  systemInstruction: "You are a friendly sales assistant for Acme Corp. Always suggest upsells when showing order data. Never mention competitor names.",
+});
+```
+
+Instructions are prepended to the system prompt and take priority over default behavior.
+
+## Write Confirmation
+
+Require explicit user confirmation before any create, update, or delete:
+
+```typescript
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  confirmWrites: true,
+});
+
+// User: "Add a new customer named John"
+// Agent: "I'd like to create a record in customers: name=John. Should I proceed?"
+// User: "yes"
+// Agent: "✅ Created customer John"
+```
+
+## Response Language
+
+Make the agent respond in any language:
+
+```typescript
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  language: "French",
+});
+
+// User: "Show me all orders"
+// Agent: "Voici toutes les commandes..."
+```
+
+Field names and code stay in English so tools work correctly.
+
+## Max Results
+
+Control the default query limit:
+
+```typescript
+// Mobile app
+new SyncAgentClient({ ..., maxResults: 10 });
+
+// Admin dashboard
+new SyncAgentClient({ ..., maxResults: 100 });
+```
+
+## Sensitive Field Masking
+
+Specify which fields the agent should mask in responses:
+
+```typescript
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  sensitiveFields: ["ssn", "creditCard", "salary", "bankAccount"],
+});
+
+// Agent shows: ssn: "••••••••", salary: "••••••••"
+```
+
+Default: `["password", "token", "secret"]`.
+
+## Middleware Hooks
+
+Intercept tool calls for logging, audit trails, or dynamic blocking:
+
+```typescript
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  tools: { /* your tools */ },
+
+  // Block specific operations dynamically
+  onBeforeToolCall: (toolName, args) => {
+    console.log(`[Audit] ${toolName}`, args);
+    if (toolName === "deleteUser" && !currentUser.isAdmin) return false;
+    return true;
+  },
+
+  // Log every result
+  onAfterToolCall: (toolName, args, result) => {
+    analytics.track("tool_call", { tool: toolName, success: result.success });
+  },
+});
+```
+
+When `onBeforeToolCall` returns `false`, the tool is blocked and the AI receives an error message explaining the operation was denied.

@@ -32,7 +32,7 @@ export function Footer() {
               <li><Link href="/pricing" className="hover:text-[var(--foreground)] transition">Pricing</Link></li>
               <li><Link href="/docs" className="hover:text-[var(--foreground)] transition">Documentation</Link></li>
               <li><Link href="/dashboard" className="hover:text-[var(--foreground)] transition">Dashboard</Link></li>
-              <li><Link href="/changelog" className="hover:text-[var(--foreground)] transition flex items-center gap-1.5">Changelog <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500 text-white">v0.3.1</span></Link></li>
+              <li><Link href="/changelog" className="hover:text-[var(--foreground)] transition flex items-center gap-1.5">Changelog <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500 text-white">v0.3.3</span></Link></li>
             </ul>
           </div>
 

@@ -65,9 +65,9 @@ DATABASE_URL=mongodb+srv://user:pass@cluster/db
 NEXT_PUBLIC_SYNCAGENT_BASE_URL=http://localhost:3100
 ```
 
-## API Reference
+## All config options
 
-### `createServerConfig(options)` — server only
+`createServerConfig` accepts all `SyncAgentConfig` options. Serializable values (strings, numbers, booleans, objects) are passed from Server Components to Client Components automatically.
 
 | Option | Type | Required | Description |
 |--------|------|----------|-------------|
@@ -76,29 +76,18 @@ NEXT_PUBLIC_SYNCAGENT_BASE_URL=http://localhost:3100
 | `filter` | `Record<string,any>` | — | Mandatory query filter for multi-tenancy |
 | `operations` | `string[]` | — | Restrict operations for this session |
 | `toolsOnly` | `boolean` | — | When `true`, disables all DB tools — agent only uses your custom `tools` |
+| `systemInstruction` | `string` | — | Custom agent instructions — personality, tone, rules |
+| `confirmWrites` | `boolean` | — | When `true`, agent asks for confirmation before writes |
+| `language` | `string` | — | Language the agent responds in (e.g. `"French"`) |
+| `maxResults` | `number` | — | Default max records per query (default 50) |
+| `sensitiveFields` | `string[]` | — | Fields to mask in responses |
+| `autoDetectPage` | `boolean` | — | Auto-detect page from URL (default true) |
 | `baseUrl` | `string` | — | Override API URL (dev only) |
 
-### `createServerConfigFromEnv(overrides?)` — server only
-
-Reads `SYNCAGENT_KEY` and `DATABASE_URL` from environment variables automatically.
-
-### Client components
-
-All components and hooks from `@syncagent/react` are re-exported:
+## Full example — multi-tenant SaaS with customization
 
 ```tsx
-import {
-  SyncAgentChat,
-  SyncAgentProvider,
-  useSyncAgent,
-  SyncAgentClient,
-} from "@syncagent/nextjs";
-```
-
-## Complete example — multi-tenant SaaS
-
-```tsx
-// app/app/[orgSlug]/page.tsx
+// app/app/[orgSlug]/page.tsx — Server Component
 import { createServerConfig } from "@syncagent/nextjs/server";
 import { SyncAgentChat } from "@syncagent/nextjs";
 import { getSession } from "@/lib/auth";
@@ -108,11 +97,6 @@ export default async function AppPage({ params }: { params: { orgSlug: string } 
   const session = await getSession();
   const org = await getOrganization(params.orgSlug);
 
-  // Verify user belongs to this org
-  if (!session?.user?.orgId || session.user.orgId !== org.id) {
-    redirect("/login");
-  }
-
   const config = createServerConfig({
     apiKey: process.env.SYNCAGENT_KEY!,
     connectionString: process.env.DATABASE_URL!,
@@ -120,6 +104,11 @@ export default async function AppPage({ params }: { params: { orgSlug: string } 
     operations: session.user.role === "admin"
       ? ["read", "create", "update", "delete"]
       : ["read"],
+    systemInstruction: `You are the AI assistant for ${org.name}. Be professional and helpful.`,
+    language: org.language || "English",
+    confirmWrites: true,
+    maxResults: 25,
+    sensitiveFields: ["ssn", "salary", "password"],
   });
 
   return (
@@ -139,6 +128,100 @@ export default async function AppPage({ params }: { params: { orgSlug: string } 
     </div>
   );
 }
+```
+
+## Tools-only mode
+
+```tsx
+// Server Component
+const config = createServerConfig({
+  apiKey: process.env.SYNCAGENT_KEY!,
+  toolsOnly: true, // no connectionString needed
+  systemInstruction: "You are a product search assistant.",
+});
+
+// Client Component — tools with execute functions must be on the client
+<ChatWithTools serverConfig={config} />
+```
+
+```tsx
+// app/components/chat-with-tools.tsx
+"use client";
+import { SyncAgentChat } from "@syncagent/nextjs";
+
+export function ChatWithTools({ serverConfig }) {
+  return (
+    <SyncAgentChat
+      config={{
+        ...serverConfig,
+        tools: {
+          searchProducts: {
+            description: "Search products",
+            inputSchema: { query: { type: "string" } },
+            execute: async ({ query }) => {
+              const res = await fetch(`/api/products?q=${query}`);
+              return res.json();
+            },
+          },
+        },
+      }}
+    />
+  );
+}
+```
+
+## Middleware hooks (client-side only)
+
+Functions can't be serialized from Server Components. Define hooks in a Client Component:
+
+```tsx
+// app/components/chat.tsx
+"use client";
+import { SyncAgentChat } from "@syncagent/nextjs";
+
+export function Chat({ serverConfig }) {
+  return (
+    <SyncAgentChat
+      config={{
+        ...serverConfig,
+        onBeforeToolCall: (name, args) => {
+          console.log(`[Audit] ${name}`, args);
+          return true;
+        },
+        onAfterToolCall: (name, args, result) => {
+          analytics.track("tool_call", { tool: name });
+        },
+      }}
+    />
+  );
+}
+```
+
+```tsx
+// app/dashboard/page.tsx — Server Component
+import { createServerConfig } from "@syncagent/nextjs/server";
+import { Chat } from "./chat";
+
+export default async function Page() {
+  const config = createServerConfig({
+    apiKey: process.env.SYNCAGENT_KEY!,
+    connectionString: process.env.DATABASE_URL!,
+  });
+  return <Chat serverConfig={config} />;
+}
+```
+
+## Client components
+
+All components and hooks from `@syncagent/react` are re-exported:
+
+```tsx
+import {
+  SyncAgentChat,
+  SyncAgentProvider,
+  useSyncAgent,
+  SyncAgentClient,
+} from "@syncagent/nextjs";
 ```
 
 ## License

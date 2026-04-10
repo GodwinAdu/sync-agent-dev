@@ -8,17 +8,14 @@ import { SyncAgentConfig } from '@syncagent/js';
  * These functions run on the server — your connection string never reaches the browser.
  */
 
-interface ServerConfigOptions {
+/**
+ * Options for createServerConfig.
+ * Extends SyncAgentConfig so all SDK options (toolsOnly, systemInstruction,
+ * language, confirmWrites, maxResults, sensitiveFields, etc.) are available.
+ */
+interface ServerConfigOptions extends SyncAgentConfig {
     /** Your SyncAgent API key */
     apiKey: string;
-    /** Your database connection string — stays on the server */
-    connectionString: string;
-    /** Mandatory query filter for multi-tenancy */
-    filter?: Record<string, any>;
-    /** Restrict operations for this session */
-    operations?: ("read" | "create" | "update" | "delete")[];
-    /** Override API base URL (dev only) */
-    baseUrl?: string;
 }
 /**
  * Create a SyncAgent config on the server.
@@ -38,6 +35,8 @@ interface ServerConfigOptions {
  *     connectionString: process.env.DATABASE_URL!,
  *     filter: { organizationId: session.user.orgId },
  *     operations: session.user.isAdmin ? ["read","create","update","delete"] : ["read"],
+ *     systemInstruction: "You are a helpful assistant for our platform.",
+ *     language: "English",
  *   });
  *   return <SyncAgentChat config={config} />;
  * }
@@ -50,6 +49,7 @@ declare function createServerConfig(options: ServerConfigOptions): SyncAgentConf
  * @example
  * const config = createServerConfigFromEnv({
  *   filter: { orgId: session.user.orgId },
+ *   systemInstruction: "Be concise.",
  * });
  */
 declare function createServerConfigFromEnv(overrides?: Partial<ServerConfigOptions>): SyncAgentConfig;

@@ -3,9 +3,45 @@ import { Footer } from "@/app/_components/footer";
 
 const CHANGELOG = [
   {
+    version: "0.3.3",
+    date: "April 15, 2026",
+    tag: "latest",
+    summary: "System instructions, write confirmation, language, maxResults, sensitive fields, middleware hooks & bug fixes",
+    changes: [
+      { type: "new", text: "systemInstruction config — customize the agent's personality, tone, domain rules. Prepended to system prompt with priority." },
+      { type: "new", text: "confirmWrites config — agent describes write operations and waits for explicit user confirmation before executing" },
+      { type: "new", text: "language config — agent responds entirely in the specified language (French, Spanish, Japanese, etc.). Field names stay in English." },
+      { type: "new", text: "maxResults config — configurable default query limit (default 50). Set lower for mobile, higher for dashboards." },
+      { type: "new", text: "sensitiveFields config — specify which fields the agent masks. Default: password, token, secret." },
+      { type: "new", text: "onBeforeToolCall / onAfterToolCall middleware hooks — intercept client tool calls for logging, audit, or dynamic blocking" },
+      { type: "new", text: "Vanilla JS widget now supports filter, context, systemInstruction, language, and confirmWrites" },
+      { type: "fix", text: "database_overview now always counts live from DB instead of using stale cached schema counts" },
+      { type: "fix", text: "React hook streaming no longer mutates state objects directly — uses ref-based accumulator" },
+      { type: "new", text: "Automatic retry on network errors — 1 retry with 1s delay on fetch failures (not on HTTP errors or aborts)" },
+    ],
+  },
+  {
+    version: "0.3.2",
+    date: "April 8, 2026",
+    summary: "Auto page detection, structured context, and multi-tenant filter fixes",
+    changes: [
+      { type: "new", text: "Auto page detection — SDK automatically detects currentPage, currentPath, currentRecordId, and query params from window.location on every message" },
+      { type: "new", text: "detectPageContext() exported from @syncagent/js — works in React, Vue, Angular, Next.js, and vanilla JS (SSR-safe)" },
+      { type: "new", text: "autoDetectPage config option (default: true) — set false to disable auto-detection" },
+      { type: "new", text: "Context sent as dedicated field in request body and injected into AI system prompt as structured USER CONTEXT section" },
+      { type: "fix", text: "MongoDB parseFilter now converts ALL ObjectId-like strings (not just _id) — fixes multi-tenant filters returning 0 results" },
+      { type: "fix", text: "MongoDB aggregate now parses ObjectId strings in $match stages — fixes scoped aggregations returning empty" },
+      { type: "fix", text: "All SQL connectors (PostgreSQL, MySQL, SQLite, MSSQL, Supabase) now apply $match stages as WHERE clauses in aggregations" },
+      { type: "fix", text: "Supabase count now handles operator filters ($gt, $lt, etc.) instead of silently dropping them" },
+      { type: "fix", text: "7 advanced tools now respect mandatory filter — field_distribution, find_duplicates, sample_data, collection_stats, database_overview, get_distinct_values, copy_collection" },
+      { type: "fix", text: "raw_query and rename_collection disabled in multi-tenant mode — they bypassed tenant scoping" },
+      { type: "fix", text: "cross_search no longer uses $regex (broke SQL connectors) — uses universal scoped approach" },
+      { type: "fix", text: "Dead code bug: __sa_data emission was after a return statement — onData callback now fires correctly" },
+    ],
+  },
+  {
     version: "0.3.1",
     date: "April 5, 2026",
-    tag: "latest",
     summary: "Tools-only mode — use the agent with only your custom tools, no database required",
     changes: [
       { type: "new", text: "toolsOnly config option — disables all built-in database tools so the agent only calls your custom tools" },

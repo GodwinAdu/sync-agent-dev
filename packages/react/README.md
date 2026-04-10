@@ -53,6 +53,7 @@ export default function App() {
 
 ## Features
 
+- **Auto page detection** — automatically detects current page, record ID, and query params from the URL
 - **Live status** — header subtitle shows `● Querying users...` while the agent works
 - **Markdown rendering** — tables, code blocks, bold, italic, lists, headers
 - **Streaming cursor** — blinking cursor while text streams in
@@ -110,13 +111,39 @@ filter: { orgId: org.id, deleted: false } // multiple conditions
 
 History saves to `localStorage` under `sa_chat_project-123`. The "New" button clears it.
 
-## Context injection
+## Context — auto page detection
+
+The SDK **automatically detects** the current page from `window.location` on every message — zero config needed. The agent knows what page the user is on, what record they're viewing, and any relevant query params.
+
+```
+URL: /dashboard/orders/ord_123?tab=details
+
+Auto-detected:
+  currentPage: "orders"
+  currentPath: "/dashboard/orders/ord_123"
+  currentRecordId: "ord_123"
+  param_tab: "details"
+```
+
+The user can say "show me this order" and the agent queries `ord_123` automatically.
+
+Pass **additional context** to enrich the auto-detected values:
 
 ```tsx
 <SyncAgentChat
   config={{ apiKey: "...", connectionString: "..." }}
+  context={{ userId: currentUser.id, userRole: "admin" }}
+/>
+```
+
+To disable auto-detection:
+
+```tsx
+<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "...", autoDetectPage: false }}
   context={{ userId: currentUser.id, page: "orders" }}
 />
+```
 ```
 
 ## `onData` — react to query results
@@ -192,6 +219,37 @@ When you want the agent to **only** use your custom tools — with no database a
 ```
 
 The agent will only call your custom tools. No DB connection, no schema discovery, no built-in database tools.
+
+## System Instructions, Language & Write Confirmation
+
+All config options from `@syncagent/js` work in the React SDK too — pass them via `config`:
+
+```tsx
+<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    // Custom personality
+    systemInstruction: "You are a friendly sales assistant for Acme Corp.",
+    // Respond in French
+    language: "French",
+    // Ask before writes
+    confirmWrites: true,
+    // Limit results for mobile
+    maxResults: 10,
+    // Mask sensitive data
+    sensitiveFields: ["ssn", "salary", "creditCard"],
+    // Middleware hooks
+    onBeforeToolCall: (name, args) => {
+      console.log(`[Audit] ${name}`, args);
+      return true;
+    },
+    onAfterToolCall: (name, args, result) => {
+      analytics.track("tool_call", { tool: name });
+    },
+  }}
+/>
+```
 
 ## Custom UI with `useSyncAgent`
 

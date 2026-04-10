@@ -54,14 +54,83 @@ export interface SyncAgentConfig {
    * When true, the agent will ONLY use the client-provided tools (passed via `tools`).
    * All built-in database tools (query, create, update, delete, etc.) are disabled.
    * Use this when you want full control over what the agent can do.
-   *
-   * @example
-   * toolsOnly: true,
-   * tools: {
-   *   searchProducts: { description: "Search products", inputSchema: { query: { type: "string" } }, execute: (args) => fetch(`/api/products?q=${args.query}`) },
-   * }
    */
   toolsOnly?: boolean;
+  /**
+   * Auto-detect the current page from window.location and include it in context.
+   * Detects: currentPage, currentPath, currentRecordId, and useful query params.
+   * Defaults to true in browser environments. Set false to disable.
+   *
+   * @example
+   * // URL: /dashboard/orders/ord_123?tab=details
+   * // Auto-detected context: { currentPage: "orders", currentPath: "/dashboard/orders/ord_123", currentRecordId: "ord_123", param_tab: "details" }
+   */
+  autoDetectPage?: boolean;
+  /**
+   * Custom instructions for the AI agent. Prepended to the system prompt.
+   * Use this to customize the agent's personality, tone, domain knowledge, or rules.
+   *
+   * @example
+   * systemInstruction: "You are a friendly sales assistant for Acme Corp. Always greet the user by name if available."
+   */
+  systemInstruction?: string;
+  /**
+   * When true, the agent will describe write operations (create/update/delete) and ask
+   * for explicit user confirmation before executing. Default: false.
+   *
+   * @example
+   * confirmWrites: true
+   */
+  confirmWrites?: boolean;
+  /**
+   * Language the agent should respond in. Default: "English".
+   * Pass any language name — the agent will respond entirely in that language.
+   *
+   * @example
+   * language: "French"
+   * language: "Spanish"
+   * language: "Japanese"
+   * language: "Twi"
+   */
+  language?: string;
+  /**
+   * Default max records returned per query. The agent uses this as the LIMIT.
+   * Default: 50. Set lower for mobile apps, higher for dashboards.
+   *
+   * @example
+   * maxResults: 10   // mobile app
+   * maxResults: 100  // admin dashboard
+   */
+  maxResults?: number;
+  /**
+   * Fields the agent should mask in responses. Values are replaced with "••••••••".
+   * Default: ["password", "token", "secret"]. Pass your own list to override.
+   *
+   * @example
+   * sensitiveFields: ["ssn", "creditCard", "salary", "password"]
+   */
+  sensitiveFields?: string[];
+  /**
+   * Called before every database tool executes. Return false to block the tool call.
+   * Use for audit logging, dynamic permission checks, or blocking specific operations.
+   *
+   * @example
+   * onBeforeToolCall: (toolName, args) => {
+   *   console.log(`[Audit] ${toolName}`, args);
+   *   if (toolName === "delete_document") return false; // block all deletes
+   *   return true;
+   * }
+   */
+  onBeforeToolCall?: (toolName: string, args: Record<string, any>) => boolean | Promise<boolean>;
+  /**
+   * Called after every database tool executes. Use for logging, analytics, or side effects.
+   *
+   * @example
+   * onAfterToolCall: (toolName, args, result) => {
+   *   analytics.track("db_tool_call", { tool: toolName, collection: args.collection, success: result.success });
+   * }
+   */
+  onAfterToolCall?: (toolName: string, args: Record<string, any>, result: any) => void | Promise<void>;
 }
 
 export interface Message {

@@ -84,7 +84,8 @@ const NAV = [
   { id: "tools-only",      label: "Tools-Only Mode" },
   { id: "multitenancy",   label: "Multi-tenancy" },
   { id: "operations",     label: "Operations" },
-  { id: "context",        label: "Context" },
+  { id: "context",        label: "Context & Auto Page" },
+  { id: "customization",   label: "Customization" },
   { id: "persistence",    label: "Persistence" },
   { id: "vanilla-widget", label: "Vanilla Widget" },
   { id: "rest-api",       label: "REST API" },
@@ -430,7 +431,7 @@ app.listen(3000);`}</Code>
           {/* Next.js SDK */}
           <Section id="nextjs-sdk" title="Next.js SDK — @syncagent/nextjs">
             <p className="text-sm text-[var(--muted-foreground)]">
-              The Next.js SDK provides server-side helpers that let you safely pass your database connection string from Server Components — it never reaches the browser bundle.
+              The Next.js SDK provides server-side helpers that let you safely pass your database connection string from Server Components — it never reaches the browser bundle. All config options from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/js</code> are supported.
             </p>
             <Note type="tip">Install: <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">npm install @syncagent/nextjs @syncagent/js @syncagent/react</code></Note>
             <Sub title="Server Component — the recommended pattern">
@@ -442,7 +443,6 @@ import { getServerSession } from "next-auth";
 export default async function DashboardPage() {
   const session = await getServerSession();
 
-  // createServerConfig runs on the server — connection string never reaches the browser
   const config = createServerConfig({
     apiKey: process.env.SYNCAGENT_KEY!,
     connectionString: process.env.DATABASE_URL!,
@@ -450,6 +450,12 @@ export default async function DashboardPage() {
     operations: session.user.isAdmin
       ? ["read", "create", "update", "delete"]
       : ["read"],
+    // All new options work here too:
+    systemInstruction: "You are a helpful assistant for our platform.",
+    language: "English",
+    confirmWrites: true,
+    maxResults: 25,
+    sensitiveFields: ["ssn", "salary"],
   });
 
   return (
@@ -468,14 +474,71 @@ export default async function DashboardPage() {
 // Reads SYNCAGENT_KEY and DATABASE_URL automatically
 const config = createServerConfigFromEnv({
   filter: { orgId: session.user.orgId },
+  language: "French",
 });`}</Code>
               <Code lang="bash">{`# .env.local
 SYNCAGENT_KEY=sa_your_api_key
 DATABASE_URL=mongodb+srv://user:pass@cluster/db`}</Code>
             </Sub>
+            <Sub title="Tools-only mode in Next.js">
+              <p className="text-sm text-[var(--muted-foreground)]">Create the config on the server, but define tool execute functions on the client (functions can&apos;t be serialized across the server/client boundary).</p>
+              <Code lang="tsx">{`// app/dashboard/page.tsx — Server Component
+import { createServerConfig } from "@syncagent/nextjs/server";
+import { ChatWithTools } from "./chat-with-tools";
+
+export default async function Page() {
+  const config = createServerConfig({
+    apiKey: process.env.SYNCAGENT_KEY!,
+    toolsOnly: true,
+    systemInstruction: "You are a product search assistant.",
+  });
+  return <ChatWithTools serverConfig={config} />;
+}`}</Code>
+              <Code lang="tsx">{`// app/dashboard/chat-with-tools.tsx — "use client"
+import { SyncAgentChat } from "@syncagent/nextjs";
+
+export function ChatWithTools({ serverConfig }) {
+  return (
+    <SyncAgentChat
+      config={{
+        ...serverConfig,
+        tools: {
+          searchProducts: {
+            description: "Search products",
+            inputSchema: { query: { type: "string" } },
+            execute: async ({ query }) => {
+              const res = await fetch(\`/api/products?q=\${query}\`);
+              return res.json();
+            },
+          },
+        },
+      }}
+    />
+  );
+}`}</Code>
+            </Sub>
+            <Sub title="Middleware hooks (client-side only)">
+              <p className="text-sm text-[var(--muted-foreground)]">Functions like <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">onBeforeToolCall</code> can&apos;t be serialized from Server Components. Define them in a Client Component and spread the server config:</p>
+              <Code lang="tsx">{`// app/components/chat.tsx — "use client"
+import { SyncAgentChat } from "@syncagent/nextjs";
+
+export function Chat({ serverConfig }) {
+  return (
+    <SyncAgentChat
+      config={{
+        ...serverConfig,
+        onBeforeToolCall: (name, args) => {
+          console.log(\`[Audit] \${name}\`, args);
+          return true;
+        },
+      }}
+    />
+  );
+}`}</Code>
+            </Sub>
             <Sub title="API Reference">
               <PropTable rows={[
-                ["createServerConfig(options)", "SyncAgentConfig", "server only", "Create config with explicit values"],
+                ["createServerConfig(options)", "SyncAgentConfig", "server only", "Create config — accepts all SyncAgentConfig options"],
                 ["createServerConfigFromEnv(overrides?)", "SyncAgentConfig", "server only", "Create config from SYNCAGENT_KEY + DATABASE_URL env vars"],
               ]} />
               <p className="text-sm text-[var(--muted-foreground)] mt-3">All components and hooks from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/react</code> are re-exported from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/nextjs</code>.</p>
@@ -964,25 +1027,191 @@ Blocked Collections: admin_logs, secrets, audit_trail
           </Section>
 
           {/* Context */}
-          <Section id="context" title="Context Injection">
+          <Section id="context" title="Context & Auto Page Detection">
             <p className="text-sm text-[var(--muted-foreground)]">
-              Pass extra context with every message so the agent knows what the user is currently looking at. Useful for scoping responses to the current page, record, or user.
+              The SDK <strong>automatically detects</strong> the current page from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">window.location</code> on every message — zero config needed. The agent knows what page the user is on, what record they&apos;re viewing, and any relevant query params.
             </p>
-            <Code lang="tsx">{`<SyncAgentChat
+            <Note type="tip">Auto page detection works in all frameworks: React, Next.js, Vue, Angular, and vanilla JS. It&apos;s SSR-safe — returns empty context on the server.</Note>
+            <Sub title="What gets auto-detected">
+              <Code lang="text">{`URL: /dashboard/orders/ord_123?tab=details&status=active
+
+Auto-detected context:
+  currentPage: "orders"              ← last meaningful path segment
+  currentPath: "/dashboard/orders/ord_123"
+  currentRecordId: "ord_123"         ← detected as ID (ObjectId/UUID/numeric)
+  param_tab: "details"               ← useful query params
+  param_status: "active"
+
+URL: /app/settings#billing
+
+  currentPage: "settings"
+  currentPath: "/app/settings"
+  currentSection: "billing"          ← from hash fragment`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">
+                The user can now say <em>"show me this order"</em> and the agent automatically queries the record with ID <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">ord_123</code>. Say <em>"show recent"</em> on the orders page and it queries the orders collection.
+              </p>
+            </Sub>
+            <Sub title="Adding extra context">
+              <p className="text-sm text-[var(--muted-foreground)]">Pass additional context that merges on top of the auto-detected values. Developer values override auto-detected ones.</p>
+              <Code lang="tsx">{`<SyncAgentChat
   config={{ apiKey: "...", connectionString: "..." }}
   context={{
     userId: currentUser.id,
     userRole: currentUser.role,
-    currentPage: "orders",
-    selectedOrderId: "ord_123",
+    orgName: currentOrg.name,
     currentDate: new Date().toISOString(),
   }}
 />
 
-// The agent now knows:
-// "Show me this order" → queries order ord_123
-// "What can I do here?" → responds based on currentPage
-// "My orders" → scopes to userId`}</Code>
+// Final context sent to the AI:
+// {
+//   currentPage: "orders",        ← auto-detected
+//   currentPath: "/dashboard/orders",
+//   userId: "u_123",              ← developer-provided
+//   userRole: "admin",
+//   orgName: "Acme Corp",
+//   currentDate: "2025-07-14T..."
+// }`}</Code>
+            </Sub>
+            <Sub title="Disabling auto-detection">
+              <Code lang="tsx">{`// Disable auto page detection — only use manually passed context
+<SyncAgentChat
+  config={{
+    apiKey: "...",
+    connectionString: "...",
+    autoDetectPage: false,
+  }}
+  context={{ page: "custom-page", recordId: "123" }}
+/>`}</Code>
+            </Sub>
+            <Sub title="How context reaches the AI">
+              <p className="text-sm text-[var(--muted-foreground)]">
+                Context is sent as a <strong>separate field</strong> in the request body (not appended to the user&apos;s message). The server injects it into the AI system prompt as a structured <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">USER CONTEXT</code> section. The AI is instructed to use it when the user says &quot;this&quot;, &quot;here&quot;, &quot;current&quot;, and to use context values as default filters.
+              </p>
+            </Sub>
+            <Sub title="JS SDK — works the same way">
+              <Code lang="typescript">{`import { SyncAgentClient } from "@syncagent/js";
+
+const agent = new SyncAgentClient({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  // autoDetectPage: true (default)
+});
+
+// Auto-detection happens automatically on every chat() call
+await agent.chat(messages);
+
+// Or pass extra context:
+await agent.chat(messages, {
+  context: { userId: "u_123", userRole: "admin" }
+});`}</Code>
+            </Sub>
+          </Section>
+
+          {/* Customization */}
+          <Section id="customization" title="Customization">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              SyncAgent provides several config options to customize the agent&apos;s behavior, language, safety, and access control.
+            </p>
+
+            <Sub title="System Instructions">
+              <p className="text-sm text-[var(--muted-foreground)]">Customize the agent&apos;s personality, tone, domain knowledge, or rules. Instructions are prepended to the system prompt and take priority over default behavior.</p>
+              <Code lang="tsx">{`<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    systemInstruction: "You are a friendly sales assistant for Acme Corp. Always suggest upsells when showing order data. Never mention competitor names.",
+  }}
+/>`}</Code>
+            </Sub>
+
+            <Sub title="Response Language">
+              <p className="text-sm text-[var(--muted-foreground)]">Make the agent respond in any language. Field names and code stay in English so tools work correctly.</p>
+              <Code lang="tsx">{`<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    language: "French", // or "Spanish", "Japanese", "Arabic", "Twi", etc.
+  }}
+/>
+
+// User: "Show me all orders"
+// Agent: "Voici toutes les commandes..."  `}</Code>
+            </Sub>
+
+            <Sub title="Write Confirmation">
+              <p className="text-sm text-[var(--muted-foreground)]">Require explicit user confirmation before any create, update, or delete operation.</p>
+              <Code lang="tsx">{`<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    confirmWrites: true,
+  }}
+/>
+
+// User: "Add a new customer named John"
+// Agent: "I'd like to create a record in customers:\n  - name: John\nShould I proceed?"
+// User: "yes"
+// Agent: "✅ Created customer John (id: 507f...)"  `}</Code>
+            </Sub>
+
+            <Sub title="Max Results">
+              <p className="text-sm text-[var(--muted-foreground)]">Control the default number of records returned per query. Default is 50.</p>
+              <Code lang="tsx">{`// Mobile app — small results
+<SyncAgentChat config={{ ..., maxResults: 10 }} />
+
+// Admin dashboard — large results
+<SyncAgentChat config={{ ..., maxResults: 100 }} />`}</Code>
+            </Sub>
+
+            <Sub title="Sensitive Field Masking">
+              <p className="text-sm text-[var(--muted-foreground)]">Specify which fields the agent should mask in responses. Default: <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">password, token, secret</code>.</p>
+              <Code lang="tsx">{`<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    sensitiveFields: ["ssn", "creditCard", "salary", "bankAccount"],
+  }}
+/>
+
+// Agent shows: ssn: "••••••••", salary: "••••••••"  `}</Code>
+            </Sub>
+
+            <Sub title="Middleware Hooks">
+              <p className="text-sm text-[var(--muted-foreground)]">Intercept client tool calls for logging, audit trails, or dynamic blocking.</p>
+              <Code lang="tsx">{`<SyncAgentChat
+  config={{
+    apiKey: "sa_your_key",
+    connectionString: process.env.DATABASE_URL,
+    tools: { /* your custom tools */ },
+
+    // Block specific operations dynamically
+    onBeforeToolCall: (toolName, args) => {
+      console.log(\`[Audit] \${toolName}\`, args);
+      if (toolName === "deleteUser" && !currentUser.isAdmin) return false;
+      return true; // allow
+    },
+
+    // Log every result
+    onAfterToolCall: (toolName, args, result) => {
+      analytics.track("tool_call", { tool: toolName, success: result.success });
+    },
+  }}
+/>`}</Code>
+              <Note type="info">When <code className="text-xs">onBeforeToolCall</code> returns <code className="text-xs">false</code>, the tool is blocked and the AI receives an error explaining the operation was denied.</Note>
+            </Sub>
+
+            <Sub title="All customization options">
+              <PropTable rows={[
+                ["systemInstruction", "string", "—", "Custom agent instructions — personality, tone, rules"],
+                ["language", "string", "—", "Response language (e.g. \"French\", \"Spanish\")"],
+                ["confirmWrites", "boolean", "false", "Ask for confirmation before create/update/delete"],
+                ["maxResults", "number", "50", "Default max records per query"],
+                ["sensitiveFields", "string[]", '["password","token","secret"]', "Fields to mask in responses"],
+                ["onBeforeToolCall", "(name, args) => boolean", "—", "Called before each client tool. Return false to block."],
+                ["onAfterToolCall", "(name, args, result) => void", "—", "Called after each client tool executes"],
+              ]} />
+            </Sub>
           </Section>
 
           {/* Persistence */}
@@ -1096,6 +1325,12 @@ io.Copy(os.Stdout, res.Body)`}</Code>
                 ["operations", "string[]", "—", "Restrict operations for this request"],
                 ["clientTools", "Record<string,ToolDef>", "—", "Custom tool schemas (execute runs client-side)"],
                 ["toolsOnly", "boolean", "—", "When true, disables all DB tools — agent only uses clientTools"],
+                ["context", "Record<string,any>", "—", "Extra context (page, user, etc.) — injected into system prompt, not message text"],
+                ["systemInstruction", "string", "—", "Custom agent instructions — personality, tone, rules. Prepended to system prompt."],
+                ["confirmWrites", "boolean", "—", "When true, agent asks for user confirmation before create/update/delete"],
+                ["language", "string", "—", "Language the agent responds in (e.g. \"French\", \"Spanish\")"],
+                ["maxResults", "number", "—", "Default max records per query (default 50)"],
+                ["sensitiveFields", "string[]", "—", "Fields to mask in responses (default: password, token, secret)"],
               ]} />
             </Sub>
 

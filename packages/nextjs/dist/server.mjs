@@ -1,20 +1,18 @@
 // src/server.ts
 function createServerConfig(options) {
   if (!options.apiKey) throw new Error("@syncagent/nextjs: apiKey is required");
-  if (!options.connectionString) throw new Error("@syncagent/nextjs: connectionString is required");
-  return {
-    apiKey: options.apiKey,
-    connectionString: options.connectionString,
-    ...options.filter && { filter: options.filter },
-    ...options.operations && { operations: options.operations },
-    ...options.baseUrl && { baseUrl: options.baseUrl }
-  };
+  if (!options.connectionString && !options.toolsOnly) throw new Error("@syncagent/nextjs: connectionString is required (or set toolsOnly: true)");
+  const config = {};
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== void 0) config[key] = value;
+  }
+  return config;
 }
 function createServerConfigFromEnv(overrides) {
   const apiKey = overrides?.apiKey || process.env.SYNCAGENT_KEY || process.env.NEXT_PUBLIC_SYNCAGENT_KEY;
   const connectionString = overrides?.connectionString || process.env.DATABASE_URL || process.env.SYNCAGENT_CONNECTION_STRING;
   if (!apiKey) throw new Error("@syncagent/nextjs: Set SYNCAGENT_KEY environment variable");
-  if (!connectionString) throw new Error("@syncagent/nextjs: Set DATABASE_URL environment variable");
+  if (!connectionString && !overrides?.toolsOnly) throw new Error("@syncagent/nextjs: Set DATABASE_URL environment variable (or set toolsOnly: true)");
   return createServerConfig({ apiKey, connectionString, ...overrides });
 }
 export {

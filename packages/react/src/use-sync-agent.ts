@@ -1,7 +1,6 @@
 import { useState, useCallback, useRef } from "react";
 import { SyncAgentClient, type Message, type ToolData } from "@syncagent/js";
 import { useSyncAgentClient } from "./provider";
-
 interface ActionEvent {
   type: string;
   [key: string]: any;
@@ -11,6 +10,8 @@ interface UseSyncAgentOptions {
   client?: SyncAgentClient;
   /** Extra context injected into every message */
   context?: Record<string, any>;
+  /** Auto-detect page context from window.location (default: true in browser). Set false to disable. Overridden by the JS SDK's autoDetectPage config if set. */
+  autoDetectPage?: boolean;
   /** Called when a DB tool returns structured data */
   onData?: (data: ToolData) => void;
   /** Called when the server signals a context action */
@@ -51,6 +52,12 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
 
       abortRef.current = new AbortController();
 
+      // Track streaming content via ref to avoid mutating state objects directly
+      const streamingContent = { text: "" };
+
+      // Context is handled by the JS SDK client (autoDetectPage + developer context merge)
+      // We just pass the developer's context through
+
       try {
         await client.chat(updated, {
           signal: abortRef.current.signal,
@@ -67,10 +74,11 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
             options.onAction?.(action);
           },
           onToken: (token: string) => {
-            placeholder.content += token;
+            streamingContent.text += token;
+            const current = streamingContent.text;
             setMessages((prev) => {
               const next = [...prev];
-              next[next.length - 1] = { ...placeholder };
+              next[next.length - 1] = { role: "assistant", content: current };
               return next;
             });
           },

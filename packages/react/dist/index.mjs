@@ -51,6 +51,7 @@ function useSyncAgent(options = {}) {
       const placeholder = { role: "assistant", content: "" };
       setMessages([...updated, placeholder]);
       abortRef.current = new AbortController();
+      const streamingContent = { text: "" };
       try {
         await client.chat(updated, {
           signal: abortRef.current.signal,
@@ -67,10 +68,11 @@ function useSyncAgent(options = {}) {
             options.onAction?.(action);
           },
           onToken: (token) => {
-            placeholder.content += token;
+            streamingContent.text += token;
+            const current = streamingContent.text;
             setMessages((prev) => {
               const next = [...prev];
-              next[next.length - 1] = { ...placeholder };
+              next[next.length - 1] = { role: "assistant", content: current };
               return next;
             });
           },

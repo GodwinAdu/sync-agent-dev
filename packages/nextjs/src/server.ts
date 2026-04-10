@@ -6,19 +6,16 @@
  * These functions run on the server — your connection string never reaches the browser.
  */
 
-import type { SyncAgentConfig, ToolDefinition } from "@syncagent/js";
+import type { SyncAgentConfig } from "@syncagent/js";
 
-export interface ServerConfigOptions {
+/**
+ * Options for createServerConfig.
+ * Extends SyncAgentConfig so all SDK options (toolsOnly, systemInstruction,
+ * language, confirmWrites, maxResults, sensitiveFields, etc.) are available.
+ */
+export interface ServerConfigOptions extends SyncAgentConfig {
   /** Your SyncAgent API key */
   apiKey: string;
-  /** Your database connection string — stays on the server */
-  connectionString: string;
-  /** Mandatory query filter for multi-tenancy */
-  filter?: Record<string, any>;
-  /** Restrict operations for this session */
-  operations?: ("read" | "create" | "update" | "delete")[];
-  /** Override API base URL (dev only) */
-  baseUrl?: string;
 }
 
 /**
@@ -39,21 +36,23 @@ export interface ServerConfigOptions {
  *     connectionString: process.env.DATABASE_URL!,
  *     filter: { organizationId: session.user.orgId },
  *     operations: session.user.isAdmin ? ["read","create","update","delete"] : ["read"],
+ *     systemInstruction: "You are a helpful assistant for our platform.",
+ *     language: "English",
  *   });
  *   return <SyncAgentChat config={config} />;
  * }
  */
 export function createServerConfig(options: ServerConfigOptions): SyncAgentConfig {
   if (!options.apiKey) throw new Error("@syncagent/nextjs: apiKey is required");
-  if (!options.connectionString) throw new Error("@syncagent/nextjs: connectionString is required");
+  if (!options.connectionString && !options.toolsOnly) throw new Error("@syncagent/nextjs: connectionString is required (or set toolsOnly: true)");
 
-  return {
-    apiKey: options.apiKey,
-    connectionString: options.connectionString,
-    ...(options.filter && { filter: options.filter }),
-    ...(options.operations && { operations: options.operations }),
-    ...(options.baseUrl && { baseUrl: options.baseUrl }),
-  };
+  // Pass through all options — SyncAgentConfig handles the rest
+  // Strip undefined values to keep the object clean
+  const config: Record<string, any> = {};
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined) config[key] = value;
+  }
+  return config as SyncAgentConfig;
 }
 
 /**
@@ -63,6 +62,7 @@ export function createServerConfig(options: ServerConfigOptions): SyncAgentConfi
  * @example
  * const config = createServerConfigFromEnv({
  *   filter: { orgId: session.user.orgId },
+ *   systemInstruction: "Be concise.",
  * });
  */
 export function createServerConfigFromEnv(
@@ -72,7 +72,7 @@ export function createServerConfigFromEnv(
   const connectionString = overrides?.connectionString || process.env.DATABASE_URL || process.env.SYNCAGENT_CONNECTION_STRING;
 
   if (!apiKey) throw new Error("@syncagent/nextjs: Set SYNCAGENT_KEY environment variable");
-  if (!connectionString) throw new Error("@syncagent/nextjs: Set DATABASE_URL environment variable");
+  if (!connectionString && !overrides?.toolsOnly) throw new Error("@syncagent/nextjs: Set DATABASE_URL environment variable (or set toolsOnly: true)");
 
-  return createServerConfig({ apiKey, connectionString, ...overrides });
+  return createServerConfig({ apiKey, connectionString, ...overrides } as ServerConfigOptions);
 }

@@ -8,7 +8,8 @@ export function createAgentTools(
   allowedOps: string[],
   allowedCollections: string[],
   blockedCollections: string[],
-  mandatoryFilter: Record<string, any> = {}
+  mandatoryFilter: Record<string, any> = {},
+  defaultLimit: number = 50
 ) {
   const hasMandatoryFilter = Object.keys(mandatoryFilter).length > 0;
 
@@ -76,18 +77,18 @@ export function createAgentTools(
   // Read tools
   if (allowedOps.includes("read")) {
     tools.query_documents = tool({
-      description: `Query/search documents from a collection. Returns up to 50 results by default.${filterNote}`,
+      description: `Query/search documents from a collection. Returns up to ${defaultLimit} results by default.${filterNote}`,
       inputSchema: z.object({
         collection: z.string().describe("Collection/table name"),
         filter: z.record(z.any()).default({}).describe("Additional filter criteria on top of the mandatory scope filter"),
         sort: z.record(z.number()).optional().describe("Sort order. 1 = ascending, -1 = descending"),
-        limit: z.number().optional().describe("Max results to return (default 50)"),
+        limit: z.number().optional().describe(`Max results to return (default ${defaultLimit})`),
         skip: z.number().optional().describe("Number of results to skip (for pagination)"),
       }),
       execute: async ({ collection, filter, sort, limit, skip }) => {
         const err = isAllowed(collection);
         if (err) return { success: false, error: err };
-        return connector.query(resolveCollection(collection), applyFilter(filter), { sort: sort as any, limit, skip });
+        return connector.query(resolveCollection(collection), applyFilter(filter), { sort: sort as any, limit: limit ?? defaultLimit, skip });
       },
     });
 

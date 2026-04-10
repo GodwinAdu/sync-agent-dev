@@ -17,6 +17,8 @@ interface UseSyncAgentOptions {
     client?: SyncAgentClient;
     /** Extra context injected into every message */
     context?: Record<string, any>;
+    /** Auto-detect page context from window.location (default: true in browser). Set false to disable. Overridden by the JS SDK's autoDetectPage config if set. */
+    autoDetectPage?: boolean;
     /** Called when a DB tool returns structured data */
     onData?: (data: ToolData) => void;
     /** Called when the server signals a context action */

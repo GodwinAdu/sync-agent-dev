@@ -441,14 +441,22 @@ export function createAdvancedTools(
     description: "Get a complete overview of the entire database: all collections, record counts, and total size.",
     inputSchema: z.object({}),
     execute: async () => {
-      const overview = schema.map(s => ({ name: s.name, records: s.documentCount, fields: s.fields.length }));
-      const totalRecords = schema.reduce((sum, s) => sum + s.documentCount, 0);
+      // Always count live — cached schema counts go stale quickly
+      const overview = await Promise.all(schema.map(async (s) => {
+        try {
+          const count = await connector.count(s.name, hasMandatory ? mandatoryFilter : {});
+          return { name: s.name, records: count, fields: s.fields.length };
+        } catch {
+          return { name: s.name, records: s.documentCount, fields: s.fields.length };
+        }
+      }));
+      const totalRecords = overview.reduce((sum, s) => sum + s.records, 0);
       return {
         success: true,
         collections: overview,
         totalCollections: schema.length,
         totalRecords,
-        largestCollection: overview.sort((a, b) => b.records - a.records)[0]?.name || "none",
+        largestCollection: [...overview].sort((a, b) => b.records - a.records)[0]?.name || "none",
       };
     },
   });

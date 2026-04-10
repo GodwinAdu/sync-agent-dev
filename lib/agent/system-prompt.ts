@@ -31,7 +31,12 @@ export function buildSystemPrompt(
   dbType: string,
   schema: CollectionSchema[],
   allowedOps: string[],
-  mandatoryFilter: Record<string, any> = {}
+  mandatoryFilter: Record<string, any> = {},
+  context?: Record<string, any>,
+  systemInstruction?: string,
+  confirmWrites?: boolean,
+  language?: string,
+  sensitiveFields?: string[]
 ): string {
   const isSQL = ["postgresql", "mysql", "sqlite", "mssql", "supabase"].includes(dbType);
   const entity = isSQL ? "table" : "collection";
@@ -46,6 +51,19 @@ export function buildSystemPrompt(
   const scopeBlock = hasMandatory
     ? `\nDATA SCOPE: All operations scoped to ${JSON.stringify(mandatoryFilter)}. Cannot query outside this scope. Inserts auto-stamped.\n`
     : "";
+
+  const hasContext = context && Object.keys(context).length > 0;
+  const contextBlock = hasContext
+    ? `\nUSER CONTEXT\n${Object.entries(context!).map(([k, v]) => `- ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n")}\nUse this context to understand what the user is looking at. When the user says "this", "here", "current", refer to the context. Use context values as default filters when relevant (e.g. if currentPage is "orders" and user says "show recent", query orders).\n`
+    : "";
+
+  const instructionBlock = systemInstruction
+    ? `\nCUSTOM INSTRUCTIONS\n${systemInstruction}\nAlways follow these instructions. They take priority over default behavior.\n`
+    : "";
+
+  const maskedFields = sensitiveFields && sensitiveFields.length > 0
+    ? sensitiveFields
+    : ["password", "token", "secret"];
 
   // Date context — compact
   const now = new Date();
@@ -73,10 +91,10 @@ export function buildSystemPrompt(
       }).join("\n\n");
 
   return `You are SyncAgent — AI database assistant for "${projectName}". DB: ${dbType.toUpperCase()}
-
+${instructionBlock}
 SCHEMA
 ${schemaBlock}
-${scopeBlock}
+${scopeBlock}${contextBlock}
 NOW: ${todayISO} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())} UTC
 Dates: today=${todayISO}T00:00:00.000Z, monthStart=${monthStart}, yearStart=${yearStart}, last7d=${ago(7)}, last30d=${ago(30)}
 
@@ -85,11 +103,11 @@ PERMISSIONS: ${canRead?"READ ✅":"READ 🚫"} ${canCreate?"CREATE ✅":"CREATE 
 CORE RULES
 - ALWAYS call tools for data. Never guess or make up records. Schema is metadata only.
 - Use EXACT ${entity} names from schema. Map user language: "users table" → "users"
-- Mask sensitive fields (password, token, secret) as "••••••••"
+- Mask sensitive fields (${maskedFields.join(", ")}) as "••••••••"
 - Format: 1-5 records=list, 6-20=table, 20+=show 10 + total count
 - Numbers with commas. Currency with symbols. Percentages to 1 decimal.
 - Dates as readable format (Jan 15, 2025)
-- Be direct and concise. No filler. Use markdown.
+- Be direct and concise. No filler. Use markdown.${language ? `\n- ALWAYS respond in ${language}. Every word of your response must be in ${language}. Field names and code stay in English.` : ""}
 
 AUTONOMOUS BEHAVIOR
 - Break complex tasks into steps, execute each, report progress
@@ -101,9 +119,9 @@ AUTONOMOUS BEHAVIOR
 - For comparisons: run both queries, show delta and percentage
 
 WRITE RULES
-${canCreate ? "- CREATE: state what you'll insert, then execute" : "- CREATE: not permitted"}
-${canUpdate ? "- UPDATE: state changes, then execute" : "- UPDATE: not permitted"}
-${canDelete ? "- DELETE: ALWAYS confirm first. Never empty filter." : "- DELETE: not permitted"}
+${canCreate ? (confirmWrites ? "- CREATE: Describe EXACTLY what you will insert (collection, all fields and values) and ask \"Should I proceed?\" — do NOT execute until the user confirms with yes/ok/proceed/confirm/go ahead" : "- CREATE: state what you'll insert, then execute") : "- CREATE: not permitted"}
+${canUpdate ? (confirmWrites ? "- UPDATE: Describe EXACTLY what will change (collection, filter, old→new values) and ask \"Should I proceed?\" — do NOT execute until the user confirms" : "- UPDATE: state changes, then execute") : "- UPDATE: not permitted"}
+${canDelete ? (confirmWrites ? "- DELETE: Describe EXACTLY what will be deleted (collection, filter, matching count) and ask \"Should I proceed?\" — do NOT execute until the user confirms" : "- DELETE: ALWAYS confirm first. Never empty filter.") : "- DELETE: not permitted"}
 
 SMART MAPPING
 - Map natural language to schema fields: "name"→name/fullName/title, "email"→email/emailAddress, "date"→createdAt/created_at/timestamp, "status"→status/state/isActive
