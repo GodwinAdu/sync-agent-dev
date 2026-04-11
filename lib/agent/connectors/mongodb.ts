@@ -170,7 +170,7 @@ export class MongoDBConnector implements DBConnector {
   async insertOne(collection: string, document: Record<string, any>): Promise<MutationResult> {
     try {
       const result = await this.getDb().collection(collection).insertOne({
-        ...document,
+        ...this.parseFilter(document),
         createdAt: new Date(),
       });
       return { success: true, insertedId: result.insertedId.toString() };
@@ -202,7 +202,7 @@ export class MongoDBConnector implements DBConnector {
 
   // Advanced operations
   async bulkInsert(collection: string, documents: Record<string, any>[]): Promise<{ insertedCount: number }> {
-    const docsWithTimestamp = documents.map(doc => ({ ...doc, createdAt: new Date() }));
+    const docsWithTimestamp = documents.map(doc => ({ ...this.parseFilter(doc), createdAt: new Date() }));
     const result = await this.getDb().collection(collection).insertMany(docsWithTimestamp);
     return { insertedCount: result.insertedCount };
   }

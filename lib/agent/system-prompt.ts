@@ -24,6 +24,35 @@ function getDbGuide(dbType: string): string {
   return dbType === "mongodb" ? MONGODB_GUIDE : SQL_GUIDE;
 }
 
+// ─── Collection matching from page context ──────────────────────────────────────
+
+function matchPageToCollection(page: string, schema: CollectionSchema[]): string | null {
+  if (!page || !schema.length) return null;
+  const p = page.toLowerCase().replace(/[-_]/g, "");
+  const names = schema.map(s => s.name);
+
+  // Exact match: page "orders" → collection "orders"
+  const exact = names.find(n => n.toLowerCase() === p);
+  if (exact) return exact;
+
+  // Singular/plural: page "order" → "orders", page "products" → "product"
+  const singular = names.find(n => n.toLowerCase() === p + "s" || n.toLowerCase() + "s" === p);
+  if (singular) return singular;
+
+  // Normalized match (strip hyphens/underscores): page "bank-accounts" → "bankaccounts" or "bank_accounts"
+  const normalized = names.find(n => {
+    const nn = n.toLowerCase().replace(/[-_]/g, "");
+    return nn === p || nn === p + "s" || nn + "s" === p;
+  });
+  if (normalized) return normalized;
+
+  // Contains match: page "orderdetails" → collection that contains "order"
+  const contains = names.find(n => p.includes(n.toLowerCase().replace(/[-_]/g, "")) || n.toLowerCase().replace(/[-_]/g, "").includes(p));
+  if (contains) return contains;
+
+  return null;
+}
+
 // ─── Main prompt builder ──────────────────────────────────────────────────────
 
 export function buildSystemPrompt(
@@ -53,9 +82,30 @@ export function buildSystemPrompt(
     : "";
 
   const hasContext = context && Object.keys(context).length > 0;
-  const contextBlock = hasContext
-    ? `\nUSER CONTEXT\n${Object.entries(context!).map(([k, v]) => `- ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n")}\nUse this context to understand what the user is looking at. When the user says "this", "here", "current", refer to the context. Use context values as default filters when relevant (e.g. if currentPage is "orders" and user says "show recent", query orders).\n`
-    : "";
+  let contextBlock = "";
+  if (hasContext) {
+    const lines = Object.entries(context!).map(([k, v]) => `- ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`);
+
+    // Match currentPage to a collection
+    const currentPage = context!.currentPage as string | undefined;
+    const matchedCollection = currentPage ? matchPageToCollection(currentPage, schema) : null;
+    const recordId = context!.currentRecordId as string | undefined;
+
+    if (matchedCollection) {
+      lines.push(`- activeCollection: ${matchedCollection} (auto-detected from page)`);
+    }
+
+    contextBlock = `\nUSER CONTEXT\n${lines.join("\n")}\n`;
+    contextBlock += `Use this context to understand what the user is looking at. When the user says "this", "here", "current", refer to the context.\n`;
+    if (matchedCollection) {
+      contextBlock += `The user is on the "${currentPage}" page → default ${entity} is "${matchedCollection}". For vague queries like "show recent", "count all", "list everything" — query "${matchedCollection}" first.\n`;
+      if (recordId) {
+        contextBlock += `The user is viewing a specific record: query "${matchedCollection}" where _id/id = "${recordId}" when they say "this record", "this one", "show details".\n`;
+      }
+    } else {
+      contextBlock += `Use context values as default filters when relevant.\n`;
+    }
+  }
 
   const instructionBlock = systemInstruction
     ? `\nCUSTOM INSTRUCTIONS\n${systemInstruction}\nAlways follow these instructions. They take priority over default behavior.\n`
