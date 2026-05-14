@@ -1369,6 +1369,111 @@ io.Copy(os.Stdout, res.Body)`}</Code>
             </Sub>
           </Section>
 
+          {/* Conversations API */}
+          <Section id="conversations-api" title="Conversations API">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Store and retrieve conversation history server-side. Useful for multi-device sync, audit trails, and analytics.
+              All endpoints require <code className="text-xs px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">Authorization: Bearer sa_your_key</code>.
+            </p>
+
+            <Sub title="POST /api/v1/conversations — Save a conversation">
+              <Code lang="bash">{`curl -X POST https://syncagentdev.vercel.app/api/v1/conversations \\
+  -H "Authorization: Bearer sa_your_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "userId": "user_123",
+    "title": "Order analysis",
+    "messages": [
+      { "role": "user", "content": "Show all orders over $500" },
+      { "role": "assistant", "content": "Here are 12 orders..." }
+    ],
+    "metadata": { "page": "orders" }
+  }'
+
+# Response:
+# { "success": true, "conversation": { "id": "conv_abc", "title": "Order analysis", "messageCount": 2 } }`}</Code>
+            </Sub>
+
+            <Sub title="GET /api/v1/conversations — List conversations">
+              <Code lang="bash">{`curl https://syncagentdev.vercel.app/api/v1/conversations?userId=user_123&limit=20 \\
+  -H "Authorization: Bearer sa_your_key"
+
+# Response:
+# { "success": true, "conversations": [...], "total": 42, "limit": 20, "offset": 0 }`}</Code>
+            </Sub>
+
+            <Sub title="GET /api/v1/conversations/:id — Get full conversation">
+              <Code lang="bash">{`curl https://syncagentdev.vercel.app/api/v1/conversations/conv_abc \\
+  -H "Authorization: Bearer sa_your_key"
+
+# Response:
+# { "success": true, "conversation": { "id": "conv_abc", "messages": [...], "metadata": {...} } }`}</Code>
+            </Sub>
+
+            <Sub title="DELETE /api/v1/conversations — Delete a conversation">
+              <Code lang="bash">{`curl -X DELETE https://syncagentdev.vercel.app/api/v1/conversations \\
+  -H "Authorization: Bearer sa_your_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "id": "conv_abc" }'`}</Code>
+            </Sub>
+
+            <Sub title="Update an existing conversation">
+              <p className="text-sm text-[var(--muted-foreground)]">Pass the <code className="text-xs px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">id</code> field in the POST body to update instead of create:</p>
+              <Code lang="bash">{`curl -X POST https://syncagentdev.vercel.app/api/v1/conversations \\
+  -H "Authorization: Bearer sa_your_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "id": "conv_abc",
+    "messages": [
+      { "role": "user", "content": "Show all orders over $500" },
+      { "role": "assistant", "content": "Here are 12 orders..." },
+      { "role": "user", "content": "Now filter by this month" },
+      { "role": "assistant", "content": "Found 3 orders this month..." }
+    ]
+  }'`}</Code>
+            </Sub>
+
+            <Note type="tip">Conversations auto-expire after 30 days. Use this API to persist important conversations to your own database if needed.</Note>
+          </Section>
+
+          {/* API Key Scoping */}
+          <Section id="api-key-scoping" title="API Key Scoping">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Create API keys with restricted permissions. Useful for giving different access levels to different parts of your app
+              (e.g., a read-only key for a public widget vs a full-access key for admin dashboards).
+            </p>
+
+            <Sub title="How it works">
+              <p className="text-sm text-[var(--muted-foreground)]">
+                When generating a new API key in the dashboard, you can optionally restrict which operations that key allows.
+                The key can only restrict further — it can never grant more than the project&apos;s configured operations.
+              </p>
+              <Code lang="typescript">{`// Key with read-only access (for public-facing widget)
+// Generated in dashboard with operations: ["read"]
+
+// Key with full access (for admin panel)
+// Generated in dashboard with operations: ["read", "create", "update", "delete"]
+
+// The SDK can further restrict at runtime:
+const agent = new SyncAgentClient({
+  apiKey: "sa_readonly_key",  // this key only allows "read"
+  connectionString: process.env.DATABASE_URL,
+  operations: ["read", "create"],  // "create" is ignored — key doesn't allow it
+});
+// Effective operations: ["read"]`}</Code>
+            </Sub>
+
+            <Sub title="Precedence">
+              <p className="text-sm text-[var(--muted-foreground)]">Operations are intersected at three levels:</p>
+              <ol className="list-decimal list-inside text-sm text-[var(--muted-foreground)] space-y-1 ml-2">
+                <li><strong>Project level</strong> — configured in dashboard Settings tab</li>
+                <li><strong>API key level</strong> — set when generating the key (optional)</li>
+                <li><strong>Request level</strong> — passed via SDK <code className="text-xs px-1 py-0.5 rounded bg-[var(--border)] font-mono">operations</code> config</li>
+              </ol>
+              <p className="text-sm text-[var(--muted-foreground)] mt-2">Each level can only restrict further, never expand access.</p>
+            </Sub>
+          </Section>
+
           {/* Security */}
           <Section id="security" title="Security">
             <Sub title="Connection string safety">

@@ -9,7 +9,7 @@ import type { IProject } from "../models/project";
 
 export interface AuthResult {
   project: IProject;
-  logRequest: (data: { status: number; latencyMs: number; toolsUsed?: string[]; error?: string | null; tokensUsed?: number }) => void;
+  logRequest: (data: { status: number; latencyMs: number; toolsUsed?: string[]; error?: string | null; tokensUsed?: number; userMessage?: string | null; keyPrefix?: string | null; failedTool?: string | null }) => void;
 }
 
 export async function authenticateApiKey(request: Request): Promise<AuthResult | Response> {
@@ -127,7 +127,7 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
 
   // Return a logRequest helper so the chat route can log after completion
   const projectId = project._id;
-  function logRequest(data: { status: number; latencyMs: number; toolsUsed?: string[]; error?: string | null; tokensUsed?: number }) {
+  function logRequest(data: { status: number; latencyMs: number; toolsUsed?: string[]; error?: string | null; tokensUsed?: number; userMessage?: string | null; keyPrefix?: string | null; failedTool?: string | null }) {
     RequestLog.create({
       projectId,
       status: data.status,
@@ -135,6 +135,9 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
       toolsUsed: data.toolsUsed || [],
       error: data.error || null,
       tokensUsed: data.tokensUsed || 0,
+      userMessage: data.userMessage || null,
+      keyPrefix: data.keyPrefix || null,
+      failedTool: data.failedTool || null,
     }).catch((err) => {
       console.error("[RequestLog] Failed to log request:", err.message);
     }); // non-blocking

@@ -115,6 +115,70 @@ export function passwordChangedEmail(name: string) {
   };
 }
 
+export function weeklyDigestEmail(data: {
+  ownerName: string;
+  projects: {
+    name: string;
+    requestsThisWeek: number;
+    errorsThisWeek: number;
+    avgLatency: number;
+    usagePct: number;
+    plan: string;
+  }[];
+  totalRequests: number;
+  totalErrors: number;
+}) {
+  const projectRows = data.projects.map((p) => {
+    const color = p.usagePct >= 90 ? "#ef4444" : p.usagePct >= 70 ? "#f59e0b" : "#10b981";
+    return `
+      <tr style="border-bottom:1px solid #e5e7eb">
+        <td style="padding:10px 0;font-weight:600">${p.name}</td>
+        <td style="padding:10px 0;text-align:center">${p.requestsThisWeek.toLocaleString()}</td>
+        <td style="padding:10px 0;text-align:center;color:${p.errorsThisWeek > 0 ? '#ef4444' : '#6b7280'}">${p.errorsThisWeek}</td>
+        <td style="padding:10px 0;text-align:center">${p.avgLatency}ms</td>
+        <td style="padding:10px 0;text-align:center;color:${color}">${p.usagePct}%</td>
+      </tr>`;
+  }).join("");
+
+  return {
+    subject: `Weekly digest — ${data.totalRequests.toLocaleString()} requests this week`,
+    html: wrapper(`
+      <h2 style="font-size:22px;margin:0 0 12px">Your weekly SyncAgent digest</h2>
+      <p style="color:#6b7280;line-height:1.6;margin:0 0 24px">
+        Hi ${data.ownerName}, here's a summary of your SyncAgent usage this week.
+      </p>
+      <div style="display:flex;gap:16px;margin-bottom:24px">
+        <div style="flex:1;padding:16px;background:#f0fdf4;border-radius:10px;text-align:center">
+          <div style="font-size:24px;font-weight:700;color:#10b981">${data.totalRequests.toLocaleString()}</div>
+          <div style="font-size:12px;color:#6b7280;margin-top:4px">Requests</div>
+        </div>
+        <div style="flex:1;padding:16px;background:${data.totalErrors > 0 ? '#fef2f2' : '#f0fdf4'};border-radius:10px;text-align:center">
+          <div style="font-size:24px;font-weight:700;color:${data.totalErrors > 0 ? '#ef4444' : '#10b981'}">${data.totalErrors}</div>
+          <div style="font-size:12px;color:#6b7280;margin-top:4px">Errors</div>
+        </div>
+      </div>
+      <table style="width:100%;font-size:13px;border-collapse:collapse;margin-bottom:24px">
+        <thead>
+          <tr style="border-bottom:2px solid #e5e7eb">
+            <th style="padding:8px 0;text-align:left;color:#9ca3af;font-size:11px;text-transform:uppercase">Project</th>
+            <th style="padding:8px 0;text-align:center;color:#9ca3af;font-size:11px;text-transform:uppercase">Requests</th>
+            <th style="padding:8px 0;text-align:center;color:#9ca3af;font-size:11px;text-transform:uppercase">Errors</th>
+            <th style="padding:8px 0;text-align:center;color:#9ca3af;font-size:11px;text-transform:uppercase">Latency</th>
+            <th style="padding:8px 0;text-align:center;color:#9ca3af;font-size:11px;text-transform:uppercase">Usage</th>
+          </tr>
+        </thead>
+        <tbody>${projectRows}</tbody>
+      </table>
+      <a href="${BASE_URL}/dashboard" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,#10b981,#0d9488);color:#fff;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px">
+        View Dashboard
+      </a>
+      <p style="color:#9ca3af;font-size:11px;margin:24px 0 0">
+        You're receiving this because weekly digests are enabled. Disable them in your project settings.
+      </p>
+    `),
+  };
+}
+
 export function accountDeletedEmail(name: string) {
   return {
     subject: "Your SyncAgent account has been deleted",

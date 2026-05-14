@@ -147,13 +147,50 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
         ) : (
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {errors.map((e) => (
-              <div key={e.id} className="p-3 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-mono text-red-500">{e.status}</span>
-                  <span className="text-[var(--muted-foreground)]">{new Date(e.timestamp).toLocaleString()}</span>
+              <details key={e.id} className="group">
+                <summary className="p-3 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs cursor-pointer hover:bg-[var(--muted)] transition list-none">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-red-500 font-bold">{e.status}</span>
+                      {e.toolsUsed.length > 0 && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)]">
+                          {e.toolsUsed[e.toolsUsed.length - 1]}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[var(--muted-foreground)]">{new Date(e.timestamp).toLocaleString()}</span>
+                  </div>
+                  {e.error && <p className="text-[var(--muted-foreground)] truncate">{e.error}</p>}
+                </summary>
+                <div className="mt-1 p-3 bg-[var(--muted)] border border-[var(--border)] rounded-lg text-xs space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-[var(--muted-foreground)]">Status:</span>
+                      <span className="ml-1 font-mono text-red-500">{e.status}</span>
+                    </div>
+                    <div>
+                      <span className="text-[var(--muted-foreground)]">Latency:</span>
+                      <span className="ml-1">{e.latencyMs}ms</span>
+                    </div>
+                  </div>
+                  {e.error && (
+                    <div>
+                      <span className="text-[var(--muted-foreground)]">Error:</span>
+                      <p className="mt-1 p-2 bg-[var(--background)] rounded font-mono text-red-500 whitespace-pre-wrap break-all">{e.error}</p>
+                    </div>
+                  )}
+                  {e.toolsUsed.length > 0 && (
+                    <div>
+                      <span className="text-[var(--muted-foreground)]">Tools used:</span>
+                      <div className="flex gap-1 flex-wrap mt-1">
+                        {e.toolsUsed.map((t, i) => (
+                          <span key={i} className="px-1.5 py-0.5 rounded bg-[var(--background)] text-[var(--muted-foreground)] text-[10px]">{t}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-                {e.error && <p className="text-[var(--muted-foreground)] truncate">{e.error}</p>}
-              </div>
+              </details>
             ))}
           </div>
         )

@@ -229,21 +229,41 @@ export async function POST(request: Request) {
   const startTime = Date.now();
   const mandatoryFilter: Record<string, any> = (filter && typeof filter === "object" && !Array.isArray(filter)) ? filter : {};
 
+  // Extract key prefix early — needed for per-key scoping and rate limiting
+  const keyPrefix = request.headers.get("authorization")?.replace("Bearer ", "").substring(0, 12) || "";
+
   // Intersect client-requested operations with project's allowed operations
   // Client can only restrict further — never grant more than the project allows
+  // Per-key scoping: if the key has operations set, intersect with those too
+  const keyEntry = project.apiKeys.find((k: any) => k.prefix === keyPrefix);
+  const keyOps: string[] | null = (keyEntry?.operations && keyEntry.operations.length > 0) ? keyEntry.operations as string[] : null;
+  let projectOps: string[] = [...project.allowedOperations];
+  if (keyOps) {
+    projectOps = projectOps.filter((op) => keyOps.includes(op));
+  }
   const effectiveOps: string[] = operations && Array.isArray(operations)
-    ? project.allowedOperations.filter((op: string) => operations.includes(op))
-    : project.allowedOperations;
+    ? projectOps.filter((op) => operations.includes(op))
+    : projectOps;
+
+  // Determine which AI model to use
+  const ALLOWED_MODELS = ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo"];
+  const projectModel = project.aiModel && ALLOWED_MODELS.includes(project.aiModel) ? project.aiModel : "gpt-4o-mini";
+  // Only enterprise plans can use non-default models
+  const effectiveModel = project.plan === "enterprise" ? projectModel : "gpt-4o-mini";
+
+  // Extract user's last message for logging
+  const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
+  const userMessageText = lastUserMessage?.parts?.[0]?.text || lastUserMessage?.content || null;
 
   if (!messages || !Array.isArray(messages)) {
     logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "messages array is required" });
-    return Response.json({ error: "messages array is required" }, { status: 400 });
+    return Response.json({ error: "messages array is required" }, { status: 400, headers: CORS_HEADERS });
   }
   // toolsOnly mode requires client tools; otherwise connectionString is needed
   const hasClientTools = clientTools && typeof clientTools === "object" && Object.keys(clientTools).length > 0;
   if (!connectionString && !(toolsOnly && hasClientTools)) {
     logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "connectionString is required" });
-    return Response.json({ error: "connectionString is required — pass it via the SDK config, or use toolsOnly with custom tools" }, { status: 400 });
+    return Response.json({ error: "connectionString is required — pass it via the SDK config, or use toolsOnly with custom tools" }, { status: 400, headers: CORS_HEADERS });
   }
 
   try {
@@ -251,7 +271,6 @@ export async function POST(request: Request) {
     const encoder = new TextEncoder();
 
     // Rate limit: max 5 requests per 10s per API key
-    const keyPrefix = request.headers.get("authorization")?.replace("Bearer ", "").substring(0, 12) || "";
     if (!checkRateLimit(keyPrefix)) {
       logRequest({ status: 429, latencyMs: Date.now() - startTime, error: "Rate limit exceeded" });
       return Response.json({ error: "Too many requests. Please wait a moment before sending another message." }, { status: 429 });
@@ -409,7 +428,7 @@ export async function POST(request: Request) {
           }
 
           const result = streamText({
-            model: openai("gpt-4o-mini"),
+            model: openai(effectiveModel),
             system: systemPrompt,
             messages: await convertToModelMessages(processedMessages),
             tools: instrumentedTools,
@@ -483,7 +502,7 @@ export async function POST(request: Request) {
           }
 
           controller.enqueue(encoder.encode(statusLine("done", "Done")));
-          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools) });
+          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools), userMessage: userMessageText?.slice(0, 500), keyPrefix });
         } catch (e: any) {
           const isTimeout = e.name === "TimeoutError" || e.message?.includes("timeout");
           const msg = isTimeout ? "Request timed out — the database or AI took too long to respond. Please try again." : e.message;
