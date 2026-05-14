@@ -1,7 +1,8 @@
 import * as react_jsx_runtime from 'react/jsx-runtime';
+import * as react from 'react';
 import { ReactNode, CSSProperties } from 'react';
 import { SyncAgentConfig, SyncAgentClient, ToolData, Message } from '@syncagent/js';
-export { ChatOptions, Message, SyncAgentClient, SyncAgentConfig, ToolDefinition, ToolParameter } from '@syncagent/js';
+export { ChatOptions, Message, SyncAgentClient, SyncAgentConfig, ToolDefinition, ToolParameter, detectPageContext } from '@syncagent/js';
 
 declare function SyncAgentProvider({ config, children, }: {
     config: SyncAgentConfig;
@@ -26,6 +27,7 @@ interface UseSyncAgentOptions {
 }
 declare function useSyncAgent(options?: UseSyncAgentOptions): {
     messages: Message[];
+    setMessages: react.Dispatch<react.SetStateAction<Message[]>>;
     isLoading: boolean;
     error: Error | null;
     status: {

@@ -3,9 +3,33 @@ import { Footer } from "@/app/_components/footer";
 
 const CHANGELOG = [
   {
+    version: "0.3.4",
+    date: "May 14, 2026",
+    tag: "latest",
+    summary: "Bug fixes, new features across all SDKs, and Vue/Angular version alignment",
+    changes: [
+      { type: "fix", text: "baseUrl config was ignored — always used hardcoded URL. Now correctly respects user-provided baseUrl for development/self-hosted setups." },
+      { type: "fix", text: "React Provider useMemo only tracked apiKey/connectionString — now detects changes to filter, operations, language, and all other config options." },
+      { type: "fix", text: "Vue composable mutated placeholder message object directly — now uses separate streaming variable for clean reactivity." },
+      { type: "fix", text: "React hook stale isLoading closure could allow double-sends — now uses ref to check current value." },
+      { type: "new", text: "context field added to ChatOptions type — TypeScript users now get autocomplete for context in chat options." },
+      { type: "new", text: "onMessage callback in ChatOptions — fires for each complete message, useful for logging/analytics." },
+      { type: "new", text: "getSchema() now retries once on network errors — matches the retry behavior of chat()." },
+      { type: "new", text: "Connection string validation — warns on unrecognized format at construction time (doesn't throw, just console.warn)." },
+      { type: "new", text: "setMessages exposed from React useSyncAgent and Vue useSyncAgent — lets users hydrate conversation history from their own backend." },
+      { type: "new", text: "Angular: isConfigured signal — templates can disable inputs until configure() is called." },
+      { type: "new", text: "Angular: onError and onStatus callbacks in SyncAgentServiceConfig — log errors to Sentry/etc without subscribing to observables." },
+      { type: "new", text: "Vue: onStatus callback in useSyncAgent options — react to status changes without watching the ref." },
+      { type: "new", text: "detectPageContext() now exported from all framework packages (@syncagent/react, @syncagent/vue, @syncagent/angular, @syncagent/nextjs)." },
+      { type: "improved", text: "Deduplicated request body construction in JS SDK — extracted buildRequestBody() helper to prevent drift between retry paths." },
+      { type: "improved", text: "Vue and Angular packages bumped from 0.1.0 to 0.3.4 — all packages now share the same version number." },
+      { type: "improved", text: "All package.json files now include homepage and repository fields for better npm discoverability." },
+      { type: "improved", text: "README files updated across all packages with Get Your API Key section, pricing table, supported databases, and links to docs." },
+    ],
+  },
+  {
     version: "0.3.3",
     date: "April 15, 2026",
-    tag: "latest",
     summary: "System instructions, write confirmation, language, maxResults, sensitive fields, middleware hooks & bug fixes",
     changes: [
       { type: "new", text: "systemInstruction config — customize the agent's personality, tone, domain rules. Prepended to system prompt with priority." },

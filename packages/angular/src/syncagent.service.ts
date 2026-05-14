@@ -5,6 +5,10 @@ import { SyncAgentClient, type SyncAgentConfig, type Message, type ToolData } fr
 export interface SyncAgentServiceConfig extends SyncAgentConfig {
   context?: Record<string, any>;
   onData?: (data: ToolData) => void;
+  /** Called when an error occurs during chat — useful for logging to Sentry, etc. */
+  onError?: (error: Error) => void;
+  /** Called when a status update occurs */
+  onStatus?: (step: string, label: string) => void;
 }
 
 /**
@@ -31,8 +35,11 @@ export class SyncAgentService {
   private abortController: AbortController | null = null;
   private _context?: Record<string, any>;
   private _onData?: (data: ToolData) => void;
+  private _onError?: (error: Error) => void;
+  private _onStatus?: (step: string, label: string) => void;
 
   // Reactive state using Angular signals
+  readonly isConfigured = signal(false);
   readonly messages = signal<Message[]>([]);
   readonly isLoading = signal(false);
   readonly error = signal<Error | null>(null);
@@ -57,6 +64,9 @@ export class SyncAgentService {
     this.client = new SyncAgentClient(config);
     this._context = config.context;
     this._onData = config.onData;
+    this._onError = config.onError;
+    this._onStatus = config.onStatus;
+    this.isConfigured.set(true);
   }
 
   async sendMessage(content: string): Promise<void> {
@@ -85,6 +95,7 @@ export class SyncAgentService {
         onStatus: (step: string, label: string) => {
           this.status.set({ step, label });
           this._status$.next({ step, label });
+          this._onStatus?.(step, label);
         },
         onData: (data: ToolData) => {
           this.lastData.set(data);
@@ -111,6 +122,7 @@ export class SyncAgentService {
         const err = e instanceof Error ? e : new Error(String(e));
         this.error.set(err);
         this._error$.next(err);
+        this._onError?.(err);
         const msgs = [...this.messages()];
         if (msgs[msgs.length - 1]?.content === "") {
           this._setMessages(msgs.slice(0, -1));

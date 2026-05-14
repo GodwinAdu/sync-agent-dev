@@ -160,6 +160,10 @@ export interface ChatOptions {
   onData?: (data: ToolData) => void;
   /** Called when the server signals a context action (warning, compacted, force_compact) */
   onAction?: (action: { type: string; [key: string]: any }) => void;
+  /** Called for each complete message (user or assistant) — useful for logging/analytics */
+  onMessage?: (message: Message) => void;
+  /** Extra context injected into the request — merged with auto-detected page context */
+  context?: Record<string, any>;
   signal?: AbortSignal;
 }
 

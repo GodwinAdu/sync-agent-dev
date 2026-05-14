@@ -10,6 +10,18 @@ import type { CollectionSchema } from "@/lib/agent/connectors";
 
 export const maxDuration = 120;
 
+// ── CORS headers for cross-origin SDK usage ──────────────────────────────────
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Max-Age": "86400",
+};
+
+export async function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
+}
+
 // ── Token management ─────────────────────────────────────────────────────────
 // ~4 chars per token for English text is a reasonable estimate
 const CHARS_PER_TOKEN = 4;
@@ -84,6 +96,27 @@ function hardTrimMessages(messages: any[], targetChars: number): any[] {
 
 const connectorCache = new Map<string, { connector: any; expiresAt: number }>();
 const CACHE_TTL = 2 * 60 * 1000;
+const CACHE_MAX_SIZE = 50;
+
+// Periodically prune expired entries to prevent unbounded growth
+function pruneConnectorCache() {
+  const now = Date.now();
+  for (const [key, entry] of connectorCache) {
+    if (entry.expiresAt < now) {
+      try { entry.connector.disconnect?.(); } catch {}
+      connectorCache.delete(key);
+    }
+  }
+  // Hard cap: if still too large, evict oldest entries
+  if (connectorCache.size > CACHE_MAX_SIZE) {
+    const entries = [...connectorCache.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt);
+    const toRemove = entries.slice(0, connectorCache.size - CACHE_MAX_SIZE);
+    for (const [key, entry] of toRemove) {
+      try { entry.connector.disconnect?.(); } catch {}
+      connectorCache.delete(key);
+    }
+  }
+}
 
 // Per-key rate limiter: max 5 concurrent requests per API key prefix
 const rateLimiter = new Map<string, { count: number; resetAt: number }>();
@@ -108,6 +141,7 @@ function releaseRateLimit(prefix: string) {
 }
 
 async function getConnector(cacheKey: string, dbType: string, connectionString: string) {
+  pruneConnectorCache();
   const cached = connectorCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.connector;
 
@@ -182,7 +216,12 @@ function trimRecord(record: any): any {
 
 export async function POST(request: Request) {
   const auth = await authenticateApiKey(request);
-  if (auth instanceof Response) return auth;
+  if (auth instanceof Response) {
+    // Add CORS headers to auth error responses
+    const headers = new Headers(auth.headers);
+    Object.entries(CORS_HEADERS).forEach(([k, v]) => headers.set(k, v));
+    return new Response(auth.body, { status: auth.status, headers });
+  }
 
   const { project, logRequest } = auth;
   const body = await request.json();
@@ -458,11 +497,11 @@ export async function POST(request: Request) {
     });
 
     return new Response(responseStream, {
-      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" },
+      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", ...CORS_HEADERS },
     });
   } catch (e: any) {
     logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
-    return Response.json({ error: `Agent error: ${e.message}` }, { status: 500 });
+    return Response.json({ error: `Agent error: ${e.message}` }, { status: 500, headers: CORS_HEADERS });
   }
 }
 

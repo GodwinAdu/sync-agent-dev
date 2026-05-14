@@ -1,7 +1,7 @@
 "use client";
 
 // src/provider.tsx
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useMemo, useRef } from "react";
 import { SyncAgentClient } from "@syncagent/js";
 import { jsx } from "react/jsx-runtime";
 var SyncAgentContext = createContext(null);
@@ -9,9 +9,16 @@ function SyncAgentProvider({
   config,
   children
 }) {
+  const configKey = useMemo(() => {
+    const { onBeforeToolCall, onAfterToolCall, tools, ...rest } = config;
+    return JSON.stringify(rest);
+  }, [config]);
+  const toolsRef = useRef(config.tools);
+  toolsRef.current = config.tools;
   const client = useMemo(
     () => new SyncAgentClient(config),
-    [config.apiKey, config.connectionString]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [configKey]
   );
   return /* @__PURE__ */ jsx(SyncAgentContext.Provider, { value: client, children });
 }
@@ -22,7 +29,7 @@ function useSyncAgentClient() {
 }
 
 // src/use-sync-agent.ts
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef as useRef2 } from "react";
 function useSyncAgent(options = {}) {
   let client;
   try {
@@ -37,10 +44,12 @@ function useSyncAgent(options = {}) {
   const [status, setStatus] = useState(null);
   const [lastData, setLastData] = useState(null);
   const [contextAlert, setContextAlert] = useState(null);
-  const abortRef = useRef(null);
+  const abortRef = useRef2(null);
+  const isLoadingRef = useRef2(false);
+  isLoadingRef.current = isLoading;
   const sendMessage = useCallback(
     async (content) => {
-      if (!content.trim() || isLoading) return;
+      if (!content.trim() || isLoadingRef.current) return;
       const userMsg = { role: "user", content };
       const updated = [...messages, userMsg];
       setMessages(updated);
@@ -100,7 +109,7 @@ function useSyncAgent(options = {}) {
         abortRef.current = null;
       }
     },
-    [client, messages, isLoading, options.context]
+    [client, messages, options.context]
   );
   const stop = useCallback(() => {
     abortRef.current?.abort();
@@ -126,11 +135,11 @@ ${oldSummary}`
     setLastData(null);
     setContextAlert(null);
   }, []);
-  return { messages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
+  return { messages, setMessages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
 }
 
 // src/chat.tsx
-import { useState as useState2, useRef as useRef2, useEffect, useCallback as useCallback2 } from "react";
+import { useState as useState2, useRef as useRef3, useEffect, useCallback as useCallback2 } from "react";
 import { Fragment, jsx as jsx2, jsxs } from "react/jsx-runtime";
 var LS = {
   load: (k) => {
@@ -622,8 +631,8 @@ function ChatInner({
   const [showHistory, setShowHistory] = useState2(false);
   const [showPinned, setShowPinned] = useState2(false);
   const [contextWarning, setContextWarning] = useState2(false);
-  const endRef = useRef2(null);
-  const inputRef = useRef2(null);
+  const endRef = useRef3(null);
+  const inputRef = useRef3(null);
   const PKEY = persistKey || "default";
   useEffect(() => {
     if (messages.length > ts.length) {
@@ -961,11 +970,12 @@ function SyncAgentChat({ config, ...props }) {
 }
 
 // src/index.ts
-import { SyncAgentClient as SyncAgentClient2 } from "@syncagent/js";
+import { SyncAgentClient as SyncAgentClient2, detectPageContext } from "@syncagent/js";
 export {
   SyncAgentChat,
   SyncAgentClient2 as SyncAgentClient,
   SyncAgentProvider,
+  detectPageContext,
   useSyncAgent,
   useSyncAgentClient
 };

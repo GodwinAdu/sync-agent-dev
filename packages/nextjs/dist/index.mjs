@@ -7,11 +7,12 @@ import {
   useSyncAgent,
   useSyncAgentClient
 } from "@syncagent/react";
-import { SyncAgentClient } from "@syncagent/js";
+import { SyncAgentClient, detectPageContext } from "@syncagent/js";
 export {
   SyncAgentChat,
   SyncAgentClient,
   SyncAgentProvider,
+  detectPageContext,
   useSyncAgent,
   useSyncAgentClient
 };

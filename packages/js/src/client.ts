@@ -24,8 +24,11 @@ export class SyncAgentClient {
   constructor(config: SyncAgentConfig) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
     if (!config.connectionString && !config.toolsOnly) throw new Error("SyncAgent: connectionString is required");
+    if (config.connectionString && !config.toolsOnly) {
+      this.validateConnectionString(config.connectionString);
+    }
     this.apiKey = config.apiKey;
-    this.baseUrl = (SYNCAGENT_API_URL || config.baseUrl).replace(/\/$/, "");
+    this.baseUrl = (config.baseUrl || SYNCAGENT_API_URL).replace(/\/$/, "");
     this.connectionString = config.connectionString || "";
     this.tools = config.tools || {};
     this.filter = config.filter || {};
@@ -39,6 +42,25 @@ export class SyncAgentClient {
     this.sensitiveFields = config.sensitiveFields || null;
     this.onBeforeToolCall = config.onBeforeToolCall || null;
     this.onAfterToolCall = config.onAfterToolCall || null;
+  }
+
+  private validateConnectionString(cs: string) {
+    const valid =
+      cs.startsWith("mongodb") ||
+      cs.startsWith("postgresql://") ||
+      cs.startsWith("postgres://") ||
+      cs.startsWith("mysql://") ||
+      cs.startsWith("Server=") ||
+      cs.startsWith("server=") ||
+      cs.startsWith("https://") ||
+      cs.startsWith("file:") ||
+      cs.startsWith("/") ||
+      /^[A-Z]:\\/.test(cs); // Windows absolute path for SQLite
+    if (!valid) {
+      console.warn(
+        `SyncAgent: connectionString format not recognized. Expected MongoDB, PostgreSQL, MySQL, SQLite, SQL Server, or Supabase URL. Got: "${cs.slice(0, 30)}..."`
+      );
+    }
   }
 
   private headers() {
@@ -63,6 +85,27 @@ export class SyncAgentClient {
       serialized[name] = { description: def.description, inputSchema: def.inputSchema };
     }
     return serialized;
+  }
+
+  private buildRequestBody(
+    wireMessages: any[],
+    clientTools: Record<string, any> | undefined,
+    context: Record<string, any> | undefined,
+  ) {
+    return JSON.stringify({
+      messages: wireMessages,
+      connectionString: this.connectionString,
+      ...(this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter }),
+      ...(this.operations && { operations: this.operations }),
+      ...(clientTools && { clientTools }),
+      ...(this.toolsOnly && { toolsOnly: true }),
+      ...(context && { context }),
+      ...(this.systemInstruction && { systemInstruction: this.systemInstruction }),
+      ...(this.confirmWrites && { confirmWrites: true }),
+      ...(this.language && { language: this.language }),
+      ...(this.maxResults && { maxResults: this.maxResults }),
+      ...(this.sensitiveFields && { sensitiveFields: this.sensitiveFields }),
+    });
   }
 
   async chat(
@@ -105,26 +148,15 @@ export class SyncAgentClient {
     let fullText = "";
 
     for (let round = 0; round < maxRounds; round++) {
+      const body = this.buildRequestBody(wireMessages, clientTools, context);
+
       // Fetch with 1 automatic retry on network errors
       let res: Response;
       try {
         res = await fetch(`${this.baseUrl}/api/v1/chat`, {
           method: "POST",
           headers: this.headers(),
-          body: JSON.stringify({
-            messages: wireMessages,
-            connectionString: this.connectionString,
-            ...(this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter }),
-            ...(this.operations && { operations: this.operations }),
-            ...(clientTools && { clientTools }),
-            ...(this.toolsOnly && { toolsOnly: true }),
-            ...(context && { context }),
-            ...(this.systemInstruction && { systemInstruction: this.systemInstruction }),
-            ...(this.confirmWrites && { confirmWrites: true }),
-            ...(this.language && { language: this.language }),
-            ...(this.maxResults && { maxResults: this.maxResults }),
-            ...(this.sensitiveFields && { sensitiveFields: this.sensitiveFields }),
-          }),
+          body,
           signal: opts.signal,
         });
       } catch (networkErr: any) {
@@ -135,20 +167,7 @@ export class SyncAgentClient {
           res = await fetch(`${this.baseUrl}/api/v1/chat`, {
             method: "POST",
             headers: this.headers(),
-            body: JSON.stringify({
-              messages: wireMessages,
-              connectionString: this.connectionString,
-              ...(this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter }),
-              ...(this.operations && { operations: this.operations }),
-              ...(clientTools && { clientTools }),
-              ...(this.toolsOnly && { toolsOnly: true }),
-              ...(context && { context }),
-              ...(this.systemInstruction && { systemInstruction: this.systemInstruction }),
-              ...(this.confirmWrites && { confirmWrites: true }),
-              ...(this.language && { language: this.language }),
-              ...(this.maxResults && { maxResults: this.maxResults }),
-              ...(this.sensitiveFields && { sensitiveFields: this.sensitiveFields }),
-            }),
+            body,
             signal: opts.signal,
           });
         } catch (retryErr: any) {
@@ -255,11 +274,26 @@ export class SyncAgentClient {
   }
 
   async getSchema(): Promise<CollectionSchema[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/schema`, {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify({ connectionString: this.connectionString }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl}/api/v1/schema`, {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({ connectionString: this.connectionString }),
+      });
+    } catch (networkErr: any) {
+      // Retry once on network errors
+      try {
+        await new Promise(r => setTimeout(r, 1000));
+        res = await fetch(`${this.baseUrl}/api/v1/schema`, {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify({ connectionString: this.connectionString }),
+        });
+      } catch (retryErr: any) {
+        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
+      }
+    }
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }));

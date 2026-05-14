@@ -1,7 +1,13 @@
 {
   "name": "@syncagent/nextjs",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "SyncAgent Next.js SDK — server-safe helpers and components",
+  "homepage": "https://syncagentdev.vercel.app/docs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/syncagent/syncagent",
+    "directory": "packages/nextjs"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

@@ -29,7 +29,8 @@ var __decorateClass = (decorators, target, key, kind) => {
 var index_exports = {};
 __export(index_exports, {
   SyncAgentClient: () => import_js2.SyncAgentClient,
-  SyncAgentService: () => SyncAgentService
+  SyncAgentService: () => SyncAgentService,
+  detectPageContext: () => import_js2.detectPageContext
 });
 module.exports = __toCommonJS(index_exports);
 
@@ -42,6 +43,7 @@ var SyncAgentService = class {
     this.client = null;
     this.abortController = null;
     // Reactive state using Angular signals
+    this.isConfigured = (0, import_core.signal)(false);
     this.messages = (0, import_core.signal)([]);
     this.isLoading = (0, import_core.signal)(false);
     this.error = (0, import_core.signal)(null);
@@ -64,6 +66,9 @@ var SyncAgentService = class {
     this.client = new import_js.SyncAgentClient(config);
     this._context = config.context;
     this._onData = config.onData;
+    this._onError = config.onError;
+    this._onStatus = config.onStatus;
+    this.isConfigured.set(true);
   }
   async sendMessage(content) {
     if (!this.client) throw new Error("SyncAgentService: call configure() first");
@@ -87,6 +92,7 @@ var SyncAgentService = class {
         onStatus: (step, label) => {
           this.status.set({ step, label });
           this._status$.next({ step, label });
+          this._onStatus?.(step, label);
         },
         onData: (data) => {
           this.lastData.set(data);
@@ -113,6 +119,7 @@ var SyncAgentService = class {
         const err = e instanceof Error ? e : new Error(String(e));
         this.error.set(err);
         this._error$.next(err);
+        this._onError?.(err);
         const msgs = [...this.messages()];
         if (msgs[msgs.length - 1]?.content === "") {
           this._setMessages(msgs.slice(0, -1));
@@ -156,5 +163,6 @@ var import_js2 = require("@syncagent/js");
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   SyncAgentClient,
-  SyncAgentService
+  SyncAgentService,
+  detectPageContext
 });

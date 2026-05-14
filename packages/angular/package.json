@@ -1,7 +1,13 @@
 {
   "name": "@syncagent/angular",
-  "version": "0.1.0",
+  "version": "0.3.4",
   "description": "SyncAgent Angular SDK — service and component for AI database chat",
+  "homepage": "https://syncagentdev.vercel.app/docs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/syncagent/syncagent",
+    "directory": "packages/angular"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

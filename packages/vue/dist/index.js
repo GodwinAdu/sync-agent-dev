@@ -21,6 +21,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var index_exports = {};
 __export(index_exports, {
   SyncAgentClient: () => import_js2.SyncAgentClient,
+  detectPageContext: () => import_js2.detectPageContext,
   useSyncAgent: () => useSyncAgent,
   useSyncAgentClient: () => useSyncAgentClient
 });
@@ -49,21 +50,23 @@ function useSyncAgent(options) {
     const placeholder = { role: "assistant", content: "" };
     messages.value = [...updated, placeholder];
     abortController = new AbortController();
+    let streamingText = "";
     try {
       await client.chat(updated, {
         signal: abortController.signal,
         context: options.context,
         onStatus: (step, label) => {
           status.value = { step, label };
+          options.onStatus?.(step, label);
         },
         onData: (data) => {
           lastData.value = data;
           options.onData?.(data);
         },
         onToken: (token) => {
-          placeholder.content += token;
+          streamingText += token;
           const msgs = [...messages.value];
-          msgs[msgs.length - 1] = { ...placeholder };
+          msgs[msgs.length - 1] = { role: "assistant", content: streamingText };
           messages.value = msgs;
         },
         onComplete: (text) => {
@@ -88,6 +91,9 @@ function useSyncAgent(options) {
   function stop() {
     abortController?.abort();
   }
+  function setMessagesManually(msgs) {
+    messages.value = msgs;
+  }
   function reset() {
     abortController?.abort();
     messages.value = [];
@@ -96,7 +102,7 @@ function useSyncAgent(options) {
     status.value = null;
     lastData.value = null;
   }
-  return { messages, isLoading, error, status, lastData, sendMessage, stop, reset };
+  return { messages, isLoading, error, status, lastData, sendMessage, setMessages: setMessagesManually, stop, reset };
 }
 function useSyncAgentClient(config) {
   return new import_js.SyncAgentClient(config);
@@ -107,6 +113,7 @@ var import_js2 = require("@syncagent/js");
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   SyncAgentClient,
+  detectPageContext,
   useSyncAgent,
   useSyncAgentClient
 });

@@ -24,6 +24,7 @@ __export(index_exports, {
   SyncAgentChat: () => import_react.SyncAgentChat,
   SyncAgentClient: () => import_js.SyncAgentClient,
   SyncAgentProvider: () => import_react.SyncAgentProvider,
+  detectPageContext: () => import_js.detectPageContext,
   useSyncAgent: () => import_react.useSyncAgent,
   useSyncAgentClient: () => import_react.useSyncAgentClient
 });
@@ -35,6 +36,7 @@ var import_js = require("@syncagent/js");
   SyncAgentChat,
   SyncAgentClient,
   SyncAgentProvider,
+  detectPageContext,
   useSyncAgent,
   useSyncAgentClient
 });

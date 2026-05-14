@@ -1,6 +1,19 @@
 # @syncagent/angular
 
-Angular SDK for [SyncAgent](https://syncagent.dev) — injectable service for AI database chat.
+Angular SDK for [SyncAgent](https://syncagentdev.vercel.app) — injectable service with Angular Signals and RxJS observables for AI database chat.
+
+Works with **MongoDB**, **PostgreSQL**, **MySQL**, **SQLite**, **SQL Server**, and **Supabase**.
+
+[![npm version](https://img.shields.io/npm/v/@syncagent/angular)](https://www.npmjs.com/package/@syncagent/angular)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+
+## Get Your API Key
+
+1. [Sign up](https://syncagentdev.vercel.app/auth/register) for a free account
+2. Go to your [Dashboard](https://syncagentdev.vercel.app/dashboard) → **New Project** → choose your database type
+3. Copy your API key (starts with `sa_`)
+
+> Every new project gets a **14-day trial** with 500 free requests — no credit card required. After the trial, you get 100 free requests/month on the Free plan.
 
 ## Install
 
@@ -24,26 +37,15 @@ import { environment } from "./environments/environment";
       <div *ngIf="agent.status() as s" class="status">⏳ {{ s.label }}</div>
 
       <div class="messages">
-        <div
-          *ngFor="let msg of agent.messages()"
-          [class]="'message ' + msg.role"
-        >
+        <div *ngFor="let msg of agent.messages()" [class]="'message ' + msg.role">
           {{ msg.content }}
         </div>
       </div>
 
-      <div *ngIf="agent.error() as err" class="error">
-        ⚠️ {{ err.message }}
-        <button (click)="retry()">Retry</button>
-      </div>
+      <div *ngIf="agent.error() as err" class="error">⚠️ {{ err.message }}</div>
 
       <div class="input-row">
-        <input
-          [(ngModel)]="input"
-          (keydown.enter)="send()"
-          placeholder="Ask about your data..."
-          [disabled]="agent.isLoading()"
-        />
+        <input [(ngModel)]="input" (keydown.enter)="send()" placeholder="Ask about your data..." [disabled]="agent.isLoading()" />
         <button (click)="send()" [disabled]="agent.isLoading() || !input.trim()">Send</button>
         <button *ngIf="agent.isLoading()" (click)="agent.stop()">Stop</button>
         <button (click)="agent.reset()">Clear</button>
@@ -53,7 +55,6 @@ import { environment } from "./environments/environment";
 })
 export class AppComponent implements OnInit {
   input = "";
-  lastInput = "";
 
   constructor(public agent: SyncAgentService) {}
 
@@ -66,23 +67,29 @@ export class AppComponent implements OnInit {
 
   send() {
     if (!this.input.trim()) return;
-    this.lastInput = this.input;
     this.agent.sendMessage(this.input);
     this.input = "";
-  }
-
-  retry() {
-    if (this.lastInput) this.agent.sendMessage(this.lastInput);
   }
 }
 ```
 
+## Environment Setup
+
+```typescript
+// environments/environment.ts
+export const environment = {
+  production: false,
+  syncagentKey: "sa_your_api_key",
+  databaseUrl: "mongodb+srv://user:pass@cluster/db",
+};
+```
+
+> ⚠️ **Security note**: In production, pass the connection string from your backend API instead of bundling it in the client.
+
 ## Multi-tenant SaaS
 
 ```typescript
-@Component({
-  providers: [SyncAgentService],
-})
+@Component({ providers: [SyncAgentService] })
 export class DashboardComponent implements OnInit {
   constructor(
     public agent: SyncAgentService,
@@ -95,26 +102,21 @@ export class DashboardComponent implements OnInit {
     this.agent.configure({
       apiKey: environment.syncagentKey,
       connectionString: environment.databaseUrl,
-      // Scope to current user's organization
       filter: { organizationId: user.orgId },
-      // Role-based access
       operations: user.isAdmin
         ? ["read", "create", "update", "delete"]
         : ["read"],
-      // Context for the agent
-      context: {
-        userId: user.id,
-        userRole: user.role,
-        currentPage: "dashboard",
-      },
+      context: { userId: user.id, userRole: user.role },
     });
   }
 }
 ```
 
-## Using RxJS observables
+## Using RxJS Observables
 
 ```typescript
+import { Subject, takeUntil, filter } from "rxjs";
+
 @Component({ providers: [SyncAgentService] })
 export class ChatComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
@@ -127,23 +129,17 @@ export class ChatComponent implements OnInit, OnDestroy {
     // Subscribe to messages stream
     this.agent.messages$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(messages => {
-        console.log("Messages updated:", messages.length);
-      });
+      .subscribe(messages => console.log("Messages:", messages.length));
 
-    // Subscribe to each new message
+    // Subscribe to each new assistant message
     this.agent.message$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(msg => {
-        console.log("New message:", msg.content.slice(0, 50));
-      });
+      .subscribe(msg => console.log("New:", msg.content.slice(0, 50)));
 
-    // Subscribe to status
+    // Subscribe to status updates
     this.agent.status$
       .pipe(takeUntil(this.destroy$), filter(Boolean))
-      .subscribe(({ step, label }) => {
-        console.log(`[${step}] ${label}`);
-      });
+      .subscribe(({ step, label }) => console.log(`[${step}] ${label}`));
   }
 
   ngOnDestroy() {
@@ -153,7 +149,7 @@ export class ChatComponent implements OnInit, OnDestroy {
 }
 ```
 
-## With custom tools
+## Custom Tools
 
 ```typescript
 this.agent.configure({
@@ -181,9 +177,9 @@ this.agent.configure({
 });
 ```
 
-## Tools-only mode
+## Tools-only Mode
 
-Use `toolsOnly: true` when you want the agent to **only** call your custom tools — no database access.
+Use `toolsOnly: true` when you want the agent to only call your custom tools — no database access:
 
 ```typescript
 this.agent.configure({
@@ -192,9 +188,7 @@ this.agent.configure({
   tools: {
     searchProducts: {
       description: "Search products by name",
-      inputSchema: {
-        query: { type: "string", description: "Search query" },
-      },
+      inputSchema: { query: { type: "string", description: "Search query" } },
       execute: async ({ query }) => {
         const res = await fetch(`/api/products?q=${query}`);
         return res.json();
@@ -227,14 +221,14 @@ this.agent.configure({
 | `stop()` | Abort the current stream |
 | `reset()` | Clear all messages |
 
-**Angular Signals (recommended):**
+**Angular Signals:**
 
 | Signal | Type | Description |
 |--------|------|-------------|
 | `messages()` | `Message[]` | Conversation history |
 | `isLoading()` | `boolean` | True while streaming |
 | `error()` | `Error \| null` | Last error |
-| `status()` | `{step,label} \| null` | Live status |
+| `status()` | `{step,label} \| null` | Live status (connecting, querying, thinking, done) |
 | `lastData()` | `ToolData \| null` | Last DB query result |
 
 **RxJS Observables:**
@@ -246,6 +240,41 @@ this.agent.configure({
 | `error$` | `Observable<Error\|null>` | Error stream |
 | `status$` | `Observable<{step,label}\|null>` | Status stream |
 | `message$` | `Observable<Message>` | Emits each new assistant message |
+
+## Supported Databases
+
+| Database | Connection String Format |
+|----------|------------------------|
+| MongoDB | `mongodb+srv://user:pass@cluster.mongodb.net/mydb` |
+| PostgreSQL | `postgresql://user:pass@host:5432/mydb` |
+| MySQL | `mysql://user:pass@host:3306/mydb` |
+| SQLite | `/absolute/path/to/database.sqlite` |
+| SQL Server | `Server=host,1433;Database=mydb;User Id=user;Password=pass;Encrypt=true;` |
+| Supabase | `https://xxx.supabase.co\|your-anon-key` |
+
+## Security
+
+- Your database connection string is **never stored** on SyncAgent servers
+- Passed at runtime, used once, immediately discarded
+- API keys are hashed with bcrypt — raw keys are never stored
+
+## Plans & Pricing
+
+| Plan | Requests/mo | Collections | Price |
+|------|-------------|-------------|-------|
+| Free (+ 14-day trial) | 100 (500 during trial) | 5 | GH₵0 |
+| Starter | 5,000 | 20 | GH₵150/mo |
+| Pro | 50,000 | Unlimited | GH₵500/mo |
+| Enterprise | Unlimited | Unlimited | Custom |
+
+[View full pricing →](https://syncagentdev.vercel.app/pricing)
+
+## Resources
+
+- [Documentation](https://syncagentdev.vercel.app/docs)
+- [Dashboard](https://syncagentdev.vercel.app/dashboard)
+- [Pricing](https://syncagentdev.vercel.app/pricing)
+- [Changelog](https://syncagentdev.vercel.app/changelog)
 
 ## License
 

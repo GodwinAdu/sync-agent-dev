@@ -21,21 +21,23 @@ function useSyncAgent(options) {
     const placeholder = { role: "assistant", content: "" };
     messages.value = [...updated, placeholder];
     abortController = new AbortController();
+    let streamingText = "";
     try {
       await client.chat(updated, {
         signal: abortController.signal,
         context: options.context,
         onStatus: (step, label) => {
           status.value = { step, label };
+          options.onStatus?.(step, label);
         },
         onData: (data) => {
           lastData.value = data;
           options.onData?.(data);
         },
         onToken: (token) => {
-          placeholder.content += token;
+          streamingText += token;
           const msgs = [...messages.value];
-          msgs[msgs.length - 1] = { ...placeholder };
+          msgs[msgs.length - 1] = { role: "assistant", content: streamingText };
           messages.value = msgs;
         },
         onComplete: (text) => {
@@ -60,6 +62,9 @@ function useSyncAgent(options) {
   function stop() {
     abortController?.abort();
   }
+  function setMessagesManually(msgs) {
+    messages.value = msgs;
+  }
   function reset() {
     abortController?.abort();
     messages.value = [];
@@ -68,16 +73,17 @@ function useSyncAgent(options) {
     status.value = null;
     lastData.value = null;
   }
-  return { messages, isLoading, error, status, lastData, sendMessage, stop, reset };
+  return { messages, isLoading, error, status, lastData, sendMessage, setMessages: setMessagesManually, stop, reset };
 }
 function useSyncAgentClient(config) {
   return new SyncAgentClient(config);
 }
 
 // src/index.ts
-import { SyncAgentClient as SyncAgentClient2 } from "@syncagent/js";
+import { SyncAgentClient as SyncAgentClient2, detectPageContext } from "@syncagent/js";
 export {
   SyncAgentClient2 as SyncAgentClient,
+  detectPageContext,
   useSyncAgent,
   useSyncAgentClient
 };

@@ -34,10 +34,14 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
   const [lastData, setLastData] = useState<ToolData | null>(null);
   const [contextAlert, setContextAlert] = useState<"warning" | "force_compact" | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const isLoadingRef = useRef(false);
+
+  // Keep ref in sync with state to avoid stale closures
+  isLoadingRef.current = isLoading;
 
   const sendMessage = useCallback(
     async (content: string) => {
-      if (!content.trim() || isLoading) return;
+      if (!content.trim() || isLoadingRef.current) return;
 
       const userMsg: Message = { role: "user", content };
       const updated = [...messages, userMsg];
@@ -106,7 +110,7 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
         abortRef.current = null;
       }
     },
-    [client, messages, isLoading, options.context]
+    [client, messages, options.context]
   );
 
   const stop = useCallback(() => { abortRef.current?.abort(); }, []);
@@ -135,5 +139,5 @@ export function useSyncAgent(options: UseSyncAgentOptions = {}) {
     setContextAlert(null);
   }, []);
 
-  return { messages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
+  return { messages, setMessages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
 }

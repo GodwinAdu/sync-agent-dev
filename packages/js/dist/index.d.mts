@@ -158,6 +158,10 @@ interface ChatOptions {
         type: string;
         [key: string]: any;
     }) => void;
+    /** Called for each complete message (user or assistant) — useful for logging/analytics */
+    onMessage?: (message: Message) => void;
+    /** Extra context injected into the request — merged with auto-detected page context */
+    context?: Record<string, any>;
     signal?: AbortSignal;
 }
 interface ChatResult {
@@ -191,9 +195,11 @@ declare class SyncAgentClient {
     private onBeforeToolCall;
     private onAfterToolCall;
     constructor(config: SyncAgentConfig);
+    private validateConnectionString;
     private headers;
     private toWireMessages;
     private serializeTools;
+    private buildRequestBody;
     chat(messages: Message[], options?: ChatOptions & {
         context?: Record<string, any>;
     }): Promise<ChatResult>;

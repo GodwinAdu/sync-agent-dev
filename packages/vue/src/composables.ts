@@ -5,6 +5,8 @@ export interface UseSyncAgentOptions {
   client: SyncAgentClient;
   context?: Record<string, any>;
   onData?: (data: ToolData) => void;
+  /** Called when the agent's status changes (connecting, querying, thinking, done) */
+  onStatus?: (step: string, label: string) => void;
 }
 
 export interface UseSyncAgentReturn {
@@ -14,6 +16,8 @@ export interface UseSyncAgentReturn {
   status: Ref<{ step: string; label: string } | null>;
   lastData: Ref<ToolData | null>;
   sendMessage: (content: string) => Promise<void>;
+  /** Programmatically set messages — useful for hydrating from a backend */
+  setMessages: (msgs: Message[]) => void;
   stop: () => void;
   reset: () => void;
 }
@@ -42,16 +46,19 @@ export function useSyncAgent(options: UseSyncAgentOptions): UseSyncAgentReturn {
     messages.value = [...updated, placeholder];
     abortController = new AbortController();
 
+    // Track streaming content separately to avoid mutating the placeholder object
+    let streamingText = "";
+
     try {
       await (client as any).chat(updated, {
         signal: abortController.signal,
         context: options.context,
-        onStatus: (step: string, label: string) => { status.value = { step, label }; },
+        onStatus: (step: string, label: string) => { status.value = { step, label }; options.onStatus?.(step, label); },
         onData: (data: ToolData) => { lastData.value = data; options.onData?.(data); },
         onToken: (token: string) => {
-          placeholder.content += token;
+          streamingText += token;
           const msgs = [...messages.value];
-          msgs[msgs.length - 1] = { ...placeholder };
+          msgs[msgs.length - 1] = { role: "assistant", content: streamingText };
           messages.value = msgs;
         },
         onComplete: (text: string) => {
@@ -76,6 +83,10 @@ export function useSyncAgent(options: UseSyncAgentOptions): UseSyncAgentReturn {
 
   function stop() { abortController?.abort(); }
 
+  function setMessagesManually(msgs: Message[]) {
+    messages.value = msgs;
+  }
+
   function reset() {
     abortController?.abort();
     messages.value = [];
@@ -85,7 +96,7 @@ export function useSyncAgent(options: UseSyncAgentOptions): UseSyncAgentReturn {
     lastData.value = null;
   }
 
-  return { messages, isLoading, error, status, lastData, sendMessage, stop, reset };
+  return { messages, isLoading, error, status, lastData, sendMessage, setMessages: setMessagesManually, stop, reset };
 }
 
 export function useSyncAgentClient(config: SyncAgentConfig): SyncAgentClient {

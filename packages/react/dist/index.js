@@ -24,6 +24,7 @@ __export(index_exports, {
   SyncAgentChat: () => SyncAgentChat,
   SyncAgentClient: () => import_js2.SyncAgentClient,
   SyncAgentProvider: () => SyncAgentProvider,
+  detectPageContext: () => import_js2.detectPageContext,
   useSyncAgent: () => useSyncAgent,
   useSyncAgentClient: () => useSyncAgentClient
 });
@@ -38,9 +39,16 @@ function SyncAgentProvider({
   config,
   children
 }) {
+  const configKey = (0, import_react.useMemo)(() => {
+    const { onBeforeToolCall, onAfterToolCall, tools, ...rest } = config;
+    return JSON.stringify(rest);
+  }, [config]);
+  const toolsRef = (0, import_react.useRef)(config.tools);
+  toolsRef.current = config.tools;
   const client = (0, import_react.useMemo)(
     () => new import_js.SyncAgentClient(config),
-    [config.apiKey, config.connectionString]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [configKey]
   );
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SyncAgentContext.Provider, { value: client, children });
 }
@@ -67,9 +75,11 @@ function useSyncAgent(options = {}) {
   const [lastData, setLastData] = (0, import_react2.useState)(null);
   const [contextAlert, setContextAlert] = (0, import_react2.useState)(null);
   const abortRef = (0, import_react2.useRef)(null);
+  const isLoadingRef = (0, import_react2.useRef)(false);
+  isLoadingRef.current = isLoading;
   const sendMessage = (0, import_react2.useCallback)(
     async (content) => {
-      if (!content.trim() || isLoading) return;
+      if (!content.trim() || isLoadingRef.current) return;
       const userMsg = { role: "user", content };
       const updated = [...messages, userMsg];
       setMessages(updated);
@@ -129,7 +139,7 @@ function useSyncAgent(options = {}) {
         abortRef.current = null;
       }
     },
-    [client, messages, isLoading, options.context]
+    [client, messages, options.context]
   );
   const stop = (0, import_react2.useCallback)(() => {
     abortRef.current?.abort();
@@ -155,7 +165,7 @@ ${oldSummary}`
     setLastData(null);
     setContextAlert(null);
   }, []);
-  return { messages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
+  return { messages, setMessages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
 }
 
 // src/chat.tsx
@@ -996,6 +1006,7 @@ var import_js2 = require("@syncagent/js");
   SyncAgentChat,
   SyncAgentClient,
   SyncAgentProvider,
+  detectPageContext,
   useSyncAgent,
   useSyncAgentClient
 });

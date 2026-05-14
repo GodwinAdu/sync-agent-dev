@@ -104,6 +104,23 @@ export function WebhooksPanel({ projectId }: { projectId: string }) {
                   <span className="font-mono text-xs truncate">{w.url}</span>
                 </div>
                 <div className="flex gap-2 shrink-0">
+                  <button
+                    onClick={async () => {
+                      try {
+                        const res = await fetch(w.url, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json", "X-SyncAgent-Signature": "test_signature" },
+                          body: JSON.stringify({ event: "test", data: { message: "This is a test webhook from SyncAgent", timestamp: new Date().toISOString(), projectId } }),
+                        });
+                        alert(res.ok ? `✅ Test sent! Status: ${res.status}` : `⚠️ Endpoint returned ${res.status}`);
+                      } catch (err: any) {
+                        alert(`❌ Failed to reach endpoint: ${err.message}`);
+                      }
+                    }}
+                    className="text-xs text-blue-500 hover:text-blue-700"
+                  >
+                    Test
+                  </button>
                   <button onClick={() => handleToggle(w.id)} className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
                     {w.isActive ? "Pause" : "Resume"}
                   </button>

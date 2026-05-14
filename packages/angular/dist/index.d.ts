@@ -1,11 +1,15 @@
 import * as rxjs from 'rxjs';
 import * as _angular_core from '@angular/core';
 import { Message, ToolData, SyncAgentConfig } from '@syncagent/js';
-export { ChatOptions, ChatResult, Message, SyncAgentClient, SyncAgentConfig, ToolData, ToolDefinition, ToolParameter } from '@syncagent/js';
+export { ChatOptions, ChatResult, Message, SyncAgentClient, SyncAgentConfig, ToolData, ToolDefinition, ToolParameter, detectPageContext } from '@syncagent/js';
 
 interface SyncAgentServiceConfig extends SyncAgentConfig {
     context?: Record<string, any>;
     onData?: (data: ToolData) => void;
+    /** Called when an error occurs during chat — useful for logging to Sentry, etc. */
+    onError?: (error: Error) => void;
+    /** Called when a status update occurs */
+    onStatus?: (step: string, label: string) => void;
 }
 /**
  * Angular service for SyncAgent chat.
@@ -30,6 +34,9 @@ declare class SyncAgentService {
     private abortController;
     private _context?;
     private _onData?;
+    private _onError?;
+    private _onStatus?;
+    readonly isConfigured: _angular_core.WritableSignal<boolean>;
     readonly messages: _angular_core.WritableSignal<Message[]>;
     readonly isLoading: _angular_core.WritableSignal<boolean>;
     readonly error: _angular_core.WritableSignal<Error | null>;

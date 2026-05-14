@@ -87,8 +87,11 @@ var SyncAgentClient = class {
   constructor(config) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
     if (!config.connectionString && !config.toolsOnly) throw new Error("SyncAgent: connectionString is required");
+    if (config.connectionString && !config.toolsOnly) {
+      this.validateConnectionString(config.connectionString);
+    }
     this.apiKey = config.apiKey;
-    this.baseUrl = (SYNCAGENT_API_URL || config.baseUrl).replace(/\/$/, "");
+    this.baseUrl = (config.baseUrl || SYNCAGENT_API_URL).replace(/\/$/, "");
     this.connectionString = config.connectionString || "";
     this.tools = config.tools || {};
     this.filter = config.filter || {};
@@ -102,6 +105,14 @@ var SyncAgentClient = class {
     this.sensitiveFields = config.sensitiveFields || null;
     this.onBeforeToolCall = config.onBeforeToolCall || null;
     this.onAfterToolCall = config.onAfterToolCall || null;
+  }
+  validateConnectionString(cs) {
+    const valid = cs.startsWith("mongodb") || cs.startsWith("postgresql://") || cs.startsWith("postgres://") || cs.startsWith("mysql://") || cs.startsWith("Server=") || cs.startsWith("server=") || cs.startsWith("https://") || cs.startsWith("file:") || cs.startsWith("/") || /^[A-Z]:\\/.test(cs);
+    if (!valid) {
+      console.warn(
+        `SyncAgent: connectionString format not recognized. Expected MongoDB, PostgreSQL, MySQL, SQLite, SQL Server, or Supabase URL. Got: "${cs.slice(0, 30)}..."`
+      );
+    }
   }
   headers() {
     return {
@@ -124,6 +135,22 @@ var SyncAgentClient = class {
     }
     return serialized;
   }
+  buildRequestBody(wireMessages, clientTools, context) {
+    return JSON.stringify({
+      messages: wireMessages,
+      connectionString: this.connectionString,
+      ...this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter },
+      ...this.operations && { operations: this.operations },
+      ...clientTools && { clientTools },
+      ...this.toolsOnly && { toolsOnly: true },
+      ...context && { context },
+      ...this.systemInstruction && { systemInstruction: this.systemInstruction },
+      ...this.confirmWrites && { confirmWrites: true },
+      ...this.language && { language: this.language },
+      ...this.maxResults && { maxResults: this.maxResults },
+      ...this.sensitiveFields && { sensitiveFields: this.sensitiveFields }
+    });
+  }
   async chat(messages, options = {}) {
     const { onToken, onComplete, onError, onToolCall, onStatus, onData, onAction, signal, context } = options;
     const wireMessages = this.toWireMessages(messages);
@@ -144,25 +171,13 @@ var SyncAgentClient = class {
   async chatLoop(wireMessages, clientTools, context, opts, maxRounds = 10) {
     let fullText = "";
     for (let round = 0; round < maxRounds; round++) {
+      const body = this.buildRequestBody(wireMessages, clientTools, context);
       let res;
       try {
         res = await fetch(`${this.baseUrl}/api/v1/chat`, {
           method: "POST",
           headers: this.headers(),
-          body: JSON.stringify({
-            messages: wireMessages,
-            connectionString: this.connectionString,
-            ...this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter },
-            ...this.operations && { operations: this.operations },
-            ...clientTools && { clientTools },
-            ...this.toolsOnly && { toolsOnly: true },
-            ...context && { context },
-            ...this.systemInstruction && { systemInstruction: this.systemInstruction },
-            ...this.confirmWrites && { confirmWrites: true },
-            ...this.language && { language: this.language },
-            ...this.maxResults && { maxResults: this.maxResults },
-            ...this.sensitiveFields && { sensitiveFields: this.sensitiveFields }
-          }),
+          body,
           signal: opts.signal
         });
       } catch (networkErr) {
@@ -172,20 +187,7 @@ var SyncAgentClient = class {
           res = await fetch(`${this.baseUrl}/api/v1/chat`, {
             method: "POST",
             headers: this.headers(),
-            body: JSON.stringify({
-              messages: wireMessages,
-              connectionString: this.connectionString,
-              ...this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter },
-              ...this.operations && { operations: this.operations },
-              ...clientTools && { clientTools },
-              ...this.toolsOnly && { toolsOnly: true },
-              ...context && { context },
-              ...this.systemInstruction && { systemInstruction: this.systemInstruction },
-              ...this.confirmWrites && { confirmWrites: true },
-              ...this.language && { language: this.language },
-              ...this.maxResults && { maxResults: this.maxResults },
-              ...this.sensitiveFields && { sensitiveFields: this.sensitiveFields }
-            }),
+            body,
             signal: opts.signal
           });
         } catch (retryErr) {
@@ -277,11 +279,25 @@ var SyncAgentClient = class {
     return fullText;
   }
   async getSchema() {
-    const res = await fetch(`${this.baseUrl}/api/v1/schema`, {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify({ connectionString: this.connectionString })
-    });
+    let res;
+    try {
+      res = await fetch(`${this.baseUrl}/api/v1/schema`, {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({ connectionString: this.connectionString })
+      });
+    } catch (networkErr) {
+      try {
+        await new Promise((r) => setTimeout(r, 1e3));
+        res = await fetch(`${this.baseUrl}/api/v1/schema`, {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify({ connectionString: this.connectionString })
+        });
+      } catch (retryErr) {
+        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
+      }
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }));
       throw new Error(err.error || `HTTP ${res.status}`);

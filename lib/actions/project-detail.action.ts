@@ -54,6 +54,7 @@ export async function getProject(projectId: string) {
         allowedCollections: p.allowedCollections || [],
         blockedCollections: p.blockedCollections || [],
         knownCollections: Object.keys(p.schemaCache || {}),
+        schemaCache: p.schemaCache || {},
         trialEndsAt: userDoc?.trialEndsAt || null,
         isOnTrial,
       },

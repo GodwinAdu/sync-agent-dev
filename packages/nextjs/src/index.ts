@@ -28,4 +28,4 @@ export type {
   ToolData,
 } from "@syncagent/js";
 
-export { SyncAgentClient } from "@syncagent/js";
+export { SyncAgentClient, detectPageContext } from "@syncagent/js";

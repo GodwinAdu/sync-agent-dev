@@ -1,6 +1,19 @@
 # @syncagent/react
 
-React SDK for [SyncAgent](https://syncagent.dev) — drop-in AI database chat widget and hooks.
+React SDK for [SyncAgent](https://syncagentdev.vercel.app) — drop-in AI database chat widget and hooks for React apps.
+
+Works with **MongoDB**, **PostgreSQL**, **MySQL**, **SQLite**, **SQL Server**, and **Supabase**.
+
+[![npm version](https://img.shields.io/npm/v/@syncagent/react)](https://www.npmjs.com/package/@syncagent/react)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+
+## Get Your API Key
+
+1. [Sign up](https://syncagentdev.vercel.app/auth/register) for a free account
+2. Go to your [Dashboard](https://syncagentdev.vercel.app/dashboard) → **New Project** → choose your database type
+3. Copy your API key (starts with `sa_`)
+
+> Every new project gets a **14-day trial** with 500 free requests — no credit card required. After the trial, you get 100 free requests/month on the Free plan.
 
 ## Install
 
@@ -19,146 +32,131 @@ export default function App() {
       config={{
         apiKey: "sa_your_api_key",
         connectionString: process.env.DATABASE_URL,
-        // baseUrl: "http://localhost:3100", // dev only
       }}
     />
   );
 }
 ```
 
+A floating chat button appears in the bottom-right corner. Your users can now query your database in plain English.
+
 ## `<SyncAgentChat>` Props
 
-| Prop             | Type                              | Default                    | Description                                      |
-| ---------------- | --------------------------------- | -------------------------- | ------------------------------------------------ |
-| `config`         | `SyncAgentConfig`                 | Required*                  | API key, connection string, tools, baseUrl       |
-| `mode`           | `"floating" \| "inline"`          | `"floating"`               | Floating FAB or embedded inline panel            |
-| `position`       | `"bottom-right" \| "bottom-left"` | `"bottom-right"`           | FAB position (floating mode only)                |
-| `defaultOpen`    | `boolean`                         | `false`                    | Start with the panel open                        |
-| `title`          | `string`                          | `"SyncAgent"`              | Header title                                     |
-| `subtitle`       | `string`                          | `"AI Database Assistant"`  | Header subtitle (replaced by status while active)|
-| `placeholder`    | `string`                          | `"Ask anything..."`        | Input placeholder                                |
-| `welcomeMessage` | `string`                          | `"Hi! I can query..."`     | Empty state message                              |
-| `accentColor`    | `string`                          | `"#10b981"`                | Brand color for header, FAB, send button         |
-| `suggestions`    | `string[]`                        | `["Show all records", ...]`| Quick-start suggestion chips                     |
-| `persistKey`     | `string`                          | —                          | localStorage key for conversation persistence    |
-| `context`        | `Record<string, any>`             | —                          | Extra context injected into every message        |
-| `filter`         | `Record<string, any>`             | —                          | Mandatory query filter — scopes ALL DB operations. Use for multi-tenant SaaS. |
-| `operations`     | `("read"\|"create"\|"update"\|"delete")[]` | —             | Restrict operations for this session. Subset of project's configured ops. |
-| `onReaction`     | `(idx, reaction, content) => void`| —                          | Called when user reacts 👍/👎 to a message       |
-| `onData`         | `(data: ToolData) => void`        | —                          | Called when a DB tool returns structured data    |
-| `className`      | `string`                          | —                          | CSS class on the panel container                 |
-| `style`          | `CSSProperties`                   | —                          | Inline styles on the panel container             |
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `config` | `SyncAgentConfig` | Required* | API key, connection string, tools, filter, operations |
+| `mode` | `"floating" \| "inline"` | `"floating"` | Floating FAB or embedded inline panel |
+| `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | FAB position (floating mode only) |
+| `defaultOpen` | `boolean` | `false` | Start with the panel open |
+| `title` | `string` | `"SyncAgent"` | Header title |
+| `subtitle` | `string` | `"AI Database Assistant"` | Header subtitle |
+| `placeholder` | `string` | `"Ask anything..."` | Input placeholder |
+| `welcomeMessage` | `string` | `"Hi! I can query..."` | Empty state message |
+| `accentColor` | `string` | `"#10b981"` | Brand color for header, FAB, send button |
+| `suggestions` | `string[]` | 3 defaults | Quick-start suggestion chips |
+| `persistKey` | `string` | — | localStorage key for conversation persistence |
+| `context` | `Record<string, any>` | — | Extra context injected into every message |
+| `filter` | `Record<string, any>` | — | Mandatory query filter for multi-tenancy |
+| `operations` | `("read"\|"create"\|"update"\|"delete")[]` | — | Restrict operations for this session |
+| `onReaction` | `(idx, reaction, content) => void` | — | Called when user reacts 👍/👎 |
+| `onData` | `(data: ToolData) => void` | — | Called when a DB tool returns structured data |
 
 *`config` is required unless wrapped in `<SyncAgentProvider>`.
 
+## Inline Mode
+
+Embed the chat inside your layout instead of a floating button:
+
+```tsx
+<div style={{ height: 600 }}>
+  <SyncAgentChat
+    config={{ apiKey: "...", connectionString: "..." }}
+    mode="inline"
+  />
+</div>
+```
+
+## Custom UI with `useSyncAgent`
+
+Build your own chat UI with full control:
+
+```tsx
+import { SyncAgentProvider, useSyncAgent } from "@syncagent/react";
+
+export default function App() {
+  return (
+    <SyncAgentProvider config={{ apiKey: "...", connectionString: "..." }}>
+      <MyChat />
+    </SyncAgentProvider>
+  );
+}
+
+function MyChat() {
+  const { messages, isLoading, error, status, lastData, sendMessage, stop, reset } = useSyncAgent();
+
+  return (
+    <div>
+      {status && <div>⏳ {status.label}</div>}
+      {messages.map((msg, i) => (
+        <div key={i}><strong>{msg.role}:</strong> {msg.content}</div>
+      ))}
+      <button onClick={() => sendMessage("Show all users")}>Ask</button>
+      <button onClick={stop}>Stop</button>
+      <button onClick={reset}>Clear</button>
+    </div>
+  );
+}
+```
+
+### `useSyncAgent` Returns
+
+| Return | Type | Description |
+|--------|------|-------------|
+| `messages` | `Message[]` | Full conversation history |
+| `isLoading` | `boolean` | `true` while streaming |
+| `error` | `Error \| null` | Last error |
+| `status` | `{ step, label } \| null` | Live status while agent is working |
+| `lastData` | `ToolData \| null` | Last structured data from a DB tool |
+| `sendMessage` | `(content: string) => void` | Send a user message |
+| `stop` | `() => void` | Abort the current stream |
+| `reset` | `() => void` | Clear all messages |
+
 ## Features
 
-- **Auto page detection** — automatically detects current page, record ID, and query params from the URL
-- **Live status** — header subtitle shows `● Querying users...` while the agent works
-- **Markdown rendering** — tables, code blocks, bold, italic, lists, headers
-- **Streaming cursor** — blinking cursor while text streams in
+- **Auto page detection** — detects current page, record ID, and query params from the URL
+- **Live status** — shows `● Querying users...` while the agent works
+- **Markdown rendering** — tables, code blocks, bold, italic, lists
+- **Streaming** — blinking cursor while text streams in
 - **Copy button** — on every AI response
-- **Reactions** — 👍/👎 on AI messages, fires `onReaction`
-- **Retry** — retry button on failed messages
-- **Conversation persistence** — pass `persistKey` to save history to localStorage
-- **New conversation** — "New" button in header clears history
-- **Suggestion chips** — configurable quick-start prompts, with pin/unpin to localStorage
-- **Query history** — ↑/↓ in input to cycle through previous messages
-- **Export CSV** — "⬇ CSV" button on messages containing markdown tables
-- **Bar charts** — auto-renders aggregation results as a mini bar chart
-- **Resize handle** — drag the top edge to resize the floating panel
+- **Reactions** — 👍/👎 on AI messages
+- **Conversation persistence** — saves history to localStorage
+- **Suggestion chips** — configurable quick-start prompts
+- **Export CSV** — download tables as CSV
+- **Bar charts** — auto-renders aggregation results
+- **Resize handle** — drag to resize the floating panel
 - **Mobile responsive** — full-width on small screens
 - **Dark mode** — respects `prefers-color-scheme`
 
-## Multi-tenant SaaS — scoping queries per organization
+## Multi-tenant SaaS
 
-Pass `filter` to scope every agent operation to the current user's organization. Enforced server-side — the agent cannot query outside this scope.
+Pass `filter` to scope every agent operation to the current user's organization. Enforced server-side.
 
 ```tsx
-// In your app, after the user logs in:
 <SyncAgentChat
   config={{
     apiKey: "sa_your_key",
     connectionString: process.env.DATABASE_URL,
     filter: { organizationId: currentUser.orgId },
-  }}
-/>
-
-// Every query is now automatically scoped:
-// "Show all orders" → db.orders.find({ organizationId: "org_123" })
-// "Add a product"   → db.products.insertOne({ ...doc, organizationId: "org_123" })
-```
-
-**Without `filter`** — agent queries everything (single-tenant or admin tools).
-**With `filter`** — every read, write, update, and delete is strictly scoped.
-
-```tsx
-// Common patterns:
-filter: { organizationId: org.id }        // by org
-filter: { tenant: "acme-corp" }           // by tenant slug
-filter: { userId: currentUser.id }        // personal data only
-filter: { orgId: org.id, deleted: false } // multiple conditions
-```
-
-## Conversation Persistence
-
-```tsx
-<SyncAgentChat
-  config={{ apiKey: "...", connectionString: "..." }}
-  persistKey="project-123"  // unique per project/user
-/>
-```
-
-History saves to `localStorage` under `sa_chat_project-123`. The "New" button clears it.
-
-## Context — auto page detection
-
-The SDK **automatically detects** the current page from `window.location` on every message — zero config needed. The agent knows what page the user is on, what record they're viewing, and any relevant query params.
-
-```
-URL: /dashboard/orders/ord_123?tab=details
-
-Auto-detected:
-  currentPage: "orders"
-  currentPath: "/dashboard/orders/ord_123"
-  currentRecordId: "ord_123"
-  param_tab: "details"
-```
-
-The user can say "show me this order" and the agent queries `ord_123` automatically.
-
-Pass **additional context** to enrich the auto-detected values:
-
-```tsx
-<SyncAgentChat
-  config={{ apiKey: "...", connectionString: "..." }}
-  context={{ userId: currentUser.id, userRole: "admin" }}
-/>
-```
-
-To disable auto-detection:
-
-```tsx
-<SyncAgentChat
-  config={{ apiKey: "...", connectionString: "...", autoDetectPage: false }}
-  context={{ userId: currentUser.id, page: "orders" }}
-/>
-```
-```
-
-## `onData` — react to query results
-
-```tsx
-<SyncAgentChat
-  config={{ apiKey: "...", connectionString: "..." }}
-  onData={(data) => {
-    // Update your own table when the agent queries data
-    if (data.collection === "orders") setOrders(data.data);
+    operations: currentUser.isAdmin
+      ? ["read", "create", "update", "delete"]
+      : ["read"],
   }}
 />
 ```
 
 ## Custom Tools
+
+Give the agent capabilities beyond your database:
 
 ```tsx
 <SyncAgentChat
@@ -182,9 +180,9 @@ To disable auto-detection:
 />
 ```
 
-## Tools-only mode
+## Tools-only Mode
 
-When you want the agent to **only** use your custom tools — with no database access at all — set `toolsOnly: true`. No `connectionString` needed.
+Use the agent with only your custom tools — no database access:
 
 ```tsx
 <SyncAgentChat
@@ -194,22 +192,9 @@ When you want the agent to **only** use your custom tools — with no database a
     tools: {
       searchProducts: {
         description: "Search products by name",
-        inputSchema: {
-          query: { type: "string", description: "Search query" },
-        },
+        inputSchema: { query: { type: "string", description: "Search query" } },
         execute: async ({ query }) => {
           const res = await fetch(`/api/products?q=${query}`);
-          return res.json();
-        },
-      },
-      placeOrder: {
-        description: "Place an order for a product",
-        inputSchema: {
-          productId: { type: "string" },
-          quantity:  { type: "number" },
-        },
-        execute: async (args) => {
-          const res = await fetch("/api/orders", { method: "POST", body: JSON.stringify(args) });
           return res.json();
         },
       },
@@ -218,126 +203,102 @@ When you want the agent to **only** use your custom tools — with no database a
 />
 ```
 
-The agent will only call your custom tools. No DB connection, no schema discovery, no built-in database tools.
+## Customization Options
 
-## System Instructions, Language & Write Confirmation
-
-All config options from `@syncagent/js` work in the React SDK too — pass them via `config`:
+All config options from `@syncagent/js` work here too:
 
 ```tsx
 <SyncAgentChat
   config={{
     apiKey: "sa_your_key",
     connectionString: process.env.DATABASE_URL,
-    // Custom personality
     systemInstruction: "You are a friendly sales assistant for Acme Corp.",
-    // Respond in French
     language: "French",
-    // Ask before writes
     confirmWrites: true,
-    // Limit results for mobile
     maxResults: 10,
-    // Mask sensitive data
     sensitiveFields: ["ssn", "salary", "creditCard"],
-    // Middleware hooks
-    onBeforeToolCall: (name, args) => {
-      console.log(`[Audit] ${name}`, args);
-      return true;
-    },
-    onAfterToolCall: (name, args, result) => {
-      analytics.track("tool_call", { tool: name });
-    },
+    onBeforeToolCall: (name, args) => { console.log(`[Audit] ${name}`, args); return true; },
+    onAfterToolCall: (name, args, result) => { analytics.track("tool_call", { tool: name }); },
   }}
 />
 ```
 
-## Custom UI with `useSyncAgent`
+## Conversation Persistence
 
 ```tsx
-import { SyncAgentProvider, useSyncAgent } from "@syncagent/react";
-
-export default function App() {
-  return (
-    <SyncAgentProvider config={{ apiKey: "...", connectionString: "..." }}>
-      <MyChat />
-    </SyncAgentProvider>
-  );
-}
-
-function MyChat() {
-  const { messages, isLoading, error, status, lastData, sendMessage, stop, reset } = useSyncAgent();
-
-  return (
-    <div>
-      {/* status.label shows "Querying users..." etc. */}
-      {status && <div>⏳ {status.label}</div>}
-      {messages.map((msg, i) => (
-        <div key={i}><strong>{msg.role}:</strong> {msg.content}</div>
-      ))}
-      <button onClick={() => sendMessage("Show all users")}>Ask</button>
-      <button onClick={stop}>Stop</button>
-      <button onClick={reset}>Clear</button>
-    </div>
-  );
-}
+<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  persistKey={currentUser.id}
+/>
 ```
 
-### `useSyncAgent` options
+History saves to `localStorage` under `sa_chat_{persistKey}`. The "New" button clears it.
 
-```typescript
-useSyncAgent({
-  client?: SyncAgentClient,       // pass directly instead of using Provider
-  context?: Record<string, any>,  // injected into every message
-  onData?: (data: ToolData) => void, // called on DB tool results
-})
+## Context & Auto Page Detection
+
+The SDK automatically detects the current page from `window.location` — zero config needed:
+
+```
+URL: /dashboard/orders/ord_123?tab=details
+
+Auto-detected:
+  currentPage: "orders"
+  currentPath: "/dashboard/orders/ord_123"
+  currentRecordId: "ord_123"
+  param_tab: "details"
 ```
 
-### `useSyncAgent` returns
+Pass additional context:
 
-| Return        | Type                         | Description                          |
-| ------------- | ---------------------------- | ------------------------------------ |
-| `messages`    | `Message[]`                  | Full conversation history            |
-| `isLoading`   | `boolean`                    | `true` while streaming               |
-| `error`       | `Error \| null`              | Last error                           |
-| `status`      | `{ step, label } \| null`    | Live status while agent is working   |
-| `lastData`    | `ToolData \| null`           | Last structured data from a DB tool  |
-| `sendMessage` | `(content: string) => void`  | Send a user message                  |
-| `stop`        | `() => void`                 | Abort the current stream             |
-| `reset`       | `() => void`                 | Clear all messages                   |
+```tsx
+<SyncAgentChat
+  config={{ apiKey: "...", connectionString: "..." }}
+  context={{ userId: currentUser.id, userRole: "admin" }}
+/>
+```
 
 ## Vanilla JS Widget
 
 No npm required — drop a script tag into any HTML page:
 
 ```html
-<script src="https://syncagent.dev/api/v1/widget"></script>
+<script src="https://syncagentdev.vercel.app/api/v1/widget"></script>
 <script>
   SyncAgent.init({
     apiKey: "sa_your_key",
     connectionString: "your_database_url",
-    position: "right",        // "right" or "left"
-    accentColor: "#10b981",   // brand color
+    position: "right",
+    accentColor: "#10b981",
     title: "AI Assistant",
-    persistKey: "my-app",     // localStorage persistence
-    open: false,
+    persistKey: "my-app",
   });
-
-  // Programmatic control
-  SyncAgent.open();
-  SyncAgent.close();
-  SyncAgent.toggle();
-  SyncAgent.clearHistory();
 </script>
 ```
 
-## TypeScript types
+## Security
 
-```typescript
-import type {
-  SyncAgentConfig, Message, ChatOptions, ToolDefinition,
-  ToolParameter, ToolData, SyncAgentChatProps,
-} from "@syncagent/react";
-```
+- Your database connection string is **never stored** on SyncAgent servers
+- Passed at runtime, used once, immediately discarded
+- API keys are hashed with bcrypt
+- Never expose your connection string in client-side code — use server components or API routes
+
+## Plans & Pricing
+
+| Plan | Requests/mo | Collections | Price |
+|------|-------------|-------------|-------|
+| Free (+ 14-day trial) | 100 (500 during trial) | 5 | GH₵0 |
+| Starter | 5,000 | 20 | GH₵150/mo |
+| Pro | 50,000 | Unlimited | GH₵500/mo |
+| Enterprise | Unlimited | Unlimited | Custom |
+
+[View full pricing →](https://syncagentdev.vercel.app/pricing)
+
+## Resources
+
+- [Documentation](https://syncagentdev.vercel.app/docs)
+- [Dashboard](https://syncagentdev.vercel.app/dashboard)
+- [Pricing](https://syncagentdev.vercel.app/pricing)
+- [Changelog](https://syncagentdev.vercel.app/changelog)
 
 ## License
 

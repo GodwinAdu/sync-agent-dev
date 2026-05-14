@@ -16,6 +16,8 @@ import { ThemeToggle } from "@/app/_components/theme-toggle";
 import { AnalyticsPanel } from "../../_components/panels/analytics-panel";
 import { TeamPanel } from "../../_components/panels/team-panel";
 import { WebhooksPanel } from "../../_components/panels/webhooks-panel";
+import { PlaygroundPanel } from "../../_components/panels/playground-panel";
+import { SchemaPanel } from "../../_components/panels/schema-panel";
 
 interface ApiKey { id: string; prefix: string; name: string; createdAt: string; lastUsedAt: string | null }
 
@@ -36,14 +38,17 @@ interface ProjectData {
   allowedCollections: string[];
   blockedCollections: string[];
   knownCollections: string[];
+  schemaCache: Record<string, any>;
   trialEndsAt: string | null;
   isOnTrial: boolean;
 }
 
-type Tab = "overview" | "keys" | "analytics" | "team" | "webhooks" | "billing" | "setup" | "settings";
+type Tab = "overview" | "playground" | "schema" | "keys" | "analytics" | "team" | "webhooks" | "billing" | "setup" | "settings";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "📋" },
+  { id: "playground", label: "Playground", icon: "🧪" },
+  { id: "schema", label: "Schema", icon: "🗄️" },
   { id: "keys", label: "API Keys", icon: "🔑" },
   { id: "analytics", label: "Analytics", icon: "📊" },
   { id: "team", label: "Team", icon: "👥" },
@@ -449,6 +454,40 @@ export function ProjectDetail({
               <div>
                 <h2 className="text-xl font-bold mb-4">Analytics</h2>
                 <AnalyticsPanel projectId={project.id} />
+              </div>
+            )}
+
+            {/* Playground */}
+            {tab === "playground" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Playground</h2>
+                <p className="text-sm text-[var(--muted-foreground)] mb-4">
+                  Test your agent directly in the dashboard. Enter your API key and connection string to start chatting.
+                </p>
+                <PlaygroundPanel
+                  projectId={project.id}
+                  apiKeyPrefix={project.keys[0]?.prefix || "sa_"}
+                  dbType={project.dbType}
+                />
+              </div>
+            )}
+
+            {/* Schema */}
+            {tab === "schema" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Schema Explorer</h2>
+                <SchemaPanel
+                  knownCollections={project.knownCollections}
+                  schemaCache={(project as any).schemaCache || {}}
+                  lastSchemaSync={project.lastSchemaSync}
+                  onRefresh={async () => {
+                    try {
+                      await clearSchemaCache(project.id);
+                      // Reload the page to get fresh data
+                      window.location.reload();
+                    } catch {}
+                  }}
+                />
               </div>
             )}
 

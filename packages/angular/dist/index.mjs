@@ -18,6 +18,7 @@ var SyncAgentService = class {
     this.client = null;
     this.abortController = null;
     // Reactive state using Angular signals
+    this.isConfigured = signal(false);
     this.messages = signal([]);
     this.isLoading = signal(false);
     this.error = signal(null);
@@ -40,6 +41,9 @@ var SyncAgentService = class {
     this.client = new SyncAgentClient(config);
     this._context = config.context;
     this._onData = config.onData;
+    this._onError = config.onError;
+    this._onStatus = config.onStatus;
+    this.isConfigured.set(true);
   }
   async sendMessage(content) {
     if (!this.client) throw new Error("SyncAgentService: call configure() first");
@@ -63,6 +67,7 @@ var SyncAgentService = class {
         onStatus: (step, label) => {
           this.status.set({ step, label });
           this._status$.next({ step, label });
+          this._onStatus?.(step, label);
         },
         onData: (data) => {
           this.lastData.set(data);
@@ -89,6 +94,7 @@ var SyncAgentService = class {
         const err = e instanceof Error ? e : new Error(String(e));
         this.error.set(err);
         this._error$.next(err);
+        this._onError?.(err);
         const msgs = [...this.messages()];
         if (msgs[msgs.length - 1]?.content === "") {
           this._setMessages(msgs.slice(0, -1));
@@ -128,8 +134,9 @@ SyncAgentService = __decorateClass([
 ], SyncAgentService);
 
 // src/index.ts
-import { SyncAgentClient as SyncAgentClient2 } from "@syncagent/js";
+import { SyncAgentClient as SyncAgentClient2, detectPageContext } from "@syncagent/js";
 export {
   SyncAgentClient2 as SyncAgentClient,
-  SyncAgentService
+  SyncAgentService,
+  detectPageContext
 };
