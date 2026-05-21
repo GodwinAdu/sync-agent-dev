@@ -227,7 +227,7 @@ function findBreakPoint(text: string, start: number, targetEnd: number): number 
   }
 
   // Try sentence ending (. ! ?)
-  const sentenceMatch = segment.match(/.*[.!?]\s/s);
+  const sentenceMatch = segment.match(/[\s\S]*[.!?]\s/);
   if (sentenceMatch) {
     return searchStart + sentenceMatch[0].length;
   }
