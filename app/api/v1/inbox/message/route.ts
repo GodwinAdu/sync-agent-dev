@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
   await conversation.save();
 
   // Deliver the message through the Channel Router to the customer's channel
-  let deliveryResult = { success: true, error: undefined as string | undefined };
+  let deliveryResult: { success: boolean; error?: string } = { success: true };
 
   // Only attempt channel delivery for non-widget channels
   if (conversation.channel !== "widget") {
