@@ -306,7 +306,7 @@ export class CustomerAgent {
     if (activeSession) {
       // Advance the active flow
       const activeFlow = this.flows.find(
-        (f) => (f._id?.toString() || f.id?.toString()) === activeSession.flowId
+        (f) => f._id?.toString() === activeSession.flowId
       );
 
       if (activeFlow) {
@@ -758,7 +758,7 @@ async function defaultAIResponseGenerator(
     maxOutputTokens: 4096,
     temperature: 0.3,
     maxSteps: 10,
-  });
+  } as any);
 
   return { text: result.text };
 }

@@ -93,7 +93,7 @@ export function startFlow(flow: IConversationFlow): FlowStepResult {
     };
   }
 
-  const flowId = flow._id ? flow._id.toString() : flow.id?.toString() ?? "";
+  const flowId = flow._id?.toString() ?? "";
 
   const session: FlowSession = {
     flowId,
