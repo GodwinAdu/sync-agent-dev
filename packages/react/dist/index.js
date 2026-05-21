@@ -21,10 +21,13 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
+  GuestIdentificationForm: () => GuestIdentificationForm,
   SyncAgentChat: () => SyncAgentChat,
-  SyncAgentClient: () => import_js2.SyncAgentClient,
+  SyncAgentClient: () => import_js4.SyncAgentClient,
   SyncAgentProvider: () => SyncAgentProvider,
-  detectPageContext: () => import_js2.detectPageContext,
+  detectPageContext: () => import_js4.detectPageContext,
+  useCustomerChat: () => useCustomerChat,
+  useDualChat: () => useDualChat,
   useSyncAgent: () => useSyncAgent,
   useSyncAgentClient: () => useSyncAgentClient
 });
@@ -168,8 +171,169 @@ ${oldSummary}`
   return { messages, setMessages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory };
 }
 
-// src/chat.tsx
+// src/use-customer-chat.ts
 var import_react3 = require("react");
+var import_js2 = require("@syncagent/js");
+function useCustomerChat(options = {}) {
+  let client;
+  try {
+    client = options.client || useSyncAgentClient();
+  } catch {
+    if (!options.client) throw new Error("Provide a client via options or wrap in <SyncAgentProvider>");
+    client = options.client;
+  }
+  const [messages, setMessages] = (0, import_react3.useState)([]);
+  const [conversationId, setConversationId] = (0, import_react3.useState)(null);
+  const [isLoading, setIsLoading] = (0, import_react3.useState)(false);
+  const [isEscalated, setIsEscalated] = (0, import_react3.useState)(false);
+  const [isResolved, setIsResolved] = (0, import_react3.useState)(false);
+  const [error, setError] = (0, import_react3.useState)(null);
+  const [welcomeMessage, setWelcomeMessage] = (0, import_react3.useState)(null);
+  const [isIdentified, setIsIdentified] = (0, import_react3.useState)(() => {
+    if (options.externalUserId) return true;
+    const stored = client.getGuestIdentity();
+    return stored !== null;
+  });
+  const [guestIdentity, setGuestIdentity] = (0, import_react3.useState)(() => {
+    return client.getGuestIdentity();
+  });
+  const isLoadingRef = (0, import_react3.useRef)(false);
+  isLoadingRef.current = isLoading;
+  (0, import_react3.useEffect)(() => {
+    if (options.externalUserId) {
+      setIsIdentified(true);
+      return;
+    }
+    const stored = client.getGuestIdentity();
+    if (stored) {
+      setIsIdentified(true);
+      setGuestIdentity(stored);
+    }
+  }, [client, options.externalUserId]);
+  const identifyGuest = (0, import_react3.useCallback)(
+    (data) => {
+      const validation = (0, import_js2.validateGuestForm)(data);
+      if (!validation.valid) {
+        setError(new Error(Object.values(validation.errors).join(", ")));
+        return;
+      }
+      const guestId = (0, import_js2.generateGuestIdentifier)(data.email);
+      const identity = {
+        name: data.name,
+        email: data.email,
+        phone: data.phone || null,
+        guestId
+      };
+      client.setGuestIdentity(identity);
+      setGuestIdentity(identity);
+      setIsIdentified(true);
+      setError(null);
+      options.onGuestIdentified?.(identity);
+      const guestFormConfig = client.getGuestFormConfig();
+      guestFormConfig?.onSubmit?.(identity);
+    },
+    [client, options.onGuestIdentified]
+  );
+  const sendMessage = (0, import_react3.useCallback)(
+    async (content, metadata) => {
+      if (!isIdentified) {
+        setError(new import_js2.GuestIdentificationRequiredError());
+        return;
+      }
+      if (!content.trim() || isLoadingRef.current) return;
+      const userMsg = { role: "user", content };
+      setMessages((prev) => [...prev, userMsg]);
+      setIsLoading(true);
+      setError(null);
+      const chatOptions = {
+        conversationId: conversationId || void 0,
+        metadata,
+        onEscalated: () => {
+          setIsEscalated(true);
+          options.onEscalated?.();
+        },
+        onResolved: (id) => {
+          setIsResolved(true);
+          options.onResolved?.(id);
+        }
+      };
+      try {
+        const result = await client.customerChat(content, chatOptions);
+        setConversationId(result.conversationId);
+        if (result.welcomeMessage) {
+          setWelcomeMessage(result.welcomeMessage);
+        }
+        if (result.response) {
+          const assistantMsg = { role: "assistant", content: result.response };
+          setMessages((prev) => [...prev, assistantMsg]);
+        }
+      } catch (e) {
+        const err = e instanceof Error ? e : new Error(String(e));
+        setError(err);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [client, conversationId, isIdentified, options.onEscalated, options.onResolved]
+  );
+  const rateConversation = (0, import_react3.useCallback)(
+    async (rating) => {
+      if (!conversationId) {
+        throw new Error("No active conversation to rate");
+      }
+      await client.rateConversation(conversationId, rating);
+    },
+    [client, conversationId]
+  );
+  const reset = (0, import_react3.useCallback)(() => {
+    setMessages([]);
+    setConversationId(null);
+    setIsLoading(false);
+    setIsEscalated(false);
+    setIsResolved(false);
+    setError(null);
+    setWelcomeMessage(null);
+  }, []);
+  return {
+    messages,
+    conversationId,
+    isLoading,
+    isEscalated,
+    isResolved,
+    error,
+    welcomeMessage,
+    sendMessage,
+    rateConversation,
+    reset,
+    isIdentified,
+    guestIdentity,
+    identifyGuest
+  };
+}
+
+// src/use-dual-chat.ts
+function useDualChat(options = {}) {
+  let client;
+  try {
+    client = useSyncAgentClient();
+  } catch {
+    throw new Error("useDualChat must be used within a <SyncAgentProvider>");
+  }
+  const db = useSyncAgent({
+    client,
+    context: options.context,
+    onData: options.onData
+  });
+  const support = useCustomerChat({
+    client,
+    onEscalated: options.onEscalated,
+    onResolved: options.onResolved
+  });
+  return { db, support };
+}
+
+// src/chat.tsx
+var import_react4 = require("react");
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var LS = {
   load: (k) => {
@@ -293,11 +457,11 @@ var SLASH_COMMANDS = [
 var SLASH_CATS = ["Quick", "Read", "Analytics", "Write", "Schema"];
 function SlashMenu({ query, onSelect, accent }) {
   const filtered = SLASH_COMMANDS.filter((c) => c.cmd.includes(query.toLowerCase()) || c.label.toLowerCase().includes(query.toLowerCase()));
-  const [sel, setSel] = (0, import_react3.useState)(0);
-  (0, import_react3.useEffect)(() => {
+  const [sel, setSel] = (0, import_react4.useState)(0);
+  (0, import_react4.useEffect)(() => {
     setSel(0);
   }, [query]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const h = (e) => {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -482,7 +646,7 @@ function ActionBtn({ icon, label, onClick, active, activeColor }) {
   ] });
 }
 function CopyBtn({ text }) {
-  const [ok, setOk] = (0, import_react3.useState)(false);
+  const [ok, setOk] = (0, import_react4.useState)(false);
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ActionBtn, { icon: ok ? "\u2713" : "\u2398", label: ok ? "Copied" : "Copy", onClick: () => {
     navigator.clipboard?.writeText(text).then(() => {
       setOk(true);
@@ -547,9 +711,9 @@ function Chips({ items, onPick, accent, onPin, pinned }) {
   ] }, s)) });
 }
 function HistorySidebar({ accent, onLoad, onClose }) {
-  const [convs, setConvs] = (0, import_react3.useState)([]);
-  const [search, setSearch] = (0, import_react3.useState)("");
-  (0, import_react3.useEffect)(() => {
+  const [convs, setConvs] = (0, import_react4.useState)([]);
+  const [search, setSearch] = (0, import_react4.useState)("");
+  (0, import_react4.useEffect)(() => {
     const all = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || "";
@@ -645,26 +809,26 @@ function ChatInner({
   onData
 }) {
   const { messages, isLoading, error, status, lastData, contextAlert, sendMessage, stop, reset, compactHistory } = useSyncAgent({ context, onData });
-  const [open, setOpen] = (0, import_react3.useState)(defaultOpen);
-  const [input, setInput] = (0, import_react3.useState)("");
-  const [ts, setTs] = (0, import_react3.useState)([]);
-  const [reactions, setReactions] = (0, import_react3.useState)({});
-  const [panelH, setPanelH] = (0, import_react3.useState)(600);
-  const [maximized, setMaximized] = (0, import_react3.useState)(false);
-  const [lastUserMsg, setLastUserMsg] = (0, import_react3.useState)("");
-  const [pinnedQueries, setPinnedQueries] = (0, import_react3.useState)(() => persistKey ? LS.load(`pins_${persistKey}`) || [] : []);
-  const [pinnedMsgs, setPinnedMsgs] = (0, import_react3.useState)([]);
-  const [historyIdx, setHistoryIdx] = (0, import_react3.useState)(-1);
-  const [chartDataMap, setChartDataMap] = (0, import_react3.useState)({});
-  const [showSlash, setShowSlash] = (0, import_react3.useState)(false);
-  const [slashQuery, setSlashQuery] = (0, import_react3.useState)("");
-  const [showHistory, setShowHistory] = (0, import_react3.useState)(false);
-  const [showPinned, setShowPinned] = (0, import_react3.useState)(false);
-  const [contextWarning, setContextWarning] = (0, import_react3.useState)(false);
-  const endRef = (0, import_react3.useRef)(null);
-  const inputRef = (0, import_react3.useRef)(null);
+  const [open, setOpen] = (0, import_react4.useState)(defaultOpen);
+  const [input, setInput] = (0, import_react4.useState)("");
+  const [ts, setTs] = (0, import_react4.useState)([]);
+  const [reactions, setReactions] = (0, import_react4.useState)({});
+  const [panelH, setPanelH] = (0, import_react4.useState)(600);
+  const [maximized, setMaximized] = (0, import_react4.useState)(false);
+  const [lastUserMsg, setLastUserMsg] = (0, import_react4.useState)("");
+  const [pinnedQueries, setPinnedQueries] = (0, import_react4.useState)(() => persistKey ? LS.load(`pins_${persistKey}`) || [] : []);
+  const [pinnedMsgs, setPinnedMsgs] = (0, import_react4.useState)([]);
+  const [historyIdx, setHistoryIdx] = (0, import_react4.useState)(-1);
+  const [chartDataMap, setChartDataMap] = (0, import_react4.useState)({});
+  const [showSlash, setShowSlash] = (0, import_react4.useState)(false);
+  const [slashQuery, setSlashQuery] = (0, import_react4.useState)("");
+  const [showHistory, setShowHistory] = (0, import_react4.useState)(false);
+  const [showPinned, setShowPinned] = (0, import_react4.useState)(false);
+  const [contextWarning, setContextWarning] = (0, import_react4.useState)(false);
+  const endRef = (0, import_react4.useRef)(null);
+  const inputRef = (0, import_react4.useRef)(null);
   const PKEY = persistKey || "default";
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (messages.length > ts.length) {
       setTs((prev) => {
         const n = [...prev];
@@ -673,18 +837,18 @@ function ChatInner({
       });
     }
   }, [messages.length]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!persistKey || messages.length === 0) return;
     LS.save(`chat_${PKEY}`, { messages, ts: ts.map((t) => t?.toISOString() ?? null) });
   }, [messages, ts, persistKey]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!isLoading && messages.length >= 2) {
       const id = persistKey || "default";
       const title2 = messages[0]?.content?.slice(0, 50) || "Conversation";
       LS.save(`hist_${id}`, { id, title: title2, messages, savedAt: (/* @__PURE__ */ new Date()).toISOString() });
     }
   }, [isLoading, messages, persistKey]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!lastData) return;
     const chart = detectChartData(lastData);
     if (chart) {
@@ -695,11 +859,11 @@ function ChatInner({
       }
     }
   }, [lastData]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (contextAlert === "warning" || contextAlert === "force_compact") setContextWarning(true);
     else setContextWarning(false);
   }, [contextAlert]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const h = (e) => {
       const s = e.detail;
       if (s) {
@@ -710,13 +874,13 @@ function ChatInner({
     window.addEventListener("sa-followup", h);
     return () => window.removeEventListener("sa-followup", h);
   }, []);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 120);
   }, [open]);
-  const send = (0, import_react3.useCallback)((text) => {
+  const send = (0, import_react4.useCallback)((text) => {
     const t = (text || input).trim();
     if (!t || isLoading) return;
     setLastUserMsg(t);
@@ -726,7 +890,7 @@ function ChatInner({
     setSlashQuery("");
     sendMessage(t);
   }, [input, isLoading, sendMessage]);
-  const selectSlash = (0, import_react3.useCallback)((cmd) => {
+  const selectSlash = (0, import_react4.useCallback)((cmd) => {
     setInput(cmd.prompt);
     setShowSlash(false);
     setSlashQuery("");
@@ -771,7 +935,7 @@ function ChatInner({
       setInput(next < 0 ? "" : userMessages[userMessages.length - 1 - next] || "");
     }
   };
-  const handleReact = (0, import_react3.useCallback)((idx, r) => {
+  const handleReact = (0, import_react4.useCallback)((idx, r) => {
     setReactions((prev) => ({ ...prev, [idx]: prev[idx] === r ? void 0 : r }));
     onReaction?.(idx, r, messages[idx]?.content || "");
   }, [messages, onReaction]);
@@ -783,7 +947,7 @@ function ChatInner({
     });
   };
   const pinMsg = (i) => setPinnedMsgs((prev) => prev.includes(i) ? prev.filter((p) => p !== i) : [...prev, i]);
-  const newConversation = (0, import_react3.useCallback)(() => {
+  const newConversation = (0, import_react4.useCallback)(() => {
     if (persistKey) LS.del(`chat_${PKEY}`);
     setTs([]);
     setReactions({});
@@ -793,7 +957,7 @@ function ChatInner({
     setPinnedMsgs([]);
     reset();
   }, [reset, persistKey]);
-  const onResizeStart = (0, import_react3.useCallback)((e) => {
+  const onResizeStart = (0, import_react4.useCallback)((e) => {
     e.preventDefault();
     const startY = e.clientY;
     const startH = panelH;
@@ -999,14 +1163,119 @@ function SyncAgentChat({ config, ...props }) {
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ChatInner, { ...props });
 }
 
+// src/guest-identification-form.tsx
+var import_react5 = require("react");
+var import_js3 = require("@syncagent/js");
+var import_jsx_runtime3 = require("react/jsx-runtime");
+function GuestIdentificationForm({
+  onSubmit,
+  className,
+  config
+}) {
+  const [name, setName] = (0, import_react5.useState)("");
+  const [email, setEmail] = (0, import_react5.useState)("");
+  const [phone, setPhone] = (0, import_react5.useState)("");
+  const [errors, setErrors] = (0, import_react5.useState)({});
+  const title = config?.title ?? "Welcome";
+  const subtitle = config?.subtitle ?? "Please introduce yourself to get started";
+  const submitButtonText = config?.submitButtonText ?? "Start Chat";
+  const namePlaceholder = config?.namePlaceholder ?? "Your name";
+  const emailPlaceholder = config?.emailPlaceholder ?? "Your email";
+  const phonePlaceholder = config?.phonePlaceholder ?? "Your phone (optional)";
+  const handleSubmit = (0, import_react5.useCallback)(
+    (e) => {
+      e.preventDefault();
+      const validation = (0, import_js3.validateGuestForm)({ name, email, phone: phone || void 0 });
+      if (!validation.valid) {
+        setErrors(validation.errors);
+        return;
+      }
+      setErrors({});
+      const guestId = (0, import_js3.generateGuestIdentifier)(email);
+      const identity = {
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim() || null,
+        guestId
+      };
+      onSubmit(identity);
+    },
+    [name, email, phone, onSubmit]
+  );
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+    "form",
+    {
+      onSubmit: handleSubmit,
+      className,
+      noValidate: true,
+      "aria-label": "Guest identification form",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("h2", { children: title }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { children: subtitle }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("label", { htmlFor: "guest-name", children: "Name" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "input",
+            {
+              id: "guest-name",
+              type: "text",
+              required: true,
+              value: name,
+              onChange: (e) => setName(e.target.value),
+              placeholder: namePlaceholder,
+              "aria-invalid": !!errors.name,
+              "aria-describedby": errors.name ? "guest-name-error" : void 0
+            }
+          ),
+          errors.name && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { id: "guest-name-error", role: "alert", children: errors.name })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("label", { htmlFor: "guest-email", children: "Email" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "input",
+            {
+              id: "guest-email",
+              type: "email",
+              required: true,
+              value: email,
+              onChange: (e) => setEmail(e.target.value),
+              placeholder: emailPlaceholder,
+              "aria-invalid": !!errors.email,
+              "aria-describedby": errors.email ? "guest-email-error" : void 0
+            }
+          ),
+          errors.email && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { id: "guest-email-error", role: "alert", children: errors.email })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("label", { htmlFor: "guest-phone", children: "Phone" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "input",
+            {
+              id: "guest-phone",
+              type: "tel",
+              value: phone,
+              onChange: (e) => setPhone(e.target.value),
+              placeholder: phonePlaceholder
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { type: "submit", children: submitButtonText })
+      ]
+    }
+  );
+}
+
 // src/index.ts
-var import_js2 = require("@syncagent/js");
+var import_js4 = require("@syncagent/js");
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  GuestIdentificationForm,
   SyncAgentChat,
   SyncAgentClient,
   SyncAgentProvider,
   detectPageContext,
+  useCustomerChat,
+  useDualChat,
   useSyncAgent,
   useSyncAgentClient
 });

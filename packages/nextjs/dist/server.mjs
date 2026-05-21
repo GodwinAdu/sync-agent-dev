@@ -15,7 +15,34 @@ function createServerConfigFromEnv(overrides) {
   if (!connectionString && !overrides?.toolsOnly) throw new Error("@syncagent/nextjs: Set DATABASE_URL environment variable (or set toolsOnly: true)");
   return createServerConfig({ apiKey, connectionString, ...overrides });
 }
+function createCustomerServerConfig(options) {
+  if (!options.externalUserId) {
+    throw new Error("@syncagent/nextjs: externalUserId is required for customer mode");
+  }
+  return createServerConfig({ ...options, customerMode: true });
+}
+function createDualServerConfig(options) {
+  if (!options.apiKey) {
+    throw new Error("@syncagent/nextjs: apiKey is required");
+  }
+  if (!options.externalUserId) {
+    throw new Error("@syncagent/nextjs: externalUserId is required for dual mode");
+  }
+  if (!options.connectionString && !options.toolsOnly) {
+    throw new Error("@syncagent/nextjs: connectionString is required (or set toolsOnly: true)");
+  }
+  const { externalUserId, ...shared } = options;
+  const db = createServerConfig(shared);
+  const support = createServerConfig({
+    ...shared,
+    customerMode: true,
+    externalUserId
+  });
+  return { db, support };
+}
 export {
+  createCustomerServerConfig,
+  createDualServerConfig,
   createServerConfig,
   createServerConfigFromEnv
 };

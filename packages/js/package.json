@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/js",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "SyncAgent JavaScript SDK — AI database agent for any app",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -25,11 +25,17 @@
   },
   "typesVersions": {
     "*": {
-      ".": ["./dist/index.d.ts"],
-      "*": ["./dist/index.d.ts"]
+      ".": [
+        "./dist/index.d.ts"
+      ],
+      "*": [
+        "./dist/index.d.ts"
+      ]
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch"
@@ -39,5 +45,12 @@
     "typescript": "^5.8.3"
   },
   "license": "MIT",
-  "keywords": ["syncagent", "ai", "database", "agent", "sdk", "chat"]
+  "keywords": [
+    "syncagent",
+    "ai",
+    "database",
+    "agent",
+    "sdk",
+    "chat"
+  ]
 }

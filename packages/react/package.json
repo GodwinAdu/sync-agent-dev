@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/react",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "SyncAgent React SDK — AI database chat widget & hooks",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -25,11 +25,17 @@
   },
   "typesVersions": {
     "*": {
-      ".": ["./dist/index.d.ts"],
-      "*": ["./dist/index.d.ts"]
+      ".": [
+        "./dist/index.d.ts"
+      ],
+      "*": [
+        "./dist/index.d.ts"
+      ]
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch"
@@ -49,5 +55,13 @@
     "typescript": "^5.8.3"
   },
   "license": "MIT",
-  "keywords": ["syncagent", "ai", "database", "agent", "react", "chat", "widget"]
+  "keywords": [
+    "syncagent",
+    "ai",
+    "database",
+    "agent",
+    "react",
+    "chat",
+    "widget"
+  ]
 }

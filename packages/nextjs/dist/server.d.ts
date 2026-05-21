@@ -53,5 +53,61 @@ declare function createServerConfig(options: ServerConfigOptions): SyncAgentConf
  * });
  */
 declare function createServerConfigFromEnv(overrides?: Partial<ServerConfigOptions>): SyncAgentConfig;
+/**
+ * Create a SyncAgent config for customer agent mode on the server.
+ * Convenience wrapper that sets customerMode: true and validates externalUserId.
+ *
+ * @example
+ * // app/support/page.tsx (Server Component)
+ * import { createCustomerServerConfig } from "@syncagent/nextjs/server";
+ * import { useCustomerChat } from "@syncagent/nextjs";
+ *
+ * export default async function SupportPage() {
+ *   const session = await getSession();
+ *   const config = createCustomerServerConfig({
+ *     apiKey: process.env.SYNCAGENT_KEY!,
+ *     connectionString: process.env.DATABASE_URL!,
+ *     externalUserId: session.user.id,
+ *     filter: { organizationId: session.user.orgId },
+ *   });
+ *   return <CustomerWidget config={config} />;
+ * }
+ */
+declare function createCustomerServerConfig(options: ServerConfigOptions & {
+    externalUserId: string;
+}): SyncAgentConfig;
+/**
+ * Return type for createDualServerConfig().
+ * Contains separate configs for database agent mode and customer agent mode.
+ */
+interface DualServerConfig {
+    /** Config for database agent mode — no customerMode set */
+    db: SyncAgentConfig;
+    /** Config for customer agent mode — customerMode: true with externalUserId */
+    support: SyncAgentConfig;
+}
+/**
+ * Create a unified server config for both database agent and customer agent modes.
+ * Returns two configs: one for DB queries and one for customer support,
+ * both derived from the same base options.
+ *
+ * @example
+ * // app/dashboard/page.tsx (Server Component)
+ * import { createDualServerConfig } from "@syncagent/nextjs/server";
+ *
+ * export default async function Page() {
+ *   const session = await getSession();
+ *   const { db, support } = createDualServerConfig({
+ *     apiKey: process.env.SYNCAGENT_KEY!,
+ *     connectionString: process.env.DATABASE_URL!,
+ *     externalUserId: session.user.id,
+ *     filter: { organizationId: session.user.orgId },
+ *   });
+ *   return <DualChat dbConfig={db} supportConfig={support} />;
+ * }
+ */
+declare function createDualServerConfig(options: ServerConfigOptions & {
+    externalUserId: string;
+}): DualServerConfig;
 
-export { type ServerConfigOptions, createServerConfig, createServerConfigFromEnv };
+export { type DualServerConfig, type ServerConfigOptions, createCustomerServerConfig, createDualServerConfig, createServerConfig, createServerConfigFromEnv };

@@ -1,7 +1,13 @@
 export { SyncAgentClient } from "./client";
 export { detectPageContext } from "./context";
+export { GuestIdentificationRequiredError } from "./guest-identification-error";
+export { generateGuestIdentifier } from "./guest-identifier";
+export { GuestStorageManager } from "./guest-storage";
+export { validateName, validateEmail, validateGuestForm } from "./guest-validation";
 export type {
   SyncAgentConfig,
+  DualClientConfig,
+  DualClient,
   Message,
   ChatOptions,
   ChatResult,
@@ -10,4 +16,12 @@ export type {
   ToolDefinition,
   ToolParameter,
   ToolData,
+  CustomerChatResult,
+  CustomerChatOptions,
+  DualChatReturn,
+  DualChatOptions,
+  UnifiedConfig,
+  GuestIdentity,
+  GuestFormConfig,
+  FieldValidationResult,
 } from "./types";

@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/vue",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "SyncAgent Vue 3 SDK — composables and chat component",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -18,7 +18,9 @@
       "require": "./dist/index.cjs"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch"
@@ -36,5 +38,13 @@
     "vue": "^3.5.0"
   },
   "license": "MIT",
-  "keywords": ["syncagent", "vue", "vue3", "ai", "database", "agent", "composable"]
+  "keywords": [
+    "syncagent",
+    "vue",
+    "vue3",
+    "ai",
+    "database",
+    "agent",
+    "composable"
+  ]
 }

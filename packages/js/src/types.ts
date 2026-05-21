@@ -11,10 +11,105 @@ export interface ToolDefinition {
   execute: (args: Record<string, any>) => any | Promise<any>;
 }
 
+export interface CustomerChatResult {
+  conversationId: string;
+  response: string;
+  escalated: boolean;
+  autoReply: boolean;
+  flowActive: boolean;
+  resolved: boolean;
+  welcomeMessage?: string;
+  sources?: any[];
+  flowSession?: { flowId: string; currentNodeId: string };
+}
+
+/** Guest identity data collected from the identification form */
+export interface GuestIdentity {
+  name: string;
+  email: string;
+  phone: string | null;
+  /** The generated guest_XXXX identifier */
+  guestId: string;
+}
+
+/** Configuration for the guest identification form */
+export interface GuestFormConfig {
+  /** Custom title text (default: "Welcome") */
+  title?: string;
+  /** Custom subtitle text (default: "Please introduce yourself to get started") */
+  subtitle?: string;
+  /** Custom submit button text (default: "Start Chat") */
+  submitButtonText?: string;
+  /** Placeholder for name field */
+  namePlaceholder?: string;
+  /** Placeholder for email field */
+  emailPlaceholder?: string;
+  /** Placeholder for phone field */
+  phonePlaceholder?: string;
+  /** Custom CSS class applied to the form container */
+  className?: string;
+  /** Called after successful form submission with the guest identity */
+  onSubmit?: (identity: GuestIdentity) => void;
+}
+
+/** Validation result for a single field */
+export interface FieldValidationResult {
+  valid: boolean;
+  error?: string;
+}
+
+export interface CustomerChatOptions {
+  /** Existing conversation ID to continue */
+  conversationId?: string;
+  /** Additional metadata to store on the conversation */
+  metadata?: Record<string, any>;
+  /** Called when the conversation is escalated to a human agent */
+  onEscalated?: () => void;
+  /** Called when the conversation is resolved */
+  onResolved?: (conversationId: string) => void;
+  /** Called when a guest completes identification (JS-only usage) */
+  onGuestIdentified?: (identity: GuestIdentity) => void;
+}
+
+/**
+ * Shared config for `SyncAgentClient.createDual()`.
+ * Omits `customerMode` since both modes are created automatically.
+ */
+export interface DualClientConfig {
+  apiKey: string;
+  connectionString: string;
+  /** Customer identifier — scopes customer agent conversations to this user. Required. */
+  externalUserId: string;
+  baseUrl?: string;
+  filter?: Record<string, any>;
+  operations?: ("read" | "create" | "update" | "delete")[];
+  tools?: Record<string, ToolDefinition>;
+  toolsOnly?: boolean;
+  autoDetectPage?: boolean;
+  systemInstruction?: string;
+  confirmWrites?: boolean;
+  language?: string;
+  maxResults?: number;
+  sensitiveFields?: string[];
+  onBeforeToolCall?: (toolName: string, args: Record<string, any>) => boolean | Promise<boolean>;
+  onAfterToolCall?: (toolName: string, args: Record<string, any>, result: any) => void | Promise<void>;
+}
+
+export interface DualClient {
+  /** Database agent — for internal/admin use. Calls `chat()` for direct DB access. */
+  db: import("./client").SyncAgentClient;
+  /** Customer agent — for end-user support. Calls `customerChat()` for the support pipeline. */
+  support: import("./client").SyncAgentClient;
+}
+
 export interface SyncAgentConfig {
   apiKey: string;
   /** Your database connection string — sent at runtime, never stored on SyncAgent servers. Optional when toolsOnly is true. */
   connectionString?: string;
+  /** Enable customer agent mode. Routes messages through the customer support pipeline instead of direct DB agent. */
+  customerMode?: boolean;
+  /** Customer identifier for multi-tenant scoping. Required when customerMode is true. */
+  externalUserId?: string;
   /** Custom tools the AI agent can call — executed client-side in your app */
   tools?: Record<string, ToolDefinition>;
   /**
@@ -131,6 +226,11 @@ export interface SyncAgentConfig {
    * }
    */
   onAfterToolCall?: (toolName: string, args: Record<string, any>, result: any) => void | Promise<void>;
+  /**
+   * Configuration for the guest identification form.
+   * Only used when customerMode is true and no externalUserId is provided.
+   */
+  guestForm?: GuestFormConfig;
 }
 
 export interface Message {
@@ -182,3 +282,40 @@ export interface CollectionSchema {
   fields: SchemaField[];
   documentCount?: number;
 }
+
+/** Return type for the React useDualChat() hook and framework equivalents */
+export interface DualChatReturn {
+  db: {
+    messages: Message[];
+    isLoading: boolean;
+    error: Error | null;
+    status: { step: string; label: string } | null;
+    lastData: ToolData | null;
+    sendMessage: (content: string) => Promise<void>;
+    stop: () => void;
+    reset: () => void;
+  };
+  support: {
+    messages: Message[];
+    conversationId: string | null;
+    isLoading: boolean;
+    isEscalated: boolean;
+    isResolved: boolean;
+    error: Error | null;
+    welcomeMessage: string | null;
+    sendMessage: (content: string, metadata?: Record<string, any>) => Promise<void>;
+    rateConversation: (rating: number) => Promise<void>;
+    reset: () => void;
+  };
+}
+
+/** Options for useDualChat() hook/composable */
+export interface DualChatOptions {
+  context?: Record<string, any>;
+  onData?: (data: ToolData) => void;
+  onEscalated?: () => void;
+  onResolved?: (conversationId: string) => void;
+}
+
+/** Config type alias for unified client (SyncAgentConfig with externalUserId required) */
+export type UnifiedConfig = SyncAgentConfig & { externalUserId: string };

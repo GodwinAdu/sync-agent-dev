@@ -9,10 +9,101 @@ interface ToolDefinition {
     inputSchema: Record<string, ToolParameter>;
     execute: (args: Record<string, any>) => any | Promise<any>;
 }
+interface CustomerChatResult {
+    conversationId: string;
+    response: string;
+    escalated: boolean;
+    autoReply: boolean;
+    flowActive: boolean;
+    resolved: boolean;
+    welcomeMessage?: string;
+    sources?: any[];
+    flowSession?: {
+        flowId: string;
+        currentNodeId: string;
+    };
+}
+/** Guest identity data collected from the identification form */
+interface GuestIdentity {
+    name: string;
+    email: string;
+    phone: string | null;
+    /** The generated guest_XXXX identifier */
+    guestId: string;
+}
+/** Configuration for the guest identification form */
+interface GuestFormConfig {
+    /** Custom title text (default: "Welcome") */
+    title?: string;
+    /** Custom subtitle text (default: "Please introduce yourself to get started") */
+    subtitle?: string;
+    /** Custom submit button text (default: "Start Chat") */
+    submitButtonText?: string;
+    /** Placeholder for name field */
+    namePlaceholder?: string;
+    /** Placeholder for email field */
+    emailPlaceholder?: string;
+    /** Placeholder for phone field */
+    phonePlaceholder?: string;
+    /** Custom CSS class applied to the form container */
+    className?: string;
+    /** Called after successful form submission with the guest identity */
+    onSubmit?: (identity: GuestIdentity) => void;
+}
+/** Validation result for a single field */
+interface FieldValidationResult {
+    valid: boolean;
+    error?: string;
+}
+interface CustomerChatOptions {
+    /** Existing conversation ID to continue */
+    conversationId?: string;
+    /** Additional metadata to store on the conversation */
+    metadata?: Record<string, any>;
+    /** Called when the conversation is escalated to a human agent */
+    onEscalated?: () => void;
+    /** Called when the conversation is resolved */
+    onResolved?: (conversationId: string) => void;
+    /** Called when a guest completes identification (JS-only usage) */
+    onGuestIdentified?: (identity: GuestIdentity) => void;
+}
+/**
+ * Shared config for `SyncAgentClient.createDual()`.
+ * Omits `customerMode` since both modes are created automatically.
+ */
+interface DualClientConfig {
+    apiKey: string;
+    connectionString: string;
+    /** Customer identifier — scopes customer agent conversations to this user. Required. */
+    externalUserId: string;
+    baseUrl?: string;
+    filter?: Record<string, any>;
+    operations?: ("read" | "create" | "update" | "delete")[];
+    tools?: Record<string, ToolDefinition>;
+    toolsOnly?: boolean;
+    autoDetectPage?: boolean;
+    systemInstruction?: string;
+    confirmWrites?: boolean;
+    language?: string;
+    maxResults?: number;
+    sensitiveFields?: string[];
+    onBeforeToolCall?: (toolName: string, args: Record<string, any>) => boolean | Promise<boolean>;
+    onAfterToolCall?: (toolName: string, args: Record<string, any>, result: any) => void | Promise<void>;
+}
+interface DualClient {
+    /** Database agent — for internal/admin use. Calls `chat()` for direct DB access. */
+    db: SyncAgentClient;
+    /** Customer agent — for end-user support. Calls `customerChat()` for the support pipeline. */
+    support: SyncAgentClient;
+}
 interface SyncAgentConfig {
     apiKey: string;
     /** Your database connection string — sent at runtime, never stored on SyncAgent servers. Optional when toolsOnly is true. */
     connectionString?: string;
+    /** Enable customer agent mode. Routes messages through the customer support pipeline instead of direct DB agent. */
+    customerMode?: boolean;
+    /** Customer identifier for multi-tenant scoping. Required when customerMode is true. */
+    externalUserId?: string;
     /** Custom tools the AI agent can call — executed client-side in your app */
     tools?: Record<string, ToolDefinition>;
     /**
@@ -129,6 +220,11 @@ interface SyncAgentConfig {
      * }
      */
     onAfterToolCall?: (toolName: string, args: Record<string, any>, result: any) => void | Promise<void>;
+    /**
+     * Configuration for the guest identification form.
+     * Only used when customerMode is true and no externalUserId is provided.
+     */
+    guestForm?: GuestFormConfig;
 }
 interface Message {
     role: "user" | "assistant";
@@ -177,6 +273,45 @@ interface CollectionSchema {
     fields: SchemaField[];
     documentCount?: number;
 }
+/** Return type for the React useDualChat() hook and framework equivalents */
+interface DualChatReturn {
+    db: {
+        messages: Message[];
+        isLoading: boolean;
+        error: Error | null;
+        status: {
+            step: string;
+            label: string;
+        } | null;
+        lastData: ToolData | null;
+        sendMessage: (content: string) => Promise<void>;
+        stop: () => void;
+        reset: () => void;
+    };
+    support: {
+        messages: Message[];
+        conversationId: string | null;
+        isLoading: boolean;
+        isEscalated: boolean;
+        isResolved: boolean;
+        error: Error | null;
+        welcomeMessage: string | null;
+        sendMessage: (content: string, metadata?: Record<string, any>) => Promise<void>;
+        rateConversation: (rating: number) => Promise<void>;
+        reset: () => void;
+    };
+}
+/** Options for useDualChat() hook/composable */
+interface DualChatOptions {
+    context?: Record<string, any>;
+    onData?: (data: ToolData) => void;
+    onEscalated?: () => void;
+    onResolved?: (conversationId: string) => void;
+}
+/** Config type alias for unified client (SyncAgentConfig with externalUserId required) */
+type UnifiedConfig = SyncAgentConfig & {
+    externalUserId: string;
+};
 
 declare class SyncAgentClient {
     private apiKey;
@@ -194,6 +329,10 @@ declare class SyncAgentClient {
     private sensitiveFields;
     private onBeforeToolCall;
     private onAfterToolCall;
+    private customerMode;
+    private externalUserId;
+    private guestStorage;
+    private guestFormConfig;
     constructor(config: SyncAgentConfig);
     private validateConnectionString;
     private headers;
@@ -205,6 +344,54 @@ declare class SyncAgentClient {
     }): Promise<ChatResult>;
     private chatLoop;
     getSchema(): Promise<CollectionSchema[]>;
+    /**
+     * Send a message in customer agent mode.
+     * Routes through the customer support pipeline (persona → flow → KB → escalation → AI).
+     *
+     * When no externalUserId is configured (guest mode):
+     * - Checks GuestStorageManager for a previously stored identity
+     * - If found, uses the stored guestId as externalUserId
+     * - If not found, throws GuestIdentificationRequiredError (caught by framework layers to show form)
+     */
+    customerChat(message: string, options?: CustomerChatOptions): Promise<CustomerChatResult>;
+    /**
+     * Submit a satisfaction rating (1-5) for a resolved conversation.
+     */
+    rateConversation(conversationId: string, rating: number): Promise<void>;
+    /**
+     * Set guest identity after form completion.
+     * Persists the identity to storage and sets the externalUserId for subsequent API calls.
+     * Called by framework layers (React hook, etc.) after the guest identification form is submitted.
+     */
+    setGuestIdentity(identity: GuestIdentity): void;
+    /**
+     * Get the current guest identity from storage.
+     * Returns null if no guest identity has been stored.
+     */
+    getGuestIdentity(): GuestIdentity | null;
+    /**
+     * Get the guest form configuration provided at client construction.
+     * Returns undefined if no guestForm config was provided.
+     */
+    getGuestFormConfig(): GuestFormConfig | undefined;
+    /**
+     * Create both a database agent and a customer agent from a single config.
+     * Convenience factory for apps that serve both internal users and end-customers.
+     *
+     * @example
+     * const { db, support } = SyncAgentClient.createDual({
+     *   apiKey: "sa_your_key",
+     *   connectionString: "postgresql://...",
+     *   externalUserId: currentUser.id,
+     * });
+     *
+     * // Admin: direct database queries
+     * const result = await db.chat([{ role: "user", content: "Show all orders" }]);
+     *
+     * // Customer: support pipeline
+     * const reply = await support.customerChat("I need help with my order");
+     */
+    static createDual(config: DualClientConfig): DualClient;
 }
 
 /**
@@ -220,4 +407,66 @@ declare class SyncAgentClient {
  */
 declare function detectPageContext(): Record<string, any>;
 
-export { type ChatOptions, type ChatResult, type CollectionSchema, type Message, type SchemaField, SyncAgentClient, type SyncAgentConfig, type ToolData, type ToolDefinition, type ToolParameter, detectPageContext };
+/**
+ * Thrown when customerChat() is called without guest identification in guest mode.
+ * Framework layers catch this error to display the guest identification form.
+ */
+declare class GuestIdentificationRequiredError extends Error {
+    constructor();
+}
+
+/**
+ * Generate a deterministic guest identifier from an email address.
+ *
+ * Applies FNV-1a 32-bit hash to the lowercase-trimmed email and returns
+ * a string in the format: "guest_" + hex hash.
+ *
+ * This is a pure function with no side effects.
+ *
+ * @param email - The guest's email address
+ * @returns A deterministic identifier string prefixed with "guest_"
+ */
+declare function generateGuestIdentifier(email: string): string;
+
+/**
+ * Manages persistence of guest identity data.
+ * Uses localStorage when available, falls back to in-memory storage
+ * for private browsing or quota-exceeded scenarios.
+ */
+declare class GuestStorageManager {
+    private memoryFallback;
+    private storageAvailable;
+    constructor();
+    /** Check if localStorage is available and writable */
+    private checkStorageAvailability;
+    /** Retrieve stored guest identity, returns null if not found or corrupted */
+    get(): GuestIdentity | null;
+    /** Store guest identity, falls back to memory if localStorage unavailable */
+    set(identity: GuestIdentity): void;
+    /** Clear stored identity from both localStorage and memory fallback */
+    clear(): void;
+}
+
+/**
+ * Validate name: must contain at least one non-whitespace character.
+ */
+declare function validateName(name: string): FieldValidationResult;
+/**
+ * Validate email: must match local@domain.tld pattern.
+ * Requires non-empty local part, @ symbol, non-empty domain, dot, and non-empty TLD.
+ */
+declare function validateEmail(email: string): FieldValidationResult;
+/**
+ * Validate the complete guest form submission.
+ * Returns an object with `valid` boolean and `errors` record mapping field names to error messages.
+ */
+declare function validateGuestForm(data: {
+    name: string;
+    email: string;
+    phone?: string;
+}): {
+    valid: boolean;
+    errors: Record<string, string>;
+};
+
+export { type ChatOptions, type ChatResult, type CollectionSchema, type CustomerChatOptions, type CustomerChatResult, type DualChatOptions, type DualChatReturn, type DualClient, type DualClientConfig, type FieldValidationResult, type GuestFormConfig, GuestIdentificationRequiredError, type GuestIdentity, GuestStorageManager, type Message, type SchemaField, SyncAgentClient, type SyncAgentConfig, type ToolData, type ToolDefinition, type ToolParameter, type UnifiedConfig, detectPageContext, generateGuestIdentifier, validateEmail, validateGuestForm, validateName };

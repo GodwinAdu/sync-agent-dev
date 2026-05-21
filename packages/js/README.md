@@ -234,6 +234,388 @@ const agent = new SyncAgentClient({
 });
 ```
 
+## Customer Agent Mode
+
+Route messages through the customer support pipeline — with persona, knowledge base, conversation flows, escalation, and AI fallback — instead of the direct database agent.
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  externalUserId: "customer_123",
+});
+```
+
+> **Note:** `customerMode` is automatically enabled when `externalUserId` is provided. You do not need to set `customerMode: true` explicitly.
+
+### Configuration
+
+| Option | Type | Required | Description |
+|--------|------|----------|-------------|
+| `customerMode` | `boolean` | — | Enable customer agent mode. Routes messages through the customer support pipeline. |
+| `externalUserId` | `string` | — | Customer identifier for multi-tenant scoping. When provided, `customerMode` is automatically enabled and both `chat()` and `customerChat()` become available on the same instance. |
+
+### `client.customerChat(message, options?)`
+
+Send a message through the customer support pipeline.
+
+**Error:** Throws `"SyncAgent: customerChat() requires externalUserId in config (or customerMode: true)"` if called without `externalUserId` in the client config.
+
+```typescript
+const result = await client.customerChat("How do I reset my password?", {
+  conversationId: "conv_abc123",
+  metadata: { page: "/settings" },
+  onEscalated: () => console.log("Escalated to human agent"),
+  onResolved: (id) => console.log(`Conversation ${id} resolved`),
+});
+```
+
+**Parameters**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `message` | `string` | ✅ | The customer's message |
+| `options` | `CustomerChatOptions` | — | Optional configuration (see below) |
+
+**Returns** `Promise<CustomerChatResult>`
+
+#### `CustomerChatOptions`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `conversationId` | `string` | Existing conversation ID to continue |
+| `metadata` | `Record<string, any>` | Additional metadata to store on the conversation |
+| `onEscalated` | `() => void` | Called when the conversation is escalated to a human agent |
+| `onResolved` | `(conversationId: string) => void` | Called when the conversation is resolved |
+
+#### `CustomerChatResult`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `conversationId` | `string` | The conversation ID (new or existing) |
+| `response` | `string` | The agent's reply text |
+| `escalated` | `boolean` | Whether the conversation was escalated to a human agent |
+| `autoReply` | `boolean` | Whether this was an automatic reply (e.g. welcome message) |
+| `flowActive` | `boolean` | Whether a conversation flow is currently active |
+| `resolved` | `boolean` | Whether the conversation has been resolved |
+| `welcomeMessage` | `string \| undefined` | Welcome message if this is a new conversation |
+| `sources` | `any[] \| undefined` | Knowledge base sources used to generate the response |
+| `flowSession` | `{ flowId: string; currentNodeId: string } \| undefined` | Active flow session state |
+
+### `client.rateConversation(conversationId, rating)`
+
+Submit a satisfaction rating for a completed conversation.
+
+**Error:** Throws `"SyncAgent: rateConversation() requires externalUserId in config"` if called without `externalUserId` in the client config.
+
+```typescript
+await client.rateConversation("conv_abc123", 5);
+```
+
+**Parameters**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `conversationId` | `string` | ✅ | The conversation ID to rate |
+| `rating` | `number` | ✅ | Integer between 1 and 5 |
+
+**Validation rules:**
+- `conversationId` must be a non-empty string
+- `rating` must be an integer between 1 and 5 (inclusive)
+- Throws an error if validation fails
+
+**Returns** `Promise<void>`
+
+### Conversation Flows
+
+When a customer's message matches a configured flow's trigger phrases, the agent enters a **conversation flow** — a scripted branching path that guides the customer through a series of decision points, responses, and terminal actions (resolve or escalate).
+
+You can detect an active flow by checking the `flowActive` and `flowSession` fields in the `CustomerChatResult` response:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `flowActive` | `boolean` | `true` when the conversation is currently inside a flow |
+| `flowSession` | `{ flowId: string; currentNodeId: string } \| undefined` | Identifies which flow and node the conversation is on |
+
+#### Detecting and Handling Active Flows
+
+```typescript
+const result = await client.customerChat("I want to check my order status");
+
+if (result.flowActive && result.flowSession) {
+  console.log(`Flow active: ${result.flowSession.flowId}`);
+  console.log(`Current node: ${result.flowSession.currentNodeId}`);
+
+  // The response contains the current node's content (e.g. decision options)
+  console.log(result.response);
+  // Example: "How would you like to check your order?\n1. By order number\n2. By email address"
+
+  // Present the options to the user in your UI, then send their choice
+  // as the next message to continue the flow:
+  const followUp = await client.customerChat("By order number", {
+    conversationId: result.conversationId,
+  });
+
+  // Check if the flow is still active or has reached a terminal node
+  if (!followUp.flowActive) {
+    console.log("Flow completed");
+  }
+}
+```
+
+When `flowActive` is `false`, the conversation is handled by the standard AI agent (persona, knowledge base, or escalation). Flows take priority over the AI agent when a trigger phrase matches.
+
+### `SyncAgentClient.createDual(config)`
+
+> ⚠️ **Deprecated:** `createDual()` will be removed in a future major version. Use the unified `SyncAgentClient` constructor instead — pass `externalUserId` directly to enable both modes on a single instance.
+
+Create both a database agent and a customer agent from a single config. Useful for apps that serve both internal users (admins) and end-customers from the same codebase.
+
+**Legacy pattern (deprecated):**
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+const { db, support } = SyncAgentClient.createDual({
+  apiKey: "sa_your_api_key",
+  connectionString: "postgresql://user:pass@host:5432/mydb",
+  externalUserId: currentUser.id,
+});
+
+// Admin: direct database queries
+const result = await db.chat([{ role: "user", content: "Show all overdue invoices" }]);
+
+// Customer: support pipeline (persona, flows, KB, escalation)
+const reply = await support.customerChat("I need help with my order");
+await support.rateConversation(reply.conversationId, 5);
+```
+
+#### Migration
+
+**Before** — using `createDual()`:
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+const { db, support } = SyncAgentClient.createDual({
+  apiKey: "sa_your_api_key",
+  connectionString: "postgresql://user:pass@host:5432/mydb",
+  externalUserId: "customer_123",
+});
+
+const dbResult = await db.chat([{ role: "user", content: "Show all overdue invoices" }]);
+const supportResult = await support.customerChat("I need help with my order");
+```
+
+**After** — unified constructor:
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  connectionString: "postgresql://user:pass@host:5432/mydb",
+  externalUserId: "customer_123",
+});
+
+const dbResult = await client.chat([{ role: "user", content: "Show all overdue invoices" }]);
+const supportResult = await client.customerChat("I need help with my order");
+```
+
+**Parameters**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `config` | `DualClientConfig` | ✅ | Shared configuration for both clients |
+
+#### `DualClientConfig`
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `apiKey` | `string` | ✅ | Your SyncAgent API key |
+| `connectionString` | `string` | ✅ | Database connection string |
+| `externalUserId` | `string` | ✅ | Customer identifier — scopes customer agent conversations |
+| `baseUrl` | `string` | — | Override API base URL |
+| `filter` | `Record<string, any>` | — | Mandatory query filter for multi-tenant scoping |
+| `operations` | `string[]` | — | Restrict allowed operations (read, create, update, delete) |
+| `tools` | `Record<string, ToolDefinition>` | — | Custom tools for the database agent |
+| `systemInstruction` | `string` | — | Custom system prompt |
+| `language` | `string` | — | Response language |
+
+**Returns** `{ db: SyncAgentClient, support: SyncAgentClient }`
+
+- `db` — Database agent instance (`customerMode: false`). Use `db.chat()` for direct DB queries.
+- `support` — Customer agent instance (`customerMode: true`). Use `support.customerChat()` for the support pipeline.
+
+## Guest Identification
+
+When using Customer Agent Mode without an `externalUserId`, the SDK supports a guest identification flow. Guests provide their name and email before chatting, and their identity is persisted to localStorage for returning visits.
+
+### Client Methods
+
+#### `client.getGuestIdentity()`
+
+Returns the stored guest identity, or `null` if no identity has been saved.
+
+```typescript
+const identity = client.getGuestIdentity();
+// GuestIdentity | null
+```
+
+#### `client.setGuestIdentity(identity)`
+
+Persists a guest identity to localStorage and sets the `externalUserId` for subsequent API calls.
+
+```typescript
+import { generateGuestIdentifier } from "@syncagent/js";
+
+client.setGuestIdentity({
+  name: "Jane Doe",
+  email: "jane@example.com",
+  phone: null,
+  guestId: generateGuestIdentifier("jane@example.com"),
+});
+```
+
+#### `client.getGuestFormConfig()`
+
+Returns the `GuestFormConfig` passed at construction (via the `guestForm` option), or `undefined` if none was provided.
+
+```typescript
+const formConfig = client.getGuestFormConfig();
+// GuestFormConfig | undefined
+```
+
+### `onGuestIdentified` Callback
+
+Use the `onGuestIdentified` callback in `CustomerChatOptions` to react when a guest completes identification:
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  customerMode: true,
+  guestForm: {
+    title: "Hi there!",
+    subtitle: "Tell us who you are to get started",
+    submitButtonText: "Begin Chat",
+  },
+});
+
+const result = await client.customerChat("Hello", {
+  onGuestIdentified: (identity) => {
+    console.log(`Guest identified: ${identity.name} (${identity.guestId})`);
+  },
+});
+```
+
+### Utility Functions
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `validateName` | `(name: string) => FieldValidationResult` | Validates that name contains at least one non-whitespace character |
+| `validateEmail` | `(email: string) => FieldValidationResult` | Validates email matches `local@domain.tld` pattern |
+| `validateGuestForm` | `(data: { name, email, phone? }) => { valid: boolean; errors: Record<string, string> }` | Validates the complete guest form submission |
+| `generateGuestIdentifier` | `(email: string) => string` | Generates a deterministic `guest_`-prefixed ID from the email (FNV-1a hash) |
+
+```typescript
+import {
+  validateName,
+  validateEmail,
+  validateGuestForm,
+  generateGuestIdentifier,
+} from "@syncagent/js";
+
+// Individual field validation
+const nameResult = validateName("Jane");
+// { valid: true }
+
+const emailResult = validateEmail("not-an-email");
+// { valid: false, error: "Please enter a valid email address" }
+
+// Full form validation
+const formResult = validateGuestForm({
+  name: "Jane Doe",
+  email: "jane@example.com",
+  phone: "+1234567890",
+});
+// { valid: true, errors: {} }
+
+// Generate a deterministic guest ID
+const guestId = generateGuestIdentifier("jane@example.com");
+// "guest_a1b2c3d4"
+```
+
+### Types
+
+```typescript
+import type {
+  GuestIdentity,
+  GuestFormConfig,
+  FieldValidationResult,
+} from "@syncagent/js";
+```
+
+#### `GuestIdentity`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `string` | Guest's display name |
+| `email` | `string` | Guest's email address |
+| `phone` | `string \| null` | Optional phone number |
+| `guestId` | `string` | Deterministic identifier (`guest_` + FNV-1a hex hash of email) |
+
+#### `GuestFormConfig`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `title` | `string` | `"Welcome"` | Form heading text |
+| `subtitle` | `string` | `"Please introduce yourself to get started"` | Form description text |
+| `submitButtonText` | `string` | `"Start Chat"` | Submit button label |
+| `namePlaceholder` | `string` | — | Placeholder for the name input |
+| `emailPlaceholder` | `string` | — | Placeholder for the email input |
+| `phonePlaceholder` | `string` | — | Placeholder for the phone input |
+| `className` | `string` | — | Custom CSS class for the form container |
+| `onSubmit` | `(identity: GuestIdentity) => void` | — | Called after successful form submission |
+
+#### `FieldValidationResult`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `valid` | `boolean` | Whether the field passed validation |
+| `error` | `string \| undefined` | Error message if validation failed |
+
+## Unified Dual Mode
+
+By passing `externalUserId` to the `SyncAgentClient` constructor alongside your `connectionString`, both `chat()` and `customerChat()` become available on the same instance — no need to call `createDual()` or manage separate clients.
+
+This is the simplest way to build apps that serve both internal (admin/database) and customer-facing use cases from a single client.
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  connectionString: process.env.DATABASE_URL,
+  externalUserId: "customer_123",
+});
+
+// Database agent — direct queries
+const dbResult = await client.chat([
+  { role: "user", content: "Show all overdue invoices" }
+]);
+console.log(dbResult.text);
+
+// Customer agent — support pipeline (persona, flows, KB, escalation)
+const supportResult = await client.customerChat("I need help with my order", {
+  onEscalated: () => console.log("Escalated to human agent"),
+  onResolved: (id) => console.log(`Conversation ${id} resolved`),
+});
+console.log(supportResult.response);
+```
+
 ## Abort / Cancel
 
 ```typescript
@@ -276,8 +658,18 @@ app.listen(3000);
 import type {
   SyncAgentConfig, Message, ChatOptions, ChatResult,
   CollectionSchema, SchemaField, ToolDefinition, ToolParameter, ToolData,
+  CustomerChatResult, CustomerChatOptions, DualClientConfig, DualClient,
+  DualChatReturn, DualChatOptions, UnifiedConfig,
 } from "@syncagent/js";
 ```
+
+### New Types Reference
+
+| Type | Description | Import |
+|------|-------------|--------|
+| `DualChatReturn` | Return type for the `useDualChat()` hook and framework equivalents — contains `db` and `support` namespaces with messages, state, and actions | `import type { DualChatReturn } from "@syncagent/js"` |
+| `DualChatOptions` | Options for the `useDualChat()` hook/composable — includes `context`, `onData`, `onEscalated`, and `onResolved` callbacks | `import type { DualChatOptions } from "@syncagent/js"` |
+| `UnifiedConfig` | Config type alias for the unified client — `SyncAgentConfig` with `externalUserId` required | `import type { UnifiedConfig } from "@syncagent/js"` |
 
 ## Security
 

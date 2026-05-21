@@ -203,6 +203,389 @@ Use the agent with only your custom tools — no database access:
 />
 ```
 
+## Customer Agent Mode
+
+Use the `useCustomerChat` hook to build customer-facing support interfaces powered by SyncAgent's customer agent pipeline — including persona, flows, knowledge base, escalation, and AI fallback.
+
+```tsx
+import { SyncAgentProvider, useCustomerChat } from "@syncagent/react";
+
+function App() {
+  return (
+    <SyncAgentProvider
+      config={{
+        apiKey: "sa_your_api_key",
+        connectionString: process.env.DATABASE_URL,
+        externalUserId: currentUser.id,
+      }}
+    >
+      <CustomerChat />
+    </SyncAgentProvider>
+  );
+}
+
+function CustomerChat() {
+  const {
+    messages,
+    conversationId,
+    isLoading,
+    isEscalated,
+    isResolved,
+    error,
+    welcomeMessage,
+    sendMessage,
+    rateConversation,
+    reset,
+  } = useCustomerChat({
+    onEscalated: () => console.log("Escalated to human agent"),
+    onResolved: (id) => console.log("Conversation resolved:", id),
+  });
+
+  return (
+    <div>
+      {welcomeMessage && <p>{welcomeMessage}</p>}
+      {messages.map((msg, i) => (
+        <div key={i}>
+          <strong>{msg.role}:</strong> {msg.content}
+        </div>
+      ))}
+      {isEscalated && <p>You've been connected to a human agent.</p>}
+      {isResolved && (
+        <div>
+          <p>Conversation resolved!</p>
+          <button onClick={() => rateConversation(5)}>⭐ Rate 5/5</button>
+        </div>
+      )}
+      {error && <p>Error: {error.message}</p>}
+      <button onClick={() => sendMessage("I need help with my order")}>
+        Send
+      </button>
+      <button onClick={reset}>New Conversation</button>
+    </div>
+  );
+}
+```
+
+### `useCustomerChat` Return Values
+
+| Return | Type | Description |
+|--------|------|-------------|
+| `messages` | `Message[]` | Full conversation history (user and assistant messages) |
+| `conversationId` | `string \| null` | Current conversation ID, set after first message |
+| `isLoading` | `boolean` | `true` while waiting for a response |
+| `isEscalated` | `boolean` | `true` when conversation has been escalated to a human agent |
+| `isResolved` | `boolean` | `true` when the conversation has been resolved |
+| `error` | `Error \| null` | Last error encountered, or `null` |
+| `welcomeMessage` | `string \| null` | Welcome message returned on first interaction |
+| `sendMessage` | `(content: string, metadata?: Record<string, any>) => Promise<void>` | Send a message to the customer agent |
+| `rateConversation` | `(rating: number) => Promise<void>` | Rate the conversation (1-5). Throws if no active conversation. |
+| `reset` | `() => void` | Clear all state and start a new conversation |
+
+### `UseCustomerChatOptions`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `client` | `SyncAgentClient?` | Optional client instance. If omitted, uses the client from `SyncAgentProvider` context. |
+| `onEscalated` | `() => void?` | Called when the conversation is escalated to a human agent |
+| `onResolved` | `(conversationId: string) => void?` | Called when the conversation is resolved |
+
+> **Client resolution:** `useCustomerChat` first checks for a `client` passed directly in options. If none is provided, it falls back to the client from the nearest `<SyncAgentProvider>`. If neither is available, it throws an error prompting you to provide one.
+
+## Guest Identification
+
+When no `externalUserId` is provided in the config, the customer chat enters **guest mode** — anonymous visitors must identify themselves before sending messages. The `useCustomerChat` hook exposes guest identification state and a method to submit guest data programmatically.
+
+### Hook Fields
+
+| Return | Type | Description |
+|--------|------|-------------|
+| `isIdentified` | `boolean` | `true` if the user has an `externalUserId` or has completed guest identification |
+| `guestIdentity` | `GuestIdentity \| null` | The stored guest identity object, or `null` if not yet identified |
+| `identifyGuest` | `(data: { name: string; email: string; phone?: string }) => void` | Submit guest form data — validates, generates a guest ID, persists to localStorage, and transitions to identified state |
+
+### Using `GuestIdentificationForm`
+
+The `GuestIdentificationForm` component provides a ready-made form with built-in validation, accessibility attributes, and customizable text:
+
+```tsx
+import { useCustomerChat, GuestIdentificationForm } from "@syncagent/react";
+
+function CustomerChat() {
+  const {
+    messages,
+    isIdentified,
+    identifyGuest,
+    sendMessage,
+  } = useCustomerChat({
+    onGuestIdentified: (identity) => {
+      console.log("Guest identified:", identity.guestId);
+    },
+  });
+
+  if (!isIdentified) {
+    return (
+      <GuestIdentificationForm
+        onSubmit={(identity) => identifyGuest(identity)}
+        config={{
+          title: "Welcome!",
+          subtitle: "Tell us a bit about yourself",
+          submitButtonText: "Start Chat",
+          namePlaceholder: "Your name",
+          emailPlaceholder: "you@example.com",
+          phonePlaceholder: "Phone (optional)",
+        }}
+        className="my-guest-form"
+      />
+    );
+  }
+
+  return (
+    <div>
+      {messages.map((msg, i) => (
+        <div key={i}><strong>{msg.role}:</strong> {msg.content}</div>
+      ))}
+      <button onClick={() => sendMessage("Hello!")}>Send</button>
+    </div>
+  );
+}
+```
+
+#### `GuestIdentificationFormProps`
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `onSubmit` | `(identity: GuestIdentity) => void` | Yes | Called with the complete `GuestIdentity` (including generated `guestId`) on valid submission |
+| `config` | `GuestFormConfig` | No | Customize title, subtitle, button text, and placeholder strings |
+| `className` | `string` | No | Custom CSS class applied to the form container |
+
+### Manual Guest Identification
+
+If you prefer to build your own form UI, use the `identifyGuest` method directly:
+
+```tsx
+import { useState } from "react";
+import { useCustomerChat } from "@syncagent/react";
+
+function CustomGuestForm() {
+  const { isIdentified, identifyGuest, error } = useCustomerChat();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+
+  if (isIdentified) return null;
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        identifyGuest({ name, email });
+      }}
+    >
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
+      <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" />
+      <button type="submit">Continue</button>
+      {error && <p>{error.message}</p>}
+    </form>
+  );
+}
+```
+
+The `identifyGuest` method validates the input using `validateGuestForm` from `@syncagent/js`. If validation fails, it sets the `error` state with a descriptive message. On success, it generates a deterministic guest identifier from the email, persists the identity to localStorage, and sets `isIdentified` to `true`.
+
+### Dual Mode (Database + Customer Agent)
+
+> ⚠️ **Deprecated:** `createDual()` will be removed in a future major version. Use `useDualChat()` instead — pass `externalUserId` directly to enable both modes on a single instance.
+
+**Before (deprecated):**
+
+```tsx
+import { SyncAgentClient } from "@syncagent/js";
+import { SyncAgentProvider, useCustomerChat, useSyncAgent } from "@syncagent/react";
+
+const { db, support } = SyncAgentClient.createDual({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  externalUserId: currentUser.id,
+});
+
+function AdminChat() {
+  return <SyncAgentProvider config={db}><AdminPanel /></SyncAgentProvider>;
+}
+
+function CustomerWidget() {
+  const chat = useCustomerChat({ client: support });
+  return <div>{/* customer chat UI */}</div>;
+}
+```
+
+**After (recommended):**
+
+```tsx
+import { SyncAgentProvider, useDualChat } from "@syncagent/react";
+
+function App() {
+  return (
+    <SyncAgentProvider
+      config={{
+        apiKey: "sa_your_key",
+        connectionString: process.env.DATABASE_URL,
+        externalUserId: currentUser.id,
+      }}
+    >
+      <DualChatUI />
+    </SyncAgentProvider>
+  );
+}
+
+function DualChatUI() {
+  const { db, support } = useDualChat();
+  // Use db.sendMessage(), support.sendMessage(), etc.
+}
+```
+
+**Legacy pattern (deprecated):**
+
+```tsx
+import { SyncAgentClient } from "@syncagent/js";
+import { SyncAgentProvider, useCustomerChat, useSyncAgent } from "@syncagent/react";
+
+const { db, support } = SyncAgentClient.createDual({
+  apiKey: "sa_your_key",
+  connectionString: process.env.DATABASE_URL,
+  externalUserId: currentUser.id,
+});
+
+// Admin panel — database agent
+function AdminChat() {
+  return <SyncAgentProvider config={db}><AdminPanel /></SyncAgentProvider>;
+}
+
+// Customer widget — support agent
+function CustomerWidget() {
+  const chat = useCustomerChat({ client: support });
+  return <div>{/* customer chat UI */}</div>;
+}
+```
+
+## Unified Dual Mode
+
+The `useDualChat()` hook provides a single interface for managing both database agent and customer support agent conversations from within a `<SyncAgentProvider>`. When your config includes `externalUserId`, both modes are available through namespaced `db` and `support` objects.
+
+```tsx
+import { SyncAgentProvider, useDualChat } from "@syncagent/react";
+
+function App() {
+  return (
+    <SyncAgentProvider
+      config={{
+        apiKey: "sa_your_api_key",
+        connectionString: process.env.DATABASE_URL,
+        externalUserId: currentUser.id,
+      }}
+    >
+      <DualChatUI />
+    </SyncAgentProvider>
+  );
+}
+
+function DualChatUI() {
+  const { db, support } = useDualChat({
+    context: { tenant: currentUser.orgId },
+    onData: (data) => console.log("DB tool result:", data),
+    onEscalated: () => console.log("Escalated to human"),
+    onResolved: (id) => console.log("Resolved:", id),
+  });
+
+  return (
+    <div>
+      {/* Database agent panel */}
+      <section>
+        <h2>Admin Database Chat</h2>
+        {db.messages.map((msg, i) => (
+          <div key={i}><strong>{msg.role}:</strong> {msg.content}</div>
+        ))}
+        {db.isLoading && <p>Loading...</p>}
+        {db.error && <p>Error: {db.error.message}</p>}
+        <button onClick={() => db.sendMessage("Show all orders")}>
+          Query DB
+        </button>
+        <button onClick={db.stop}>Stop</button>
+        <button onClick={db.reset}>Clear</button>
+      </section>
+
+      {/* Customer support panel */}
+      <section>
+        <h2>Customer Support</h2>
+        {support.welcomeMessage && <p>{support.welcomeMessage}</p>}
+        {support.messages.map((msg, i) => (
+          <div key={i}><strong>{msg.role}:</strong> {msg.content}</div>
+        ))}
+        {support.isLoading && <p>Loading...</p>}
+        {support.isEscalated && <p>Connected to a human agent.</p>}
+        {support.isResolved && (
+          <button onClick={() => support.rateConversation(5)}>⭐ Rate</button>
+        )}
+        {support.error && <p>Error: {support.error.message}</p>}
+        <button onClick={() => support.sendMessage("I need help")}>
+          Send
+        </button>
+        <button onClick={support.reset}>New Conversation</button>
+      </section>
+    </div>
+  );
+}
+```
+
+### Error Handling
+
+If `useDualChat()` is called outside of a `<SyncAgentProvider>`, it throws:
+
+```
+useDualChat must be used within a <SyncAgentProvider>
+```
+
+Ensure your component is wrapped in a `<SyncAgentProvider>` with a valid config that includes `externalUserId`.
+
+### `DualChatReturn`
+
+The `useDualChat()` hook returns an object with two namespaces: `db` for database agent state and `support` for customer agent state.
+
+#### `db` Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `messages` | `Message[]` | Full database agent conversation history |
+| `isLoading` | `boolean` | `true` while the database agent is streaming |
+| `error` | `Error \| null` | Last error from the database agent, or `null` |
+| `status` | `{ step: string; label: string } \| null` | Live status while the agent is working (e.g., querying) |
+| `lastData` | `ToolData \| null` | Last structured data returned by a DB tool |
+| `sendMessage` | `(content: string) => void` | Send a message to the database agent |
+| `stop` | `() => void` | Abort the current database agent stream |
+| `reset` | `() => void` | Clear all database agent messages and state |
+
+#### `support` Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `messages` | `Message[]` | Full customer support conversation history |
+| `conversationId` | `string \| null` | Current conversation ID, set after first message |
+| `isLoading` | `boolean` | `true` while waiting for a support response |
+| `isEscalated` | `boolean` | `true` when conversation has been escalated to a human agent |
+| `isResolved` | `boolean` | `true` when the conversation has been resolved |
+| `error` | `Error \| null` | Last error from the support agent, or `null` |
+| `welcomeMessage` | `string \| null` | Welcome message returned on first interaction |
+| `sendMessage` | `(content: string, metadata?: Record<string, any>) => Promise<void>` | Send a message to the customer support agent |
+| `rateConversation` | `(rating: number) => Promise<void>` | Rate the conversation (1-5). Throws if no active conversation. |
+| `reset` | `() => void` | Clear all support state and start a new conversation |
+
+### `UseDualChatOptions`
+
+| Option | Type | Required | Description |
+|--------|------|----------|-------------|
+| `context` | `Record<string, any>` | No | Extra context injected into every database agent message |
+| `onData` | `(data: ToolData) => void` | No | Called when a DB tool returns structured data |
+| `onEscalated` | `() => void` | No | Called when the customer conversation is escalated to a human agent |
+| `onResolved` | `(conversationId: string) => void` | No | Called when the customer conversation is resolved |
+
 ## Customization Options
 
 All config options from `@syncagent/js` work here too:
@@ -299,6 +682,19 @@ No npm required — drop a script tag into any HTML page:
 - [Dashboard](https://syncagentdev.vercel.app/dashboard)
 - [Pricing](https://syncagentdev.vercel.app/pricing)
 - [Changelog](https://syncagentdev.vercel.app/changelog)
+
+## TypeScript Types
+
+The following types are exported from `@syncagent/react` for use in your TypeScript projects:
+
+| Type | Description | Import |
+|------|-------------|--------|
+| `DualChatReturn` | Return type of the `useDualChat()` hook containing namespaced `db` and `support` objects | `import { DualChatReturn } from "@syncagent/react"` |
+| `UseDualChatOptions` | Options interface for configuring the `useDualChat()` hook (context, callbacks) | `import { UseDualChatOptions } from "@syncagent/react"` |
+
+```ts
+import { DualChatReturn, UseDualChatOptions } from "@syncagent/react";
+```
 
 ## License
 

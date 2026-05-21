@@ -14,8 +14,14 @@ export {
   SyncAgentProvider,
   useSyncAgent,
   useSyncAgentClient,
+  useCustomerChat,
   type SyncAgentChatProps,
+  type UseCustomerChatOptions,
+  type UseCustomerChatReturn,
 } from "@syncagent/react";
+
+// Guest identification component and props from React
+export { GuestIdentificationForm, type GuestIdentificationFormProps } from "@syncagent/react";
 
 // Re-export core types
 export type {
@@ -26,6 +32,28 @@ export type {
   ToolDefinition,
   ToolParameter,
   ToolData,
+  CustomerChatResult,
+  CustomerChatOptions,
+} from "@syncagent/js";
+
+// Guest identification types from JS core
+export type {
+  GuestIdentity,
+  GuestFormConfig,
+  FieldValidationResult,
+} from "@syncagent/js";
+
+// Guest identification utilities from JS core
+export {
+  GuestIdentificationRequiredError,
+  validateGuestForm,
+  validateName,
+  validateEmail,
+  generateGuestIdentifier,
 } from "@syncagent/js";
 
 export { SyncAgentClient, detectPageContext } from "@syncagent/js";
+
+// Server utilities re-exported for convenience
+export { createServerConfig, createCustomerServerConfig, createServerConfigFromEnv, createDualServerConfig } from "./server";
+export type { DualServerConfig } from "./server";

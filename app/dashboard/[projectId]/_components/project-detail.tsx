@@ -18,6 +18,10 @@ import { TeamPanel } from "../../_components/panels/team-panel";
 import { WebhooksPanel } from "../../_components/panels/webhooks-panel";
 import { PlaygroundPanel } from "../../_components/panels/playground-panel";
 import { SchemaPanel } from "../../_components/panels/schema-panel";
+import { CustomerAgentPanel } from "../../_components/panels/customer-agent-panel";
+import { KnowledgeBasePanel } from "../../_components/panels/knowledge-base-panel";
+import { FlowsPanel } from "../../_components/panels/flows-panel";
+import { ChannelsPanel } from "../../_components/panels/channels-panel";
 
 interface ApiKey { id: string; prefix: string; name: string; createdAt: string; lastUsedAt: string | null }
 
@@ -43,9 +47,9 @@ interface ProjectData {
   isOnTrial: boolean;
 }
 
-type Tab = "overview" | "playground" | "schema" | "keys" | "analytics" | "team" | "webhooks" | "billing" | "setup" | "settings";
+type Tab = "overview" | "playground" | "schema" | "keys" | "analytics" | "team" | "webhooks" | "customer-agent" | "inbox" | "knowledge-base" | "flows" | "channels" | "billing" | "setup" | "settings";
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
+const TABS: { id: Tab; label: string; icon: string; href?: string }[] = [
   { id: "overview", label: "Overview", icon: "📋" },
   { id: "playground", label: "Playground", icon: "🧪" },
   { id: "schema", label: "Schema", icon: "🗄️" },
@@ -53,6 +57,11 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "analytics", label: "Analytics", icon: "📊" },
   { id: "team", label: "Team", icon: "👥" },
   { id: "webhooks", label: "Webhooks", icon: "🔔" },
+  { id: "customer-agent", label: "Customer Agent", icon: "🤖" },
+  { id: "inbox", label: "Live Inbox", icon: "📨", href: "inbox" },
+  { id: "knowledge-base", label: "Knowledge Base", icon: "📚" },
+  { id: "flows", label: "Flows", icon: "🔀" },
+  { id: "channels", label: "Channels", icon: "📡" },
   { id: "billing", label: "Billing", icon: "💳" },
   { id: "setup", label: "Setup Guide", icon: "📖" },
   { id: "settings", label: "Settings", icon: "⚙️" },
@@ -229,18 +238,29 @@ export function ProjectDetail({
           <div className="w-48 shrink-0">
             <nav className="space-y-1 sticky top-24">
               {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition ${
-                    tab === t.id
-                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium"
-                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]"
-                  }`}
-                >
-                  <span>{t.icon}</span>
-                  {t.label}
-                </button>
+                t.href ? (
+                  <Link
+                    key={t.id}
+                    href={`/dashboard/${project.id}/${t.href}`}
+                    className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]"
+                  >
+                    <span>{t.icon}</span>
+                    {t.label}
+                  </Link>
+                ) : (
+                  <button
+                    key={t.id}
+                    onClick={() => setTab(t.id)}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition ${
+                      tab === t.id
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium"
+                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]"
+                    }`}
+                  >
+                    <span>{t.icon}</span>
+                    {t.label}
+                  </button>
+                )
               ))}
             </nav>
           </div>
@@ -504,6 +524,38 @@ export function ProjectDetail({
               <div>
                 <h2 className="text-xl font-bold mb-4">Webhooks</h2>
                 <WebhooksPanel projectId={project.id} />
+              </div>
+            )}
+
+            {/* Customer Agent */}
+            {tab === "customer-agent" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Customer Agent</h2>
+                <CustomerAgentPanel projectId={project.id} />
+              </div>
+            )}
+
+            {/* Knowledge Base */}
+            {tab === "knowledge-base" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Knowledge Base</h2>
+                <KnowledgeBasePanel projectId={project.id} />
+              </div>
+            )}
+
+            {/* Flows */}
+            {tab === "flows" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Flows</h2>
+                <FlowsPanel projectId={project.id} />
+              </div>
+            )}
+
+            {/* Channels */}
+            {tab === "channels" && (
+              <div>
+                <h2 className="text-xl font-bold mb-4">Channels</h2>
+                <ChannelsPanel projectId={project.id} />
               </div>
             )}
 

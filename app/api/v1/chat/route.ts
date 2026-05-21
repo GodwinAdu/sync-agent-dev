@@ -22,6 +22,22 @@ export async function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
 
+/**
+ * Detect if the request should be routed to the customer agent pipeline.
+ * Returns true if the project has customer agent mode enabled AND the request
+ * includes a `customerMode: true` flag or the project is configured to use
+ * customer agent mode by default for widget requests.
+ *
+ * Requirements: 1.1
+ */
+function shouldRouteToCustomerAgent(project: any, body: any): boolean {
+  // Explicit customer mode flag from the SDK/widget
+  if (body.customerMode === true) {
+    return project.customerAgent?.enabled === true;
+  }
+  return false;
+}
+
 // ── Token management ─────────────────────────────────────────────────────────
 // ~4 chars per token for English text is a reasonable estimate
 const CHARS_PER_TOKEN = 4;
@@ -225,6 +241,42 @@ export async function POST(request: Request) {
 
   const { project, logRequest } = auth;
   const body = await request.json();
+
+  // ── Customer Agent Mode Detection ──────────────────────────────────────────
+  // If the project has customer agent mode enabled and the request indicates
+  // customer mode, redirect to the customer-chat pipeline.
+  // Requirements: 1.1
+  if (shouldRouteToCustomerAgent(project, body)) {
+    const { message, conversationId, externalUserId, connectionString, filter, metadata } = body;
+    const customerMessage = message || body.messages?.filter((m: any) => m.role === "user").pop()?.parts?.[0]?.text || "";
+
+    if (!customerMessage) {
+      return Response.json(
+        { error: "message is required for customer agent mode" },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
+
+    // Forward to the customer-chat endpoint internally
+    const customerChatUrl = new URL("/api/v1/customer-chat", request.url);
+    const customerRequest = new Request(customerChatUrl, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify({
+        message: customerMessage,
+        conversationId,
+        externalUserId,
+        connectionString: connectionString || body.connectionString,
+        filter,
+        metadata,
+      }),
+    });
+
+    // Import and call the customer-chat handler directly to avoid network hop
+    const { POST: customerChatHandler } = await import("@/app/api/v1/customer-chat/route");
+    return customerChatHandler(customerRequest);
+  }
+
   const { messages, connectionString, clientTools, filter, operations, toolsOnly, context, systemInstruction, confirmWrites, language, maxResults, sensitiveFields } = body;
   const startTime = Date.now();
   const mandatoryFilter: Record<string, any> = (filter && typeof filter === "object" && !Array.isArray(filter)) ? filter : {};

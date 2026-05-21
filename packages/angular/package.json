@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/angular",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "SyncAgent Angular SDK — service and component for AI database chat",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -18,7 +18,9 @@
       "require": "./dist/index.cjs"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch"
@@ -38,5 +40,12 @@
     "typescript": "^5.8.3"
   },
   "license": "MIT",
-  "keywords": ["syncagent", "angular", "ai", "database", "agent", "service"]
+  "keywords": [
+    "syncagent",
+    "angular",
+    "ai",
+    "database",
+    "agent",
+    "service"
+  ]
 }

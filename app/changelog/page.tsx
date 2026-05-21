@@ -3,9 +3,30 @@ import { Footer } from "@/app/_components/footer";
 
 const CHANGELOG = [
   {
+    version: "0.4.0",
+    date: "May 21, 2026",
+    tag: "latest",
+    summary: "Guest Identification flow, Conversation Flows, GuestIdentificationForm component, and comprehensive documentation update",
+    changes: [
+      { type: "new", text: "Guest Identification flow — anonymous visitors identify themselves (name, email, phone) before chatting. Identity persisted to localStorage for returning visitors." },
+      { type: "new", text: "GuestIdentificationForm component for React and Vue — pre-built accessible form with validation, customizable text, and ARIA attributes." },
+      { type: "new", text: "Conversation Flows — scripted branching conversation paths with decision, response, and terminal nodes. Trigger phrase matching with priority-based selection." },
+      { type: "new", text: "flowActive and flowSession fields in CustomerChatResult — detect when a customer is inside a guided flow." },
+      { type: "new", text: "Vue useCustomerChat composable extended with isIdentified, guestIdentity, and identifyGuest() for guest flow support." },
+      { type: "new", text: "Angular CustomerChatService extended with isIdentified signal, guestIdentity signal, isIdentified$ observable, guestIdentified$ observable, and identifyGuest() method." },
+      { type: "new", text: "Next.js package re-exports GuestIdentificationForm, GuestIdentificationFormProps, and all guest utilities from @syncagent/js." },
+      { type: "new", text: "Guest validation utilities exported from all packages: validateGuestForm, validateName, validateEmail, generateGuestIdentifier." },
+      { type: "new", text: "GuestIdentificationRequiredError — thrown when sendMessage() is called before guest identification." },
+      { type: "new", text: "REST API endpoints for Conversation Flows: GET/POST/PUT/DELETE /api/v1/flows with validation rules." },
+      { type: "new", text: "Documentation: Choose Your Mode decision tree, Dashboard Setup guide, Error Handling & Troubleshooting, Webhooks & Events, Migration Guide, and Changelog sections added to docs page." },
+      { type: "improved", text: "All SDK package READMEs updated with Guest Identification and Conversation Flows documentation." },
+      { type: "improved", text: "Docs page now has 29 sidebar sections covering the complete user journey from mode selection to production troubleshooting." },
+      { type: "improved", text: "Vue dual-chat composable now correctly passes externalUserId to bypass guest flow on the support side." },
+    ],
+  },
+  {
     version: "0.3.4",
     date: "May 14, 2026",
-    tag: "latest",
     summary: "Bug fixes, new features across all SDKs, and Vue/Angular version alignment",
     changes: [
       { type: "fix", text: "baseUrl config was ignored — always used hardcoded URL. Now correctly respects user-provided baseUrl for development/self-hosted setups." },
@@ -329,7 +350,7 @@ export default function ChangelogPage() {
               </span>
             </div>
             <p className="text-[var(--muted-foreground)] text-lg">
-              All notable changes to <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/js</code> and <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/react</code>.
+              All notable changes to <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/js</code>, <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/react</code>, <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/vue</code>, <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/angular</code>, and <code className="text-sm px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">@syncagent/nextjs</code>.
             </p>
             <div className="flex gap-3 mt-6">
               <a href="https://www.npmjs.com/package/@syncagent/js" target="_blank" rel="noopener noreferrer" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--foreground)]/20 transition text-[var(--muted-foreground)] hover:text-[var(--foreground)]">

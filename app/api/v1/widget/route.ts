@@ -21,7 +21,7 @@ function buildWidget(apiBase: string): string {
 if(window.__sa_loaded)return;
 window.__sa_loaded=true;
 
-var CFG={apiKey:'',connStr:'',position:'right',accentColor:'#10b981',title:'SyncAgent',subtitle:'AI Database Assistant',persistKey:null,open:false,filter:null,context:null,systemInstruction:null,language:null,confirmWrites:false};
+var CFG={apiKey:'',connStr:'',position:'right',accentColor:'#10b981',title:'SyncAgent',subtitle:'AI Database Assistant',persistKey:null,open:false,filter:null,context:null,systemInstruction:null,language:null,confirmWrites:false,customerMode:false,externalUserId:null};
 var msgs=[],isOpen=false,isLoading=false,status=null,reactions={};
 var STATUS_PREFIX='__sa_status:';
 var DATA_PREFIX='__sa_data:';
@@ -210,13 +210,26 @@ function send(text){
 
   abortCtrl=new AbortController();
 
-  fetch('${apiBase}/api/v1/chat',{
+  fetch(CFG.customerMode?'${apiBase}/api/v1/customer-chat':'${apiBase}/api/v1/chat',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+CFG.apiKey},
-    body:JSON.stringify({messages:msgs.slice(0,-1).map(function(m){return{id:Math.random().toString(36).slice(2),role:m.role,parts:[{type:'text',text:m.content}]};}),connectionString:CFG.connStr,filter:CFG.filter||undefined,context:CFG.context||undefined,systemInstruction:CFG.systemInstruction||undefined,language:CFG.language||undefined,confirmWrites:CFG.confirmWrites||undefined}),
+    body:JSON.stringify(CFG.customerMode?{message:text,conversationId:currentConversationId||undefined,externalUserId:CFG.externalUserId||undefined,connectionString:CFG.connStr,filter:CFG.filter||undefined,metadata:CFG.context||undefined}:{messages:msgs.slice(0,-1).map(function(m){return{id:Math.random().toString(36).slice(2),role:m.role,parts:[{type:'text',text:m.content}]};}),connectionString:CFG.connStr,filter:CFG.filter||undefined,context:CFG.context||undefined,systemInstruction:CFG.systemInstruction||undefined,language:CFG.language||undefined,confirmWrites:CFG.confirmWrites||undefined}),
     signal:abortCtrl.signal
   }).then(function(res){
     if(!res.ok)return res.json().then(function(e){throw new Error(e.error||'HTTP '+res.status);});
+    if(CFG.customerMode){
+      return res.json().then(function(data){
+        if(data.conversationId)currentConversationId=data.conversationId;
+        var responseText=data.response||data.welcomeMessage||'';
+        if(data.welcomeMessage&&data.response){responseText=data.welcomeMessage+'\\n\\n'+data.response;}
+        aiMsg.content=responseText;saveMsgs();
+        var finalEl=renderMsg(aiMsg,msgs.length-1,false);
+        aiEl.replaceWith(finalEl);
+        msgsEl.scrollTop=msgsEl.scrollHeight;
+        if(data.escalated){setStatus('escalated','Connected to human agent');}
+        done();
+      });
+    }
     var reader=res.body.getReader();var decoder=new TextDecoder();var fullText='';
     function read(){
       return reader.read().then(function(r){
@@ -263,6 +276,53 @@ inputEl.addEventListener('focus',function(){document.getElementById('sa-input-wr
 inputEl.addEventListener('blur',function(){document.getElementById('sa-input-wrap').style.borderColor='#e2e8f0';document.getElementById('sa-input-wrap').style.boxShadow='none';});
 
 /* ── Public API ── */
+/* ── Satisfaction Rating Prompt ── */
+var ratingShown=false;
+var currentConversationId=null;
+
+function showRatingPrompt(){
+  if(ratingShown||!currentConversationId)return;
+  ratingShown=true;
+  var ratingEl=document.createElement('div');
+  ratingEl.className='sa-msg';
+  ratingEl.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px;background:#fff;border:1px solid #e8edf3;border-radius:12px;margin:8px 0;box-shadow:0 2px 8px rgba(0,0,0,.05)';
+  ratingEl.innerHTML='<p style="font-size:13px;color:#475569;font-weight:500;margin:0">How was your experience?</p><p style="font-size:11px;color:#94a3b8;margin:0">Rate your conversation (1-5)</p><div id="sa-rating-stars" style="display:flex;gap:6px;margin:8px 0"></div><p id="sa-rating-thanks" style="display:none;font-size:12px;color:#10b981;font-weight:500;margin:0">Thank you for your feedback!</p>';
+  msgsEl.appendChild(ratingEl);
+  msgsEl.scrollTop=msgsEl.scrollHeight;
+
+  var starsEl=document.getElementById('sa-rating-stars');
+  var thanksEl=document.getElementById('sa-rating-thanks');
+  for(var i=1;i<=5;i++){
+    (function(rating){
+      var star=document.createElement('button');
+      star.style.cssText='background:none;border:none;cursor:pointer;font-size:24px;padding:4px;transition:transform .15s;opacity:.6';
+      star.textContent='★';
+      star.onmouseenter=function(){star.style.transform='scale(1.2)';star.style.opacity='1';};
+      star.onmouseleave=function(){star.style.transform='scale(1)';star.style.opacity='.6';};
+      star.onclick=function(){
+        submitRating(rating);
+        starsEl.querySelectorAll('button').forEach(function(s,idx){
+          s.style.color=idx<rating?CFG.accentColor:'#cbd5e1';
+          s.style.opacity='1';
+          s.style.cursor='default';
+          s.onclick=null;
+        });
+        thanksEl.style.display='block';
+      };
+      starsEl.appendChild(star);
+    })(i);
+  }
+}
+
+function submitRating(rating){
+  if(!currentConversationId)return;
+  fetch('${apiBase}/api/v1/conversations/'+currentConversationId+'/rate',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+CFG.apiKey},
+    body:JSON.stringify({rating:rating})
+  }).catch(function(){});
+}
+
 window.SyncAgent={
   init:function(config){
     CFG.apiKey=config.apiKey||'';
@@ -276,6 +336,8 @@ window.SyncAgent={
     CFG.systemInstruction=config.systemInstruction||null;
     CFG.language=config.language||null;
     CFG.confirmWrites=config.confirmWrites||false;
+    CFG.customerMode=config.customerMode||false;
+    CFG.externalUserId=config.externalUserId||null;
     titleEl.textContent=CFG.title;
     subtitleEl.textContent=CFG.subtitle;
     setColors(CFG.accentColor);
@@ -286,7 +348,11 @@ window.SyncAgent={
   open:function(){isOpen=true;panel.classList.add('sa-open');},
   close:function(){isOpen=false;panel.classList.remove('sa-open');},
   toggle:function(){isOpen=!isOpen;panel.classList.toggle('sa-open',isOpen);},
-  clearHistory:function(){msgs=[];reactions={};saveMsgs();renderAll();}
+  clearHistory:function(){msgs=[];reactions={};ratingShown=false;currentConversationId=null;saveMsgs();renderAll();},
+  /** Show the satisfaction rating prompt for a resolved conversation */
+  showRating:function(conversationId){currentConversationId=conversationId;showRatingPrompt();},
+  /** Set the current conversation ID (used by customer-chat integration) */
+  setConversationId:function(id){currentConversationId=id;}
 };
 })();`;
 }

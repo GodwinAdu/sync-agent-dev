@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/nextjs",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "SyncAgent Next.js SDK — server-safe helpers and components",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -23,7 +23,9 @@
       "require": "./dist/server.cjs"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch"
@@ -45,5 +47,11 @@
     "typescript": "^5.8.3"
   },
   "license": "MIT",
-  "keywords": ["syncagent", "nextjs", "ai", "database", "agent"]
+  "keywords": [
+    "syncagent",
+    "nextjs",
+    "ai",
+    "database",
+    "agent"
+  ]
 }

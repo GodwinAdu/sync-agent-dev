@@ -20,6 +20,8 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/server.ts
 var server_exports = {};
 __export(server_exports, {
+  createCustomerServerConfig: () => createCustomerServerConfig,
+  createDualServerConfig: () => createDualServerConfig,
   createServerConfig: () => createServerConfig,
   createServerConfigFromEnv: () => createServerConfigFromEnv
 });
@@ -40,8 +42,35 @@ function createServerConfigFromEnv(overrides) {
   if (!connectionString && !overrides?.toolsOnly) throw new Error("@syncagent/nextjs: Set DATABASE_URL environment variable (or set toolsOnly: true)");
   return createServerConfig({ apiKey, connectionString, ...overrides });
 }
+function createCustomerServerConfig(options) {
+  if (!options.externalUserId) {
+    throw new Error("@syncagent/nextjs: externalUserId is required for customer mode");
+  }
+  return createServerConfig({ ...options, customerMode: true });
+}
+function createDualServerConfig(options) {
+  if (!options.apiKey) {
+    throw new Error("@syncagent/nextjs: apiKey is required");
+  }
+  if (!options.externalUserId) {
+    throw new Error("@syncagent/nextjs: externalUserId is required for dual mode");
+  }
+  if (!options.connectionString && !options.toolsOnly) {
+    throw new Error("@syncagent/nextjs: connectionString is required (or set toolsOnly: true)");
+  }
+  const { externalUserId, ...shared } = options;
+  const db = createServerConfig(shared);
+  const support = createServerConfig({
+    ...shared,
+    customerMode: true,
+    externalUserId
+  });
+  return { db, support };
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  createCustomerServerConfig,
+  createDualServerConfig,
   createServerConfig,
   createServerConfigFromEnv
 });

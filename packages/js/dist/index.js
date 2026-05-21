@@ -20,8 +20,14 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
+  GuestIdentificationRequiredError: () => GuestIdentificationRequiredError,
+  GuestStorageManager: () => GuestStorageManager,
   SyncAgentClient: () => SyncAgentClient,
-  detectPageContext: () => detectPageContext
+  detectPageContext: () => detectPageContext,
+  generateGuestIdentifier: () => generateGuestIdentifier,
+  validateEmail: () => validateEmail,
+  validateGuestForm: () => validateGuestForm,
+  validateName: () => validateName
 });
 module.exports = __toCommonJS(index_exports);
 
@@ -108,9 +114,85 @@ function detectPageContext() {
   return ctx;
 }
 
+// src/guest-storage.ts
+var STORAGE_KEY = "syncagent_guest_identity";
+var GuestStorageManager = class {
+  constructor() {
+    this.memoryFallback = null;
+    this.storageAvailable = this.checkStorageAvailability();
+  }
+  /** Check if localStorage is available and writable */
+  checkStorageAvailability() {
+    try {
+      const testKey = "__syncagent_storage_test__";
+      localStorage.setItem(testKey, "1");
+      localStorage.removeItem(testKey);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  /** Retrieve stored guest identity, returns null if not found or corrupted */
+  get() {
+    if (!this.storageAvailable) {
+      return this.memoryFallback;
+    }
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        return null;
+      }
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.name !== "string" || parsed.name.length === 0 || typeof parsed.email !== "string" || parsed.email.length === 0 || typeof parsed.guestId !== "string" || !parsed.guestId.startsWith("guest_") || parsed.phone !== null && typeof parsed.phone !== "string") {
+        this.clear();
+        return null;
+      }
+      return {
+        name: parsed.name,
+        email: parsed.email,
+        phone: parsed.phone ?? null,
+        guestId: parsed.guestId
+      };
+    } catch {
+      this.clear();
+      return null;
+    }
+  }
+  /** Store guest identity, falls back to memory if localStorage unavailable */
+  set(identity) {
+    if (!this.storageAvailable) {
+      this.memoryFallback = identity;
+      return;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+    } catch {
+      this.memoryFallback = identity;
+    }
+  }
+  /** Clear stored identity from both localStorage and memory fallback */
+  clear() {
+    this.memoryFallback = null;
+    if (this.storageAvailable) {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+      }
+    }
+  }
+};
+
+// src/guest-identification-error.ts
+var GuestIdentificationRequiredError = class extends Error {
+  constructor() {
+    super("Guest identification required before sending messages");
+    this.name = "GuestIdentificationRequiredError";
+  }
+};
+
 // src/client.ts
 var SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
-var SyncAgentClient = class {
+var SyncAgentClient = class _SyncAgentClient {
   constructor(config) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
     if (!config.connectionString && !config.toolsOnly) throw new Error("SyncAgent: connectionString is required");
@@ -132,6 +214,10 @@ var SyncAgentClient = class {
     this.sensitiveFields = config.sensitiveFields || null;
     this.onBeforeToolCall = config.onBeforeToolCall || null;
     this.onAfterToolCall = config.onAfterToolCall || null;
+    this.customerMode = !!(config.customerMode || config.externalUserId);
+    this.externalUserId = config.externalUserId || null;
+    this.guestStorage = new GuestStorageManager();
+    this.guestFormConfig = config.guestForm;
   }
   validateConnectionString(cs) {
     const valid = cs.startsWith("mongodb") || cs.startsWith("postgresql://") || cs.startsWith("postgres://") || cs.startsWith("mysql://") || cs.startsWith("Server=") || cs.startsWith("server=") || cs.startsWith("https://") || cs.startsWith("file:") || cs.startsWith("/") || /^[A-Z]:\\/.test(cs);
@@ -332,9 +418,223 @@ var SyncAgentClient = class {
     const data = await res.json();
     return data.collections;
   }
+  /**
+   * Send a message in customer agent mode.
+   * Routes through the customer support pipeline (persona → flow → KB → escalation → AI).
+   *
+   * When no externalUserId is configured (guest mode):
+   * - Checks GuestStorageManager for a previously stored identity
+   * - If found, uses the stored guestId as externalUserId
+   * - If not found, throws GuestIdentificationRequiredError (caught by framework layers to show form)
+   */
+  async customerChat(message, options = {}) {
+    if (!this.customerMode) {
+      throw new Error("SyncAgent: customerChat() requires externalUserId in config (or customerMode: true)");
+    }
+    if (!this.externalUserId) {
+      const stored = this.guestStorage.get();
+      if (stored) {
+        this.externalUserId = stored.guestId;
+      } else {
+        throw new GuestIdentificationRequiredError();
+      }
+    }
+    const body = {
+      message,
+      connectionString: this.connectionString
+    };
+    if (options.conversationId) body.conversationId = options.conversationId;
+    if (this.externalUserId) body.externalUserId = this.externalUserId;
+    if (this.filter && Object.keys(this.filter).length > 0) body.filter = this.filter;
+    const guestIdentity = this.guestStorage.get();
+    const guestMetadata = guestIdentity ? { guestName: guestIdentity.name, guestEmail: guestIdentity.email } : {};
+    body.metadata = { ...guestMetadata, ...options.metadata || {} };
+    let res;
+    try {
+      res = await fetch(`${this.baseUrl}/api/v1/customer-chat`, {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify(body)
+      });
+    } catch (networkErr) {
+      if (networkErr.name === "AbortError") throw networkErr;
+      try {
+        await new Promise((r) => setTimeout(r, 1e3));
+        res = await fetch(`${this.baseUrl}/api/v1/customer-chat`, {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify(body)
+        });
+      } catch (retryErr) {
+        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
+      }
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    const result = await res.json();
+    if (result.escalated && options.onEscalated) {
+      options.onEscalated();
+    }
+    if (result.resolved && options.onResolved) {
+      options.onResolved(result.conversationId);
+    }
+    return result;
+  }
+  /**
+   * Submit a satisfaction rating (1-5) for a resolved conversation.
+   */
+  async rateConversation(conversationId, rating) {
+    if (!this.customerMode) {
+      throw new Error("SyncAgent: rateConversation() requires externalUserId in config");
+    }
+    if (!conversationId) throw new Error("SyncAgent: conversationId is required");
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      throw new Error("SyncAgent: rating must be an integer between 1 and 5");
+    }
+    let res;
+    try {
+      res = await fetch(`${this.baseUrl}/api/v1/conversations/${conversationId}/rate`, {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({ rating })
+      });
+    } catch (networkErr) {
+      try {
+        await new Promise((r) => setTimeout(r, 1e3));
+        res = await fetch(`${this.baseUrl}/api/v1/conversations/${conversationId}/rate`, {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify({ rating })
+        });
+      } catch (retryErr) {
+        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
+      }
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+  }
+  /**
+   * Set guest identity after form completion.
+   * Persists the identity to storage and sets the externalUserId for subsequent API calls.
+   * Called by framework layers (React hook, etc.) after the guest identification form is submitted.
+   */
+  setGuestIdentity(identity) {
+    this.guestStorage.set(identity);
+    this.externalUserId = identity.guestId;
+  }
+  /**
+   * Get the current guest identity from storage.
+   * Returns null if no guest identity has been stored.
+   */
+  getGuestIdentity() {
+    return this.guestStorage.get();
+  }
+  /**
+   * Get the guest form configuration provided at client construction.
+   * Returns undefined if no guestForm config was provided.
+   */
+  getGuestFormConfig() {
+    return this.guestFormConfig;
+  }
+  /**
+   * Create both a database agent and a customer agent from a single config.
+   * Convenience factory for apps that serve both internal users and end-customers.
+   *
+   * @example
+   * const { db, support } = SyncAgentClient.createDual({
+   *   apiKey: "sa_your_key",
+   *   connectionString: "postgresql://...",
+   *   externalUserId: currentUser.id,
+   * });
+   *
+   * // Admin: direct database queries
+   * const result = await db.chat([{ role: "user", content: "Show all orders" }]);
+   *
+   * // Customer: support pipeline
+   * const reply = await support.customerChat("I need help with my order");
+   */
+  static createDual(config) {
+    console.warn(
+      "[SyncAgent] createDual() is deprecated. Pass externalUserId directly to new SyncAgentClient() to enable both modes on a single instance."
+    );
+    if (!config.externalUserId) {
+      throw new Error("SyncAgent.createDual: externalUserId is required");
+    }
+    const { externalUserId, ...shared } = config;
+    const db = new _SyncAgentClient({
+      ...shared,
+      customerMode: false
+    });
+    const support = new _SyncAgentClient({
+      ...shared,
+      customerMode: true,
+      externalUserId
+    });
+    return { db, support };
+  }
 };
+
+// src/guest-identifier.ts
+function fnv1a32(input) {
+  const FNV_OFFSET_BASIS = 2166136261;
+  const FNV_PRIME = 16777619;
+  let hash = FNV_OFFSET_BASIS;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, FNV_PRIME);
+  }
+  return hash >>> 0;
+}
+function generateGuestIdentifier(email) {
+  const normalized = email.trim().toLowerCase();
+  const hash = fnv1a32(normalized);
+  return `guest_${hash.toString(16)}`;
+}
+
+// src/guest-validation.ts
+function validateName(name) {
+  if (!name || name.trim().length === 0) {
+    return { valid: false, error: "Name is required" };
+  }
+  return { valid: true };
+}
+function validateEmail(email) {
+  if (!email) {
+    return { valid: false, error: "Email is required" };
+  }
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailPattern.test(email)) {
+    return { valid: false, error: "Please enter a valid email address" };
+  }
+  return { valid: true };
+}
+function validateGuestForm(data) {
+  const errors = {};
+  const nameResult = validateName(data.name);
+  if (!nameResult.valid && nameResult.error) {
+    errors.name = nameResult.error;
+  }
+  const emailResult = validateEmail(data.email);
+  if (!emailResult.valid && emailResult.error) {
+    errors.email = emailResult.error;
+  }
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors
+  };
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  GuestIdentificationRequiredError,
+  GuestStorageManager,
   SyncAgentClient,
-  detectPageContext
+  detectPageContext,
+  generateGuestIdentifier,
+  validateEmail,
+  validateGuestForm,
+  validateName
 });

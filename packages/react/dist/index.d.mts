@@ -1,8 +1,8 @@
 import * as react_jsx_runtime from 'react/jsx-runtime';
 import * as react from 'react';
 import { ReactNode, CSSProperties } from 'react';
-import { SyncAgentConfig, SyncAgentClient, ToolData, Message } from '@syncagent/js';
-export { ChatOptions, Message, SyncAgentClient, SyncAgentConfig, ToolDefinition, ToolParameter, detectPageContext } from '@syncagent/js';
+import { SyncAgentConfig, SyncAgentClient, ToolData, Message, GuestIdentity, GuestFormConfig } from '@syncagent/js';
+export { ChatOptions, CustomerChatOptions, CustomerChatResult, GuestFormConfig, GuestIdentity, Message, SyncAgentClient, SyncAgentConfig, ToolDefinition, ToolParameter, detectPageContext } from '@syncagent/js';
 
 declare function SyncAgentProvider({ config, children, }: {
     config: SyncAgentConfig;
@@ -42,6 +42,75 @@ declare function useSyncAgent(options?: UseSyncAgentOptions): {
     compactHistory: () => void;
 };
 
+interface UseCustomerChatOptions {
+    client?: SyncAgentClient;
+    /** When provided, the hook considers the user pre-authenticated (bypasses guest flow) */
+    externalUserId?: string;
+    /** Called when the conversation is escalated to a human agent */
+    onEscalated?: () => void;
+    /** Called when the conversation is resolved */
+    onResolved?: (conversationId: string) => void;
+    /** Called when a guest completes identification */
+    onGuestIdentified?: (identity: GuestIdentity) => void;
+}
+interface UseCustomerChatReturn {
+    messages: Message[];
+    conversationId: string | null;
+    isLoading: boolean;
+    isEscalated: boolean;
+    isResolved: boolean;
+    error: Error | null;
+    welcomeMessage: string | null;
+    sendMessage: (content: string, metadata?: Record<string, any>) => Promise<void>;
+    rateConversation: (rating: number) => Promise<void>;
+    reset: () => void;
+    /** Whether the guest has been identified (has externalUserId or completed form) */
+    isIdentified: boolean;
+    /** The current guest identity, null if not yet identified or using externalUserId */
+    guestIdentity: GuestIdentity | null;
+    /** Submit guest identification form data */
+    identifyGuest: (data: {
+        name: string;
+        email: string;
+        phone?: string;
+    }) => void;
+}
+/**
+ * React hook for customer agent mode.
+ * Wraps the JS SDK's customerChat method with React state management.
+ * Supports guest identification flow when no externalUserId is configured.
+ *
+ * @example
+ * const { messages, sendMessage, isIdentified, identifyGuest } = useCustomerChat();
+ */
+declare function useCustomerChat(options?: UseCustomerChatOptions): UseCustomerChatReturn;
+
+interface UseDualChatOptions {
+    /** Extra context for DB mode */
+    context?: Record<string, any>;
+    /** Called when DB tool returns structured data */
+    onData?: (data: ToolData) => void;
+    /** Called when customer conversation is escalated */
+    onEscalated?: () => void;
+    /** Called when customer conversation is resolved */
+    onResolved?: (conversationId: string) => void;
+}
+type UseSyncAgentReturn = ReturnType<typeof useSyncAgent>;
+interface DualChatReturn {
+    db: UseSyncAgentReturn;
+    support: UseCustomerChatReturn;
+}
+/**
+ * React hook that provides access to both database agent and customer agent modes
+ * from a single `<SyncAgentProvider>`.
+ *
+ * @example
+ * const { db, support } = useDualChat({ context: { orgId: "123" } });
+ * // Use db.sendMessage for database queries
+ * // Use support.sendMessage for customer support
+ */
+declare function useDualChat(options?: UseDualChatOptions): DualChatReturn;
+
 interface SyncAgentChatProps {
     config?: SyncAgentConfig;
     mode?: "floating" | "inline";
@@ -62,4 +131,31 @@ interface SyncAgentChatProps {
 }
 declare function SyncAgentChat({ config, ...props }: SyncAgentChatProps): react_jsx_runtime.JSX.Element;
 
-export { SyncAgentChat, type SyncAgentChatProps, SyncAgentProvider, useSyncAgent, useSyncAgentClient };
+/**
+ * Props for the GuestIdentificationForm component.
+ */
+interface GuestIdentificationFormProps {
+    /** Called when the form is successfully submitted with a valid GuestIdentity */
+    onSubmit: (identity: GuestIdentity) => void;
+    /** Custom CSS class for the form container */
+    className?: string;
+    /** Form text customization */
+    config?: GuestFormConfig;
+}
+/**
+ * A self-contained guest identification form that collects name, email, and
+ * optionally phone number from anonymous visitors before starting a chat session.
+ *
+ * Validates inputs on submit and calls `onSubmit` with a complete GuestIdentity
+ * (including a generated guest identifier) when all required fields are valid.
+ *
+ * @example
+ * <GuestIdentificationForm
+ *   onSubmit={(identity) => identifyGuest(identity)}
+ *   config={{ title: "Hi there!", submitButtonText: "Let's go" }}
+ *   className="my-form"
+ * />
+ */
+declare function GuestIdentificationForm({ onSubmit, className, config, }: GuestIdentificationFormProps): react_jsx_runtime.JSX.Element;
+
+export { type DualChatReturn, GuestIdentificationForm, type GuestIdentificationFormProps, SyncAgentChat, type SyncAgentChatProps, SyncAgentProvider, type UseCustomerChatOptions, type UseCustomerChatReturn, type UseDualChatOptions, useCustomerChat, useDualChat, useSyncAgent, useSyncAgentClient };
