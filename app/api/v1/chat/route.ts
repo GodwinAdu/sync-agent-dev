@@ -300,8 +300,8 @@ export async function POST(request: Request) {
   // Determine which AI model to use
   const ALLOWED_MODELS = ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo"];
   const projectModel = project.aiModel && ALLOWED_MODELS.includes(project.aiModel) ? project.aiModel : "gpt-4o-mini";
-  // Only enterprise plans can use non-default models
-  const effectiveModel = project.plan === "enterprise" ? projectModel : "gpt-4o-mini";
+  // Only enterprise/custom plans can use non-default models
+  const effectiveModel = (project.plan === "enterprise") ? projectModel : "gpt-4o-mini";
 
   // Extract user's last message for logging
   const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();

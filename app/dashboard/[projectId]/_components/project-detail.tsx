@@ -584,11 +584,12 @@ export function ProjectDetail({
                     {project.plan === "starter" && "5,000 requests/month · 20 collections"}
                     {project.plan === "pro" && "50,000 requests/month · Unlimited collections"}
                     {project.plan === "enterprise" && "Unlimited requests · Unlimited collections"}
+                    {project.plan === "custom" && "Unlimited requests · Unlimited collections · Custom"}
                   </div>
                 </div>
 
                 {/* Plan options */}
-                {project.isOwner && project.plan !== "enterprise" && (
+                {project.isOwner && project.plan !== "enterprise"  && (
                   <div>
                     <p className="text-sm font-medium mb-3">{project.plan === "free" ? "Upgrade your plan" : "Change plan"}</p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -646,7 +647,7 @@ export function ProjectDetail({
                 )}
 
                 {/* Enterprise CTA */}
-                {project.isOwner && project.plan !== "enterprise" && (
+                {project.isOwner && project.plan !== "enterprise" && project.plan !== "custom" && (
                   <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)] flex items-center justify-between">
                     <div>
                       <p className="font-medium">Enterprise</p>
