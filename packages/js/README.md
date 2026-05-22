@@ -234,9 +234,18 @@ const agent = new SyncAgentClient({
 });
 ```
 
-## Customer Agent Mode
+## Customer Chat
 
 Route messages through the customer support pipeline — with persona, knowledge base, conversation flows, escalation, and AI fallback — instead of the direct database agent.
+
+The customer chat API surface includes:
+- **`client.customerChat()`** — send messages through the support pipeline
+- **`client.rateConversation()`** — submit satisfaction ratings
+- **Guest identification** — `getGuestIdentity()`, `setGuestIdentity()`, `validateGuestForm()`, `generateGuestIdentifier()`
+- **Theme engine** — `computeTheme()` for WCAG-compliant color generation
+- **Types** — `CustomerChatResult`, `CustomerChatOptions`, `GuestIdentity`, `GuestFormConfig`, `FieldValidationResult`
+
+### Initialization
 
 ```typescript
 import { SyncAgentClient } from "@syncagent/js";
@@ -248,6 +257,78 @@ const client = new SyncAgentClient({
 ```
 
 > **Note:** `customerMode` is automatically enabled when `externalUserId` is provided. You do not need to set `customerMode: true` explicitly.
+
+### Full Lifecycle Example
+
+```typescript
+import { SyncAgentClient } from "@syncagent/js";
+
+// 1. Initialize client in customer mode
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  externalUserId: "customer_123",
+});
+
+// 2. Send a message
+const result = await client.customerChat("How do I reset my password?");
+console.log(result.response);
+// "To reset your password, go to Settings > Security > Reset Password..."
+
+// 3. Continue the conversation
+const followUp = await client.customerChat("That didn't work", {
+  conversationId: result.conversationId,
+  onEscalated: () => {
+    console.log("Conversation escalated to a human agent");
+    // Connect to Pusher for real-time agent messages
+  },
+  onResolved: (conversationId) => {
+    console.log(`Conversation ${conversationId} resolved`);
+  },
+});
+
+// 4. Rate the conversation after resolution
+if (followUp.resolved) {
+  await client.rateConversation(followUp.conversationId, 5);
+}
+```
+
+### Guest Mode (No External User ID)
+
+For anonymous visitors, initialize with `customerMode: true` and no `externalUserId`. The SDK will require guest identification before chatting:
+
+```typescript
+import { SyncAgentClient, generateGuestIdentifier, validateGuestForm } from "@syncagent/js";
+
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  customerMode: true,
+  guestForm: {
+    title: "Welcome!",
+    subtitle: "Tell us who you are to get started",
+    submitButtonText: "Start Chat",
+  },
+});
+
+// Validate form data before submitting
+const validation = validateGuestForm({
+  name: "Jane Doe",
+  email: "jane@example.com",
+});
+
+if (validation.valid) {
+  // Set guest identity — persists to localStorage
+  client.setGuestIdentity({
+    name: "Jane Doe",
+    email: "jane@example.com",
+    phone: null,
+    guestId: generateGuestIdentifier("jane@example.com"),
+  });
+
+  // Now customerChat() will work
+  const result = await client.customerChat("I need help with my order");
+  console.log(result.response);
+}
+```
 
 ### Configuration
 
@@ -288,6 +369,7 @@ const result = await client.customerChat("How do I reset my password?", {
 | `metadata` | `Record<string, any>` | Additional metadata to store on the conversation |
 | `onEscalated` | `() => void` | Called when the conversation is escalated to a human agent |
 | `onResolved` | `(conversationId: string) => void` | Called when the conversation is resolved |
+| `onGuestIdentified` | `(identity: GuestIdentity) => void` | Called when a guest completes identification (JS-only usage) |
 
 #### `CustomerChatResult`
 
@@ -587,6 +669,90 @@ import type {
 | `valid` | `boolean` | Whether the field passed validation |
 | `error` | `string \| undefined` | Error message if validation failed |
 
+## Theme Engine
+
+The `computeTheme()` function generates a complete, WCAG-compliant color palette from an accent color and dark mode flag. Used internally by the pre-built `<SyncAgentCustomerChat>` components across all framework packages (React, Angular, Vue).
+
+### `computeTheme(accentColor?, darkMode?)`
+
+```typescript
+import { computeTheme } from "@syncagent/js";
+
+const theme = computeTheme("#6366f1", false);
+// ThemeColors object with all color tokens
+```
+
+**Parameters**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `accentColor` | `string` | `"#6366f1"` | CSS color string (hex `#RGB`/`#RRGGBB`, `rgb()`, or `hsl()`). Falls back to default if invalid. |
+| `darkMode` | `boolean` | `false` | Whether to generate a dark color scheme |
+
+**Returns** `ThemeColors`
+
+### `ThemeColors`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `background` | `string` | Main background color |
+| `surface` | `string` | Elevated surface color (cards, panels) |
+| `text` | `string` | Primary text color (4.5:1 contrast against background) |
+| `textSecondary` | `string` | Secondary text color (4.5:1 contrast against background) |
+| `border` | `string` | Border color for dividers and outlines |
+| `accent` | `string` | Primary accent color (3:1 contrast against background) |
+| `accentHover` | `string` | Accent color on hover state |
+| `userBubble` | `string` | User message bubble background |
+| `userBubbleText` | `string` | User message bubble text (4.5:1 contrast against userBubble) |
+| `assistantBubble` | `string` | Assistant message bubble background |
+| `assistantBubbleText` | `string` | Assistant message bubble text (4.5:1 contrast against assistantBubble) |
+| `inputBackground` | `string` | Text input background color |
+| `inputBorder` | `string` | Text input border color |
+
+### WCAG Contrast Guarantees
+
+`computeTheme()` ensures the following minimum contrast ratios for any valid input:
+
+- **4.5:1** — `text` against `background`
+- **4.5:1** — `textSecondary` against `background`
+- **4.5:1** — `userBubbleText` against `userBubble`
+- **4.5:1** — `assistantBubbleText` against `assistantBubble`
+- **3:1** — `accent` against `background`
+
+### Contrast Utilities
+
+```typescript
+import { relativeLuminance, contrastRatio } from "@syncagent/js";
+
+// Compute relative luminance (WCAG 2.1) for an RGB color
+const lum = relativeLuminance(99, 102, 241); // 0-1
+
+// Compute contrast ratio between two RGB colors
+const ratio = contrastRatio([255, 255, 255], [24, 24, 27]); // 1-21
+```
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `relativeLuminance` | `(r: number, g: number, b: number) => number` | WCAG 2.1 relative luminance (0–1) for an RGB color (0–255 per channel) |
+| `contrastRatio` | `(color1: [r,g,b], color2: [r,g,b]) => number` | Contrast ratio (1–21) between two RGB colors |
+
+### Example: Custom Theme Integration
+
+```typescript
+import { computeTheme, type ThemeColors } from "@syncagent/js";
+
+// Light mode with custom brand color
+const lightTheme: ThemeColors = computeTheme("#e11d48", false);
+
+// Dark mode
+const darkTheme: ThemeColors = computeTheme("#e11d48", true);
+
+// Apply to your UI
+document.documentElement.style.setProperty("--chat-bg", lightTheme.background);
+document.documentElement.style.setProperty("--chat-text", lightTheme.text);
+document.documentElement.style.setProperty("--chat-accent", lightTheme.accent);
+```
+
 ## Unified Dual Mode
 
 By passing `externalUserId` to the `SyncAgentClient` constructor alongside your `connectionString`, both `chat()` and `customerChat()` become available on the same instance — no need to call `createDual()` or manage separate clients.
@@ -660,8 +826,22 @@ import type {
   CollectionSchema, SchemaField, ToolDefinition, ToolParameter, ToolData,
   CustomerChatResult, CustomerChatOptions, DualClientConfig, DualClient,
   DualChatReturn, DualChatOptions, UnifiedConfig,
+  GuestIdentity, GuestFormConfig, FieldValidationResult,
 } from "@syncagent/js";
+
+import type { ThemeColors } from "@syncagent/js";
 ```
+
+### Customer Chat Types
+
+| Type | Description |
+|------|-------------|
+| `CustomerChatResult` | Response from `customerChat()` — contains `conversationId`, `response`, `escalated`, `resolved`, `flowActive`, `welcomeMessage`, `sources`, `flowSession` |
+| `CustomerChatOptions` | Options for `customerChat()` — includes `conversationId`, `metadata`, `onEscalated`, `onResolved`, `onGuestIdentified` |
+| `GuestIdentity` | Guest user data — `name`, `email`, `phone`, `guestId` |
+| `GuestFormConfig` | Guest form customization — `title`, `subtitle`, `submitButtonText`, placeholders, `className`, `onSubmit` |
+| `FieldValidationResult` | Validation result — `valid` boolean and optional `error` message |
+| `ThemeColors` | Complete color palette from `computeTheme()` — 13 color tokens for backgrounds, text, accents, and bubbles |
 
 ### New Types Reference
 

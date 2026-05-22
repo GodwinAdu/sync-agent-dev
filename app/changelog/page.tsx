@@ -3,9 +3,31 @@ import { Footer } from "@/app/_components/footer";
 
 const CHANGELOG = [
   {
+    version: "0.5.0",
+    date: "June 2, 2026",
+    tag: "latest",
+    summary: "Pre-built Customer Chat Widget for React, Next.js, Vue & Angular — drop-in support chat with WCAG AA theming, Pusher real-time, and guest identification",
+    changes: [
+      { type: "new", text: "<SyncAgentCustomerChat> pre-built widget available in @syncagent/react, @syncagent/nextjs, @syncagent/vue, and @syncagent/angular — zero custom UI required for a complete customer support experience." },
+      { type: "new", text: "Theme engine (computeTheme) migrated to @syncagent/js core — generates WCAG AA-compliant color palettes from any accent color + dark mode flag. Guarantees 4.5:1 text contrast and 3:1 focus indicator contrast." },
+      { type: "new", text: "Angular standalone component (syncagent-customer-chat) with signals, computed theme, PusherService, and full accessibility." },
+      { type: "new", text: "Vue SFC component (SyncAgentCustomerChat.vue) with composables, Pusher integration, and scoped styles." },
+      { type: "new", text: "relativeLuminance() and contrastRatio() utilities exported from @syncagent/js for custom theme work." },
+      { type: "new", text: "Playground now supports Customer Chat mode — test the support pipeline (persona, KB, flows, escalation) directly from the dashboard." },
+      { type: "new", text: "useDualChat hook re-exported from @syncagent/nextjs — no longer requires importing from @syncagent/react separately." },
+      { type: "fix", text: "Knowledge Base site crawler now actually saves crawled content — pages are ingested into KB documents with chunking and embeddings. Previously, fetched HTML was discarded after link extraction." },
+      { type: "fix", text: "Crawler now computes SHA-256 fingerprints for each page — enables incremental re-crawl change detection." },
+      { type: "fix", text: "Crawler startCrawl() now ensures database connection and wraps execution in try/catch — jobs no longer get stuck in 'crawling' status on unhandled errors." },
+      { type: "fix", text: "Angular tsup config now externalizes @angular/forms and pusher-js — prevents accidental bundling of peer dependencies." },
+      { type: "fix", text: "pusher-js added as optional peer dependency to @syncagent/vue and @syncagent/angular packages." },
+      { type: "improved", text: "Comprehensive documentation added to all 5 SDK README files covering the Customer Chat Widget with props tables, code examples, theming, and accessibility." },
+      { type: "improved", text: "Frontend docs page (app/docs/page.tsx) updated with Customer Chat Widget section, per-SDK setup guides, and 0.5.0 changelog entry." },
+      { type: "improved", text: "Cross-framework documentation consistency — all packages use identical default values, terminology, and WCAG contrast numbers." },
+    ],
+  },
+  {
     version: "0.4.0",
     date: "May 21, 2026",
-    tag: "latest",
     summary: "Guest Identification flow, Conversation Flows, GuestIdentificationForm component, and comprehensive documentation update",
     changes: [
       { type: "new", text: "Guest Identification flow — anonymous visitors identify themselves (name, email, phone) before chatting. Identity persisted to localStorage for returning visitors." },

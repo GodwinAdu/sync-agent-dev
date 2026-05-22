@@ -3,6 +3,7 @@ export { useSyncAgent } from "./use-sync-agent";
 export { useCustomerChat, type UseCustomerChatOptions, type UseCustomerChatReturn } from "./use-customer-chat";
 export { useDualChat, type UseDualChatOptions, type DualChatReturn } from "./use-dual-chat";
 export { SyncAgentChat, type SyncAgentChatProps } from "./chat";
+export { SyncAgentCustomerChat, type SyncAgentCustomerChatProps } from "./customer-chat";
 export { GuestIdentificationForm, type GuestIdentificationFormProps } from "./guest-identification-form";
 
 // Re-export core types for convenience

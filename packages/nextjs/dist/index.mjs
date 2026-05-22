@@ -3,10 +3,12 @@
 // src/index.ts
 import {
   SyncAgentChat,
+  SyncAgentCustomerChat,
   SyncAgentProvider,
   useSyncAgent,
   useSyncAgentClient,
-  useCustomerChat
+  useCustomerChat,
+  useDualChat
 } from "@syncagent/react";
 import { GuestIdentificationForm } from "@syncagent/react";
 import {
@@ -65,6 +67,7 @@ export {
   GuestIdentificationRequiredError,
   SyncAgentChat,
   SyncAgentClient,
+  SyncAgentCustomerChat,
   SyncAgentProvider,
   createCustomerServerConfig,
   createDualServerConfig,
@@ -73,6 +76,7 @@ export {
   detectPageContext,
   generateGuestIdentifier,
   useCustomerChat,
+  useDualChat,
   useSyncAgent,
   useSyncAgentClient,
   validateEmail,

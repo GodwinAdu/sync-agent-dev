@@ -265,6 +265,120 @@ This ID scopes conversations to a specific customer and should always come from 
 import { useCustomerChat } from "@syncagent/nextjs";
 ```
 
+## Customer Chat
+
+The `<SyncAgentCustomerChat>` component is a pre-built, drop-in customer support widget with guest identification, real-time messaging, escalation display, and satisfaction rating. In Next.js, you use a Server Component to create the config (keeping secrets out of the browser) and pass it to a Client Component that renders the widget.
+
+### Server Component + Client Component Pattern
+
+```tsx
+// app/support/page.tsx — Server Component
+import { createCustomerServerConfig } from "@syncagent/nextjs/server";
+import { getServerSession } from "next-auth";
+import { CustomerChat } from "./customer-chat";
+
+export default async function SupportPage() {
+  const session = await getServerSession();
+
+  const config = createCustomerServerConfig({
+    apiKey: process.env.SYNCAGENT_API_KEY!,
+    connectionString: process.env.SYNCAGENT_CONNECTION_STRING!,
+    externalUserId: session.user.id,
+    filter: { organizationId: session.user.orgId },
+  });
+
+  return <CustomerChat config={config} />;
+}
+```
+
+```tsx
+// app/support/customer-chat.tsx — Client Component
+"use client";
+
+import { SyncAgentCustomerChat } from "@syncagent/nextjs";
+import type { SyncAgentConfig } from "@syncagent/nextjs";
+
+export function CustomerChat({ config }: { config: SyncAgentConfig }) {
+  return (
+    <SyncAgentCustomerChat
+      config={config}
+      title="Support"
+      subtitle="We're here to help"
+      accentColor="#6366f1"
+      darkMode={false}
+      onEscalated={() => console.log("Escalated to human agent")}
+      onResolved={(id) => console.log("Resolved:", id)}
+    />
+  );
+}
+```
+
+### Using `createServerConfigFromEnv()`
+
+For simpler setups, read credentials from environment variables automatically:
+
+```tsx
+// app/support/page.tsx — Server Component
+import { createServerConfigFromEnv } from "@syncagent/nextjs/server";
+import { CustomerChat } from "./customer-chat";
+
+export default async function SupportPage() {
+  // Reads SYNCAGENT_KEY and DATABASE_URL (or SYNCAGENT_CONNECTION_STRING) from env
+  const config = createServerConfigFromEnv({
+    customerMode: true,
+    externalUserId: "user_123",
+  });
+
+  return <CustomerChat config={config} />;
+}
+```
+
+```env
+# .env.local
+SYNCAGENT_KEY=sa_your_api_key
+SYNCAGENT_CONNECTION_STRING=mongodb+srv://user:pass@cluster/db
+```
+
+`createServerConfigFromEnv()` reads `SYNCAGENT_KEY` and `DATABASE_URL` (or `SYNCAGENT_CONNECTION_STRING`) automatically. Pass any additional options as overrides.
+
+### Environment Variables
+
+| Variable | Description |
+|----------|-------------|
+| `SYNCAGENT_KEY` | Your SyncAgent API key (starts with `sa_`) |
+| `DATABASE_URL` | Database connection string (primary) |
+| `SYNCAGENT_CONNECTION_STRING` | Database connection string (alternative) |
+
+> Never use the `NEXT_PUBLIC_` prefix for these variables — they contain secrets that must stay on the server.
+
+### Props Reference
+
+The `<SyncAgentCustomerChat>` component accepts all the same props as the React package version. See the [`@syncagent/react` documentation](https://www.npmjs.com/package/@syncagent/react) for the full props table, theming options, and accessibility details.
+
+Key props when used with server config:
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `config` | `SyncAgentConfig` | — | Server config from `createCustomerServerConfig()` or `createServerConfigFromEnv()` |
+| `mode` | `"floating" \| "inline"` | `"floating"` | Floating toggle button or embedded inline panel |
+| `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | Position of the floating widget (floating mode only) |
+| `defaultOpen` | `boolean` | `false` | Whether the floating panel starts open (floating mode only) |
+| `title` | `string` | `"Customer Support"` | Header title text (max 100 chars) |
+| `subtitle` | `string` | `"How can we help you?"` | Header subtitle text (max 200 chars) |
+| `placeholder` | `string` | `"Type your message..."` | Input placeholder text (max 150 chars) |
+| `accentColor` | `string` | `"#6366f1"` | Primary accent color (hex, rgb, or hsl) |
+| `darkMode` | `boolean` | `false` | Enable dark mode color scheme |
+| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages |
+| `onEscalated` | `() => void` | — | Called when conversation is escalated |
+| `onResolved` | `(id: string) => void` | — | Called when conversation is resolved |
+| `onGuestIdentified` | `(identity: GuestIdentity) => void` | — | Called after guest form submission |
+
+### Theming and Accessibility
+
+The component uses a shared theme engine that generates WCAG AA-compliant color tokens from your `accentColor` and `darkMode` settings. All text meets a minimum 4.5:1 contrast ratio, and accent elements meet 3:1.
+
+For full theming customization, keyboard navigation patterns, ARIA roles, and focus management details, see the [`@syncagent/react` documentation](https://www.npmjs.com/package/@syncagent/react).
+
 ## Guest Identification
 
 The `GuestIdentificationForm` component and all guest identification utilities are re-exported from `@syncagent/nextjs` — no need to install `@syncagent/react` or `@syncagent/js` separately.

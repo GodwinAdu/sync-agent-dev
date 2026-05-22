@@ -722,6 +722,294 @@ DualChatService: externalUserId is required for customer chat
 | `stop()` | `stop(): void` | Abort any in-progress streams for both agents. |
 | `reset()` | `reset(): void` | Clear all state (messages, errors, conversation) for both agents and start fresh. |
 
+## Customer Chat Component
+
+The `<syncagent-customer-chat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to human agents via Pusher, and satisfaction rating — with zero custom UI required.
+
+```typescript
+import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
+
+@Component({
+  imports: [SyncAgentCustomerChatComponent],
+  template: `
+    <syncagent-customer-chat
+      [apiKey]="'sa_your_api_key'"
+      [connectionString]="'your_connection_string'"
+      (escalated)="onEscalated()"
+      (resolved)="onResolved($event)"
+    />
+  `,
+})
+export class AppComponent {
+  onEscalated() { console.log("Escalated to human agent"); }
+  onResolved(id: string) { console.log("Resolved:", id); }
+}
+```
+
+### Inputs
+
+| Input | Type | Default | Description |
+|-------|------|---------|-------------|
+| `config` | `SyncAgentConfig` | — | Pre-built config object. When provided, `apiKey`/`connectionString` are ignored. |
+| `apiKey` | `string` | — | API key for authentication (ignored if `config` provided) |
+| `connectionString` | `string` | — | Database connection string (ignored if `config` provided) |
+| `externalUserId` | `string` | — | Authenticated user ID — skips guest form when provided |
+| `mode` | `"floating" \| "inline"` | `"floating"` | Floating toggle button or embedded inline panel |
+| `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | Position of the floating widget (floating mode only) |
+| `defaultOpen` | `boolean` | `false` | Whether the floating panel starts open (floating mode only) |
+| `title` | `string` | `"Customer Support"` | Header title text (max 100 chars) |
+| `subtitle` | `string` | `"How can we help you?"` | Header subtitle text (max 200 chars) |
+| `placeholder` | `string` | `"Type your message..."` | Input placeholder text (max 150 chars) |
+| `welcomeMessage` | `string` | — | Initial welcome message displayed before any interaction |
+| `accentColor` | `string` | `"#6366f1"` | Primary accent color (hex, rgb, or hsl) |
+| `darkMode` | `boolean` | `false` | Enable dark mode color scheme |
+| `className` | `string` | — | Additional CSS class on the root container |
+| `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text) |
+| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages |
+| `pusherCluster` | `string` | `"us2"` | Pusher cluster |
+| `metadata` | `Record<string, any>` | — | Custom metadata attached to conversations |
+
+### Outputs
+
+| Output | Payload | Description |
+|--------|---------|-------------|
+| `escalated` | `void` | Emitted when the conversation is escalated to a human agent |
+| `resolved` | `string` | Emitted when the conversation is resolved (payload is the conversation ID) |
+| `guestIdentified` | `GuestIdentity` | Emitted after guest form submission with the guest identity object |
+
+### Code Examples
+
+**Basic template usage:**
+
+```typescript
+@Component({
+  imports: [SyncAgentCustomerChatComponent],
+  template: `
+    <syncagent-customer-chat
+      [apiKey]="'sa_your_api_key'"
+      [connectionString]="'postgresql://user:pass@host:5432/db'"
+      [externalUserId]="currentUser.id"
+    />
+  `,
+})
+export class SupportPageComponent {
+  currentUser = { id: "user_123" };
+}
+```
+
+**Using a config object:**
+
+```typescript
+import { SyncAgentConfig } from "@syncagent/js";
+
+@Component({
+  imports: [SyncAgentCustomerChatComponent],
+  template: `<syncagent-customer-chat [config]="chatConfig" />`,
+})
+export class SupportPageComponent {
+  chatConfig: SyncAgentConfig = {
+    apiKey: "sa_your_api_key",
+    connectionString: "postgresql://user:pass@host:5432/db",
+    customerMode: true,
+    externalUserId: "user_123",
+  };
+}
+```
+
+**Floating mode (default):**
+
+```html
+<syncagent-customer-chat
+  [apiKey]="apiKey"
+  [connectionString]="connectionString"
+  mode="floating"
+  position="bottom-right"
+  [defaultOpen]="false"
+/>
+```
+
+**Inline mode:**
+
+```html
+<div style="height: 600px;">
+  <syncagent-customer-chat
+    [apiKey]="apiKey"
+    [connectionString]="connectionString"
+    mode="inline"
+  />
+</div>
+```
+
+**Dark mode with custom accent color:**
+
+```html
+<syncagent-customer-chat
+  [apiKey]="apiKey"
+  [connectionString]="connectionString"
+  [darkMode]="true"
+  accentColor="#8b5cf6"
+  title="Night Owl Support"
+  subtitle="We're here around the clock"
+/>
+```
+
+**Handling output events:**
+
+```typescript
+@Component({
+  imports: [SyncAgentCustomerChatComponent],
+  template: `
+    <syncagent-customer-chat
+      [apiKey]="apiKey"
+      [connectionString]="connectionString"
+      (escalated)="onEscalated()"
+      (resolved)="onResolved($event)"
+      (guestIdentified)="onGuestIdentified($event)"
+    />
+  `,
+})
+export class SupportComponent {
+  apiKey = "sa_your_api_key";
+  connectionString = "postgresql://user:pass@host:5432/db";
+
+  onEscalated() {
+    console.log("Conversation escalated to human agent");
+  }
+
+  onResolved(conversationId: string) {
+    console.log("Conversation resolved:", conversationId);
+  }
+
+  onGuestIdentified(identity: GuestIdentity) {
+    console.log("Guest identified:", identity.name, identity.guestId);
+  }
+}
+```
+
+### CustomerChatService
+
+The `CustomerChatService` is the underlying service used by the component. You can also use it directly to build fully custom chat UI while keeping the state management and API integration.
+
+Provide it at the component level so each instance gets its own state:
+
+```typescript
+import { CustomerChatService } from "@syncagent/angular";
+
+@Component({
+  providers: [CustomerChatService],
+  template: `<!-- your custom UI -->`,
+})
+export class CustomChatComponent implements OnInit {
+  constructor(public chat: CustomerChatService) {}
+
+  ngOnInit() {
+    this.chat.configure({
+      apiKey: "sa_your_api_key",
+      connectionString: "postgresql://user:pass@host:5432/db",
+      externalUserId: "user_123",
+      onEscalated: () => console.log("Escalated"),
+      onResolved: (id) => console.log("Resolved:", id),
+    });
+  }
+}
+```
+
+#### Methods
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `configure` | `configure(config: CustomerChatServiceConfig): void` | Initialize the service. Must be called before other methods. |
+| `sendMessage` | `sendMessage(content: string, metadata?: Record<string, any>): Promise<void>` | Send a message and receive an AI response. Ignored if empty or already loading. |
+| `rateConversation` | `rateConversation(rating: number): Promise<void>` | Rate the conversation (1–5). Throws if no active conversation. |
+| `identifyGuest` | `identifyGuest(data: { name: string; email: string; phone?: string }): void` | Submit guest identification. Validates, generates ID, persists to localStorage. |
+| `reset` | `reset(): void` | Clear all state and start fresh. |
+
+#### Signals
+
+| Signal | Type | Description |
+|--------|------|-------------|
+| `messages()` | `Message[]` | Conversation message history |
+| `conversationId()` | `string \| null` | Current conversation ID |
+| `isLoading()` | `boolean` | True while waiting for a response |
+| `isEscalated()` | `boolean` | True when escalated to a human agent |
+| `isResolved()` | `boolean` | True when the conversation is resolved |
+| `error()` | `Error \| null` | Last error, if any |
+| `welcomeMessage()` | `string \| null` | Welcome message (first interaction only) |
+| `isConfigured()` | `boolean` | True after `configure()` has been called |
+| `isIdentified()` | `boolean` | True when the guest has been identified |
+| `guestIdentity()` | `GuestIdentity \| null` | Current guest identity |
+
+#### Observables
+
+| Observable | Type | Description |
+|------------|------|-------------|
+| `messages$` | `Observable<Message[]>` | Conversation history stream |
+| `isLoading$` | `Observable<boolean>` | Loading state stream |
+| `error$` | `Observable<Error \| null>` | Error stream |
+| `escalated$` | `Observable<void>` | Emits when escalated to a human agent |
+| `resolved$` | `Observable<string>` | Emits the conversation ID when resolved |
+| `isIdentified$` | `Observable<boolean>` | Identification state stream |
+| `guestIdentified$` | `Observable<GuestIdentity>` | Emits the identity when guest identification completes |
+
+### Theming
+
+The component uses the shared theme engine (`computeTheme()` from `@syncagent/js`) to generate a full color palette from your accent color and dark mode flag.
+
+**Accent color** — Set the `accentColor` input to any valid CSS color (hex, rgb, hsl). This controls buttons, user message bubbles, focus outlines, and the header background.
+
+```html
+<syncagent-customer-chat accentColor="#8b5cf6" />
+```
+
+**Dark mode** — Set `[darkMode]="true"` to switch to a dark color scheme. All generated colors maintain WCAG AA contrast ratios.
+
+```html
+<syncagent-customer-chat [darkMode]="true" />
+```
+
+**Host element classes** — Use the `className` input to add CSS classes to the root container for additional styling:
+
+```html
+<syncagent-customer-chat className="my-chat-widget" />
+```
+
+```css
+.my-chat-widget {
+  /* Override positioning, sizing, or add transitions */
+  max-height: 80vh;
+}
+```
+
+The component uses inline styles and scoped CSS class prefixes (`syncagent-cc-*`) to prevent style leakage in both directions. A CSS custom property `--syncagent-accent` is set on focus-visible styles for focus indicator theming.
+
+### Accessibility
+
+The component is built to meet WCAG 2.1 AA standards:
+
+**ARIA roles and labels:**
+- Container: `role="region"` with `aria-label="Customer support chat"`
+- Chat message list: `role="log"` with `aria-live="polite"` and `aria-relevant="additions"`
+- Message input form: `role="form"` with `aria-label="Message input"`
+- Rating widget: `role="group"` with `aria-label="Rate your experience"`
+- Rating stars: `role="radiogroup"` with individual `role="radio"` and `aria-checked`
+- Escalation banner: `role="status"` with `aria-live="polite"`
+- Toggle button: `aria-expanded` reflecting panel state
+
+**Keyboard navigation:**
+- `Tab` moves focus through interactive elements (toggle, close, input, send, rating stars)
+- `Enter` / `Space` activates buttons and submits forms
+- `Arrow Left` / `Arrow Right` navigates between rating stars (roving tabindex)
+- `Enter` on the text input submits the message
+
+**Focus management:**
+- When the guest form transitions to the chat panel, focus moves to the message input within 100ms
+- All interactive elements have visible focus indicators (2px outline)
+
+**Contrast requirements:**
+- All text-on-background pairs meet a minimum 4.5:1 contrast ratio
+- Focus indicators meet a minimum 3:1 contrast ratio against adjacent colors
+- The theme engine enforces these guarantees regardless of the accent color provided
+
 ## API Reference
 
 ### `SyncAgentService`

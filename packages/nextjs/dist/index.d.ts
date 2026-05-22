@@ -1,4 +1,4 @@
-export { GuestIdentificationForm, GuestIdentificationFormProps, SyncAgentChat, SyncAgentChatProps, SyncAgentProvider, UseCustomerChatOptions, UseCustomerChatReturn, useCustomerChat, useSyncAgent, useSyncAgentClient } from '@syncagent/react';
+export { DualChatReturn, GuestIdentificationForm, GuestIdentificationFormProps, SyncAgentChat, SyncAgentChatProps, SyncAgentCustomerChat, SyncAgentCustomerChatProps, SyncAgentProvider, UseCustomerChatOptions, UseCustomerChatReturn, UseDualChatOptions, useCustomerChat, useDualChat, useSyncAgent, useSyncAgentClient } from '@syncagent/react';
 import { SyncAgentConfig } from '@syncagent/js';
 export { ChatOptions, ChatResult, CustomerChatOptions, CustomerChatResult, FieldValidationResult, GuestFormConfig, GuestIdentificationRequiredError, GuestIdentity, Message, SyncAgentClient, SyncAgentConfig, ToolData, ToolDefinition, ToolParameter, detectPageContext, generateGuestIdentifier, validateEmail, validateGuestForm, validateName } from '@syncagent/js';
 

@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/js",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "SyncAgent JavaScript SDK — AI database agent for any app",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {

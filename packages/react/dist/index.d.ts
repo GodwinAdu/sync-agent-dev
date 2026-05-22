@@ -131,6 +131,80 @@ interface SyncAgentChatProps {
 }
 declare function SyncAgentChat({ config, ...props }: SyncAgentChatProps): react_jsx_runtime.JSX.Element;
 
+interface SyncAgentCustomerChatProps {
+    /** Server config object (from createCustomerServerConfig or manual). When provided, individual apiKey/connectionString props are ignored. */
+    config?: SyncAgentConfig;
+    /** API key for authentication (ignored if config provided) */
+    apiKey?: string;
+    /** Database connection string (ignored if config provided) */
+    connectionString?: string;
+    /** Authenticated user ID — skips guest form when provided */
+    externalUserId?: string;
+    /** "floating" (fixed-position toggle) or "inline" (fills parent). Default: "floating" */
+    mode?: "floating" | "inline";
+    /** Position of floating widget. Default: "bottom-right" */
+    position?: "bottom-right" | "bottom-left";
+    /** Whether floating panel starts open. Default: false */
+    defaultOpen?: boolean;
+    /** Header title text (max 100 chars). Default: "Customer Support" */
+    title?: string;
+    /** Header subtitle text (max 200 chars). Default: "How can we help you?" */
+    subtitle?: string;
+    /** Input placeholder text (max 150 chars). Default: "Type your message..." */
+    placeholder?: string;
+    /** Initial welcome message displayed before any interaction */
+    welcomeMessage?: string;
+    /** Primary accent color (hex, rgb, or hsl). Default: "#6366f1" */
+    accentColor?: string;
+    /** Enable dark mode color scheme */
+    darkMode?: boolean;
+    /** Additional CSS class on root container */
+    className?: string;
+    /** Inline styles merged onto root container */
+    style?: CSSProperties;
+    /** Custom guest form configuration (title, subtitle, placeholders, button text) */
+    guestForm?: GuestFormConfig;
+    /** Pusher app key for real-time human agent messages */
+    pusherKey?: string;
+    /** Pusher cluster (default: "us2") */
+    pusherCluster?: string;
+    /** Called when conversation is escalated to human agent */
+    onEscalated?: () => void;
+    /** Called when conversation is resolved */
+    onResolved?: (conversationId: string) => void;
+    /** Called after guest form submission */
+    onGuestIdentified?: (identity: GuestIdentity) => void;
+    /** Custom metadata attached to conversations */
+    metadata?: Record<string, any>;
+}
+/**
+ * Pre-built customer support chat widget.
+ *
+ * Provides a complete chat experience including guest identification,
+ * real-time messaging with AI and human agents, escalation display,
+ * and satisfaction rating — all as a single drop-in component.
+ *
+ * Configuration resolution order:
+ * 1. `config` prop (from createCustomerServerConfig or manual)
+ * 2. Provider context (when wrapped in <SyncAgentProvider>)
+ * 3. `apiKey` + `connectionString` individual props
+ *
+ * @example
+ * // With server config (Next.js)
+ * <SyncAgentCustomerChat config={serverConfig} />
+ *
+ * @example
+ * // With Provider context
+ * <SyncAgentProvider config={config}>
+ *   <SyncAgentCustomerChat />
+ * </SyncAgentProvider>
+ *
+ * @example
+ * // With individual props
+ * <SyncAgentCustomerChat apiKey="sk_..." connectionString="mongodb://..." />
+ */
+declare function SyncAgentCustomerChat(props: SyncAgentCustomerChatProps): react_jsx_runtime.JSX.Element;
+
 /**
  * Props for the GuestIdentificationForm component.
  */
@@ -158,4 +232,4 @@ interface GuestIdentificationFormProps {
  */
 declare function GuestIdentificationForm({ onSubmit, className, config, }: GuestIdentificationFormProps): react_jsx_runtime.JSX.Element;
 
-export { type DualChatReturn, GuestIdentificationForm, type GuestIdentificationFormProps, SyncAgentChat, type SyncAgentChatProps, SyncAgentProvider, type UseCustomerChatOptions, type UseCustomerChatReturn, type UseDualChatOptions, useCustomerChat, useDualChat, useSyncAgent, useSyncAgentClient };
+export { type DualChatReturn, GuestIdentificationForm, type GuestIdentificationFormProps, SyncAgentChat, type SyncAgentChatProps, SyncAgentCustomerChat, type SyncAgentCustomerChatProps, SyncAgentProvider, type UseCustomerChatOptions, type UseCustomerChatReturn, type UseDualChatOptions, useCustomerChat, useDualChat, useSyncAgent, useSyncAgentClient };

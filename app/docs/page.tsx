@@ -82,6 +82,7 @@ const NAV = [
   { id: "vue-sdk",        label: "Vue SDK" },
   { id: "angular-sdk",    label: "Angular SDK" },
   { id: "customer-agent-mode", label: "Customer Agent Mode" },
+  { id: "customer-chat-widget", label: "Customer Chat Widget" },
   { id: "guest-identification", label: "Guest Identification" },
   { id: "conversation-flows", label: "Conversation Flows" },
   { id: "unified-dual-mode", label: "Unified Dual Mode" },
@@ -375,6 +376,77 @@ function MyChat() {
                 ["onData", "(data: ToolData) => void", "—", "Called when a DB tool returns data"],
               ]} />
             </Sub>
+
+            <Sub title="Customer Chat — Pre-built Widget">
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget with zero custom UI. Handles guest identification, AI messaging, escalation to human agents, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <Code lang="tsx">{`import { SyncAgentCustomerChat } from "@syncagent/react";
+
+// Minimal setup — floating widget in bottom-right corner
+export default function App() {
+  return (
+    <SyncAgentCustomerChat
+      apiKey="sa_your_api_key"
+      connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+    />
+  );
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Full-featured example with theming, events, and guest form customization:</p>
+              <Code lang="tsx">{`import { SyncAgentCustomerChat } from "@syncagent/react";
+import type { GuestIdentity } from "@syncagent/react";
+
+export function SupportWidget() {
+  return (
+    <SyncAgentCustomerChat
+      apiKey="sa_your_api_key"
+      connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+      // Display
+      mode="floating"
+      position="bottom-right"
+      defaultOpen={false}
+      title="Support"
+      subtitle="We're here to help"
+      placeholder="Type your message..."
+      welcomeMessage="Hi! How can we help you today?"
+      // Theming
+      accentColor="#6366f1"
+      darkMode={false}
+      // Guest form (shown when no externalUserId)
+      guestForm={{
+        title: "Welcome!",
+        subtitle: "Tell us about yourself to get started",
+        submitButtonText: "Start Chat",
+        namePlaceholder: "Your name",
+        emailPlaceholder: "you@company.com",
+        phonePlaceholder: "+1 (555) 000-0000",
+      }}
+      // Real-time human agent messages
+      pusherKey={process.env.NEXT_PUBLIC_PUSHER_KEY}
+      pusherCluster="us2"
+      // Events
+      onEscalated={() => console.log("Escalated to human agent")}
+      onResolved={(id) => console.log("Resolved:", id)}
+      onGuestIdentified={(identity: GuestIdentity) => {
+        console.log("Guest:", identity.name, identity.guestId);
+      }}
+      // Skip guest form for authenticated users
+      externalUserId={currentUser?.id}
+      // Extra metadata sent with every message
+      metadata={{ page: window.location.pathname }}
+    />
+  );
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Inline mode — embed inside your layout instead of a floating button:</p>
+              <Code lang="tsx">{`<div style={{ height: 600, width: 400 }}>
+  <SyncAgentCustomerChat
+    apiKey="sa_your_api_key"
+    connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+    mode="inline"
+    darkMode
+    accentColor="#8b5cf6"
+  />
+</div>`}</Code>
+              <Note type="tip">For custom UI, use the <code className="text-xs">useCustomerChat</code> hook instead — see the <a href="#customer-agent-mode" className="underline">Customer Agent Mode</a> section for the hook API.</Note>
+            </Sub>
           </Section>
 
           {/* JS SDK */}
@@ -484,6 +556,85 @@ app.post("/chat", async (req, res) => {
 });
 
 app.listen(3000);`}</Code>
+            </Sub>
+
+            <Sub title="Customer Chat — customerChat() API">
+              <p className="text-sm text-[var(--muted-foreground)]">The JS SDK provides the core <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">customerChat()</code> method for sending messages through the customer support pipeline. Use this when building custom server-side integrations or non-framework UIs.</p>
+              <Code lang="typescript">{`import { SyncAgentClient } from "@syncagent/js";
+
+// 1. Initialize client in customer mode
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  externalUserId: "customer_123", // from your auth session
+});
+
+// 2. Send a message through the support pipeline
+const result = await client.customerChat("How do I reset my password?");
+console.log(result.response);       // AI-generated answer
+console.log(result.conversationId); // "conv_abc123"
+console.log(result.escalated);      // false — handled by AI
+console.log(result.resolved);       // false — conversation ongoing
+
+// 3. Continue the conversation
+const followUp = await client.customerChat("That didn't work", {
+  conversationId: result.conversationId,
+  onEscalated: () => {
+    console.log("Escalated to human agent");
+  },
+  onResolved: (conversationId) => {
+    console.log("Resolved:", conversationId);
+  },
+});
+
+// 4. Rate after resolution
+if (followUp.resolved) {
+  await client.rateConversation(followUp.conversationId, 5);
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Guest mode — for anonymous visitors without an authenticated user ID:</p>
+              <Code lang="typescript">{`import {
+  SyncAgentClient,
+  validateGuestForm,
+  generateGuestIdentifier,
+} from "@syncagent/js";
+
+const client = new SyncAgentClient({
+  apiKey: "sa_your_api_key",
+  customerMode: true, // no externalUserId — guest mode
+});
+
+// Validate guest form data
+const validation = validateGuestForm({
+  name: "Jane Doe",
+  email: "jane@example.com",
+});
+
+if (validation.valid) {
+  // Set guest identity — persists to localStorage
+  client.setGuestIdentity({
+    name: "Jane Doe",
+    email: "jane@example.com",
+    phone: null,
+    guestId: generateGuestIdentifier("jane@example.com"),
+  });
+
+  // Now customerChat() works
+  const result = await client.customerChat("I need help with my order");
+  console.log(result.response);
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Theme engine — generate WCAG-compliant color palettes for custom UIs:</p>
+              <Code lang="typescript">{`import { computeTheme, type ThemeColors } from "@syncagent/js";
+
+// Generate a full color palette from an accent color
+const theme: ThemeColors = computeTheme("#6366f1", false); // light mode
+const darkTheme: ThemeColors = computeTheme("#6366f1", true); // dark mode
+
+// Apply to your custom UI
+console.log(theme.background);       // "#ffffff"
+console.log(theme.text);             // "#111827" (4.5:1 contrast guaranteed)
+console.log(theme.accent);           // "#6366f1" (3:1 contrast guaranteed)
+console.log(theme.userBubble);       // accent-derived bubble color
+console.log(theme.userBubbleText);   // white or black (4.5:1 guaranteed)`}</Code>
+              <Note type="tip">The theme engine is used internally by the pre-built <code className="text-xs">{'<SyncAgentCustomerChat>'}</code> widget. Use it directly when building custom chat UIs that need accessible color tokens.</Note>
             </Sub>
           </Section>
 
@@ -602,6 +753,83 @@ export function Chat({ serverConfig }) {
               ]} />
               <p className="text-sm text-[var(--muted-foreground)] mt-3">All components and hooks from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/react</code> are re-exported from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/nextjs</code>.</p>
             </Sub>
+
+            <Sub title="Customer Chat — Server-safe Widget">
+              <p className="text-sm text-[var(--muted-foreground)]">The recommended pattern for customer chat in Next.js: create the config in a Server Component (keeping secrets out of the browser) and pass it to a Client Component that renders the pre-built widget.</p>
+              <Code lang="tsx">{`// app/support/page.tsx — Server Component
+import { createCustomerServerConfig } from "@syncagent/nextjs/server";
+import { getServerSession } from "next-auth";
+import { CustomerChat } from "./customer-chat";
+
+export default async function SupportPage() {
+  const session = await getServerSession();
+
+  // Create config on the server — secrets never reach the browser
+  const config = createCustomerServerConfig({
+    apiKey: process.env.SYNCAGENT_KEY!,
+    connectionString: process.env.SYNCAGENT_CONNECTION_STRING!,
+    externalUserId: session.user.id,
+    filter: { organizationId: session.user.orgId },
+  });
+
+  return <CustomerChat config={config} />;
+}`}</Code>
+              <Code lang="tsx">{`// app/support/customer-chat.tsx — Client Component
+"use client";
+
+import { SyncAgentCustomerChat } from "@syncagent/nextjs";
+import type { SyncAgentConfig, GuestIdentity } from "@syncagent/nextjs";
+
+interface Props {
+  config: SyncAgentConfig;
+}
+
+export function CustomerChat({ config }: Props) {
+  return (
+    <SyncAgentCustomerChat
+      config={config}
+      // Display
+      mode="floating"
+      position="bottom-right"
+      title="Support"
+      subtitle="We're here to help"
+      placeholder="Ask us anything..."
+      welcomeMessage="Hi! How can we help you today?"
+      // Theming
+      accentColor="#6366f1"
+      darkMode={false}
+      // Real-time (optional)
+      pusherKey={process.env.NEXT_PUBLIC_PUSHER_KEY}
+      pusherCluster="us2"
+      // Events
+      onEscalated={() => console.log("Escalated")}
+      onResolved={(id) => console.log("Resolved:", id)}
+      onGuestIdentified={(identity: GuestIdentity) => {
+        console.log("Guest:", identity.guestId);
+      }}
+    />
+  );
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Using <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">createServerConfigFromEnv()</code> for simpler setups:</p>
+              <Code lang="tsx">{`// app/support/page.tsx — Server Component
+import { createServerConfigFromEnv } from "@syncagent/nextjs/server";
+import { CustomerChat } from "./customer-chat";
+
+export default async function SupportPage() {
+  // Reads SYNCAGENT_KEY and DATABASE_URL from env automatically
+  const config = createServerConfigFromEnv({
+    customerMode: true,
+    externalUserId: "user_123",
+  });
+
+  return <CustomerChat config={config} />;
+}`}</Code>
+              <Code lang="bash">{`# .env.local
+SYNCAGENT_KEY=sa_your_api_key
+SYNCAGENT_CONNECTION_STRING=mongodb+srv://user:pass@cluster/db
+NEXT_PUBLIC_PUSHER_KEY=your_pusher_key  # optional — for real-time agent messages`}</Code>
+              <Note type="security">Never use the <code className="text-xs">NEXT_PUBLIC_</code> prefix for <code className="text-xs">SYNCAGENT_KEY</code> or <code className="text-xs">SYNCAGENT_CONNECTION_STRING</code> — they contain secrets that must stay on the server. Only <code className="text-xs">NEXT_PUBLIC_PUSHER_KEY</code> is safe for the client.</Note>
+            </Sub>
           </Section>
 
           {/* Vue SDK */}
@@ -676,6 +904,89 @@ const { messages, sendMessage } = useSyncAgent({
                 ["stop", "() => void", "—", "Abort current stream"],
                 ["reset", "() => void", "—", "Clear all messages"],
               ]} />
+            </Sub>
+
+            <Sub title="Customer Chat — Pre-built Widget">
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as a Vue component. Handles guest identification, AI messaging, escalation, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <Code lang="vue">{`<script setup lang="ts">
+import { SyncAgentCustomerChat } from "@syncagent/vue";
+import type { GuestIdentity } from "@syncagent/vue";
+
+function onEscalated() {
+  console.log("Conversation escalated to a human agent");
+}
+
+function onResolved(conversationId: string) {
+  console.log("Conversation resolved:", conversationId);
+}
+
+function onGuestIdentified(identity: GuestIdentity) {
+  console.log("Guest identified:", identity.name, identity.guestId);
+}
+</script>
+
+<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    mode="floating"
+    position="bottom-right"
+    :default-open="false"
+    title="Support"
+    subtitle="We're here to help"
+    placeholder="Type your message..."
+    welcome-message="Hi! How can we help you today?"
+    accent-color="#6366f1"
+    :dark-mode="false"
+    pusher-key="your_pusher_key"
+    pusher-cluster="us2"
+    @escalated="onEscalated"
+    @resolved="onResolved"
+    @guest-identified="onGuestIdentified"
+  />
+</template>`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Inline mode — embed inside your layout:</p>
+              <Code lang="vue">{`<template>
+  <div style="height: 600px; width: 400px;">
+    <SyncAgentCustomerChat
+      api-key="sa_your_api_key"
+      connection-string="your_connection_string"
+      mode="inline"
+      :dark-mode="true"
+      accent-color="#8b5cf6"
+    />
+  </div>
+</template>`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Skip the guest form for authenticated users:</p>
+              <Code lang="vue">{`<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    :external-user-id="currentUser.id"
+  />
+</template>`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Custom guest form text:</p>
+              <Code lang="vue">{`<script setup lang="ts">
+import { SyncAgentCustomerChat } from "@syncagent/vue";
+
+const guestFormConfig = {
+  title: "Welcome!",
+  subtitle: "Tell us about yourself to get started",
+  submitButtonText: "Start Chat",
+  namePlaceholder: "Your name",
+  emailPlaceholder: "you@company.com",
+  phonePlaceholder: "+1 (555) 000-0000",
+};
+</script>
+
+<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    :guest-form="guestFormConfig"
+  />
+</template>`}</Code>
+              <Note type="tip">For custom UI, use the <code className="text-xs">useCustomerChat</code> composable instead — see the <a href="#customer-agent-mode" className="underline">Customer Agent Mode</a> section for the composable API.</Note>
             </Sub>
           </Section>
 
@@ -768,6 +1079,91 @@ this.agent.status$
                 ["message$", "Observable<Message>", "RxJS", "Emits each new assistant message"],
                 ["status$", "Observable<{step,label}|null>", "RxJS", "Status stream"],
               ]} />
+            </Sub>
+
+            <Sub title="Customer Chat — Pre-built Widget">
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as an Angular standalone component. Handles guest identification, AI messaging, escalation, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <Code lang="typescript">{`import { Component } from "@angular/core";
+import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
+import type { GuestIdentity } from "@syncagent/angular";
+
+@Component({
+  selector: "app-support",
+  standalone: true,
+  imports: [SyncAgentCustomerChatComponent],
+  template: \`
+    <syncagent-customer-chat
+      [apiKey]="apiKey"
+      [connectionString]="connectionString"
+      mode="floating"
+      position="bottom-right"
+      [defaultOpen]="false"
+      title="Support"
+      subtitle="We're here to help"
+      placeholder="Type your message..."
+      welcomeMessage="Hi! How can we help you today?"
+      accentColor="#6366f1"
+      [darkMode]="false"
+      [pusherKey]="pusherKey"
+      pusherCluster="us2"
+      [externalUserId]="currentUser?.id"
+      [metadata]="{ page: currentRoute }"
+      [guestForm]="guestFormConfig"
+      (escalated)="onEscalated()"
+      (resolved)="onResolved($event)"
+      (guestIdentified)="onGuestIdentified($event)"
+    />
+  \`,
+})
+export class SupportComponent {
+  apiKey = "sa_your_api_key";
+  connectionString = "your_connection_string";
+  pusherKey = "your_pusher_key"; // optional
+  currentUser = { id: "user_123" }; // from your auth service
+  currentRoute = "/support";
+
+  guestFormConfig = {
+    title: "Welcome!",
+    subtitle: "Tell us about yourself to get started",
+    submitButtonText: "Start Chat",
+    namePlaceholder: "Your name",
+    emailPlaceholder: "you@company.com",
+    phonePlaceholder: "+1 (555) 000-0000",
+  };
+
+  onEscalated() {
+    console.log("Conversation escalated to a human agent");
+  }
+
+  onResolved(conversationId: string) {
+    console.log("Conversation resolved:", conversationId);
+  }
+
+  onGuestIdentified(identity: GuestIdentity) {
+    console.log("Guest identified:", identity.name, identity.guestId);
+  }
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">Inline mode — embed inside your layout:</p>
+              <Code lang="typescript">{`@Component({
+  imports: [SyncAgentCustomerChatComponent],
+  template: \`
+    <div style="height: 600px; width: 400px;">
+      <syncagent-customer-chat
+        [apiKey]="apiKey"
+        [connectionString]="connectionString"
+        mode="inline"
+        [darkMode]="true"
+        accentColor="#8b5cf6"
+      />
+    </div>
+  \`,
+})
+export class InlineChatComponent {
+  apiKey = "sa_your_api_key";
+  connectionString = "your_connection_string";
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)] mt-3">The component is standalone — just import it directly in your component&apos;s <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">imports</code> array. No module registration needed.</p>
+              <Note type="tip">For custom UI, use the <code className="text-xs">CustomerChatService</code> directly — see the <a href="#customer-agent-mode" className="underline">Customer Agent Mode</a> section for the service API with signals and observables.</Note>
             </Sub>
           </Section>
 
@@ -1582,6 +1978,207 @@ export class DualDashboardComponent implements OnInit {
   }
 }`}</Code>
               <Note type="info">Each service is provided at the component level, so they maintain independent state. You can also split them into separate components with their own providers for better separation of concerns.</Note>
+            </Sub>
+          </Section>
+
+          {/* Customer Chat Widget — Pre-built Drop-in Component */}
+          <Section id="customer-chat-widget" title="Customer Chat Widget">
+            <Sub title="Overview">
+              <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
+                The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{'<SyncAgentCustomerChat>'}</code> component is a pre-built, drop-in customer support widget available for React, Next.js, Vue, and Angular. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to human agents via Pusher, satisfaction rating, and WCAG AA-compliant theming — all with zero custom UI required.
+              </p>
+              <div className="grid md:grid-cols-2 gap-4 mt-4">
+                {[
+                  { icon: "🎨", title: "Themeable", desc: "Pass an accent color and dark mode flag — the theme engine generates a full WCAG-compliant palette automatically." },
+                  { icon: "♿", title: "Accessible", desc: "ARIA roles, keyboard navigation, focus management, and 4.5:1 text contrast built in." },
+                  { icon: "🔌", title: "Real-time", desc: "Pusher integration for live human agent messages during escalation, with polling fallback." },
+                  { icon: "🌐", title: "Cross-framework", desc: "Same API surface across React, Next.js, Vue 3, and Angular 17+." },
+                ].map(f => (
+                  <div key={f.title} className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                    <div className="text-xl mb-1">{f.icon}</div>
+                    <div className="font-semibold text-sm mb-1">{f.title}</div>
+                    <div className="text-xs text-[var(--muted-foreground)]">{f.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </Sub>
+
+            <Sub title="React">
+              <Code lang="tsx">{`import { SyncAgentCustomerChat } from "@syncagent/react";
+
+export default function App() {
+  return (
+    <SyncAgentCustomerChat
+      apiKey="sa_your_api_key"
+      connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+      accentColor="#6366f1"
+      onEscalated={() => console.log("Escalated")}
+      onResolved={(id) => console.log("Resolved:", id)}
+    />
+  );
+}`}</Code>
+            </Sub>
+
+            <Sub title="Next.js (Server Config)">
+              <p className="text-sm text-[var(--muted-foreground)]">Keep secrets on the server — create the config in a Server Component and pass it to the client widget.</p>
+              <Code lang="tsx">{`// app/support/page.tsx — Server Component
+import { createCustomerServerConfig } from "@syncagent/nextjs/server";
+import { CustomerChat } from "./customer-chat";
+
+export default async function SupportPage() {
+  const config = createCustomerServerConfig({
+    apiKey: process.env.SYNCAGENT_KEY!,
+    connectionString: process.env.DATABASE_URL!,
+    externalUserId: session.user.id,
+  });
+  return <CustomerChat config={config} />;
+}
+
+// app/support/customer-chat.tsx — "use client"
+"use client";
+import { SyncAgentCustomerChat } from "@syncagent/nextjs";
+
+export function CustomerChat({ config }) {
+  return (
+    <SyncAgentCustomerChat
+      config={config}
+      title="Support"
+      accentColor="#6366f1"
+      darkMode={false}
+    />
+  );
+}`}</Code>
+            </Sub>
+
+            <Sub title="Vue 3">
+              <Code lang="vue">{`<script setup lang="ts">
+import { SyncAgentCustomerChat } from "@syncagent/vue";
+</script>
+
+<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    accent-color="#6366f1"
+    @escalated="() => console.log('Escalated')"
+    @resolved="(id) => console.log('Resolved:', id)"
+  />
+</template>`}</Code>
+            </Sub>
+
+            <Sub title="Angular">
+              <Code lang="typescript">{`import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
+
+@Component({
+  imports: [SyncAgentCustomerChatComponent],
+  template: \`
+    <syncagent-customer-chat
+      [apiKey]="'sa_your_api_key'"
+      [connectionString]="'your_connection_string'"
+      accentColor="#6366f1"
+      (escalated)="onEscalated()"
+      (resolved)="onResolved($event)"
+    />
+  \`,
+})
+export class SupportComponent {
+  onEscalated() { console.log("Escalated"); }
+  onResolved(id: string) { console.log("Resolved:", id); }
+}`}</Code>
+            </Sub>
+
+            <Sub title="Props / Inputs">
+              <p className="text-sm text-[var(--muted-foreground)]">All frameworks share the same configuration surface. React uses props, Vue uses kebab-case props, Angular uses inputs.</p>
+              <PropTable rows={[
+                ["config", "SyncAgentConfig", "—", "Server config object. When provided, apiKey/connectionString are ignored."],
+                ["apiKey", "string", "—", "API key for authentication (ignored if config provided)"],
+                ["connectionString", "string", "—", "Database connection string (ignored if config provided)"],
+                ["externalUserId", "string", "—", "Authenticated user ID — skips guest form when provided"],
+                ["mode", '"floating" | "inline"', '"floating"', "Floating toggle button or embedded inline panel"],
+                ["position", '"bottom-right" | "bottom-left"', '"bottom-right"', "Position of the floating widget (floating mode only)"],
+                ["defaultOpen", "boolean", "false", "Whether the floating panel starts open (floating mode only)"],
+                ["title", "string", '"Customer Support"', "Header title text"],
+                ["subtitle", "string", '"How can we help you?"', "Header subtitle text"],
+                ["placeholder", "string", '"Type your message..."', "Input placeholder text"],
+                ["welcomeMessage", "string", "—", "Initial welcome message displayed before any interaction"],
+                ["accentColor", "string", '"#6366f1"', "Primary accent color (hex, rgb, or hsl)"],
+                ["darkMode", "boolean", "false", "Enable dark mode color scheme"],
+                ["className", "string", "—", "Additional CSS class on the root container"],
+                ["guestForm", "GuestFormConfig", "—", "Custom guest form configuration (title, subtitle, placeholders, button text)"],
+                ["pusherKey", "string", "—", "Pusher app key for real-time human agent messages"],
+                ["pusherCluster", "string", '"us2"', "Pusher cluster"],
+                ["metadata", "Record<string, any>", "—", "Custom metadata attached to conversations"],
+              ]} />
+            </Sub>
+
+            <Sub title="Events / Outputs">
+              <PropTable rows={[
+                ["onEscalated / (escalated)", "() => void", "—", "Fired when the conversation is escalated to a human agent"],
+                ["onResolved / (resolved)", "(conversationId: string) => void", "—", "Fired when the conversation is resolved"],
+                ["onGuestIdentified / (guestIdentified)", "(identity: GuestIdentity) => void", "—", "Fired after guest form submission"],
+              ]} />
+            </Sub>
+
+            <Sub title="Theming">
+              <p className="text-sm text-[var(--muted-foreground)]">
+                The widget uses a built-in theme engine (<code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">computeTheme()</code> from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/js</code>) that generates a complete color palette from your <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">accentColor</code> and <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">darkMode</code> settings. All generated colors meet WCAG AA contrast requirements:
+              </p>
+              <ul className="list-disc list-inside text-sm text-[var(--muted-foreground)] space-y-1 mt-2">
+                <li><strong>4.5:1</strong> — text against backgrounds</li>
+                <li><strong>4.5:1</strong> — user/assistant bubble text against bubble backgrounds</li>
+                <li><strong>3:1</strong> — accent color and focus indicators against backgrounds</li>
+              </ul>
+              <p className="text-sm text-[var(--muted-foreground)] mt-2">All styles are applied inline — no external CSS required and no styles leak to or from your application.</p>
+              <Code lang="tsx">{`// Light mode with custom brand color
+<SyncAgentCustomerChat accentColor="#059669" />
+
+// Dark mode
+<SyncAgentCustomerChat darkMode />
+
+// Dark mode with custom accent
+<SyncAgentCustomerChat darkMode accentColor="#f59e0b" />`}</Code>
+            </Sub>
+
+            <Sub title="Accessibility">
+              <p className="text-sm text-[var(--muted-foreground)]">The widget is built to meet WCAG 2.1 AA standards across all frameworks:</p>
+              <ul className="list-disc list-inside text-sm text-[var(--muted-foreground)] space-y-1 mt-2">
+                <li><strong>ARIA roles</strong> — Container uses <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">role=&quot;region&quot;</code>, message list uses <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">role=&quot;log&quot;</code> with <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">aria-live=&quot;polite&quot;</code></li>
+                <li><strong>Keyboard navigation</strong> — Tab through elements, Enter/Space for buttons, arrow keys for rating stars</li>
+                <li><strong>Focus management</strong> — Focus moves to message input within 100ms after guest form submission</li>
+                <li><strong>Focus indicators</strong> — 2px outline with minimum 3:1 contrast ratio</li>
+                <li><strong>Reduced motion</strong> — Animations disabled when <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">prefers-reduced-motion</code> is set</li>
+              </ul>
+              <Note type="info">Full WCAG validation requires manual testing with assistive technologies and expert accessibility review.</Note>
+            </Sub>
+
+            <Sub title="Inline Mode">
+              <p className="text-sm text-[var(--muted-foreground)]">Embed the chat inside your layout instead of a floating button. The panel fills its parent container and is always visible.</p>
+              <Code lang="tsx">{`<div style={{ height: 600, width: 400 }}>
+  <SyncAgentCustomerChat
+    apiKey="sa_your_api_key"
+    connectionString={process.env.DATABASE_URL!}
+    mode="inline"
+  />
+</div>`}</Code>
+            </Sub>
+
+            <Sub title="Custom Guest Form">
+              <Code lang="tsx">{`<SyncAgentCustomerChat
+  apiKey="sa_your_api_key"
+  connectionString={process.env.DATABASE_URL!}
+  guestForm={{
+    title: "Welcome!",
+    subtitle: "Tell us about yourself to get started",
+    submitButtonText: "Start Chat",
+    namePlaceholder: "Your name",
+    emailPlaceholder: "you@company.com",
+    phonePlaceholder: "+1 (555) 000-0000",
+  }}
+  onGuestIdentified={(identity) => {
+    console.log("Guest:", identity.guestId);
+  }}
+/>`}</Code>
+              <Note type="tip">When <code className="text-xs">externalUserId</code> is provided, the guest form is skipped entirely and the user is considered pre-authenticated.</Note>
             </Sub>
           </Section>
 
@@ -3718,6 +4315,16 @@ npm install @syncagent/vue@0.4.0 @syncagent/angular@0.4.0 @syncagent/nextjs@0.4.
           {/* Changelog */}
           <Section id="changelog" title="Changelog">
             <div className="space-y-6">
+              <Sub title="0.5.0 — May 2026">
+                <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
+                  <li><span className="text-emerald-600 font-medium">Added:</span> <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{'<SyncAgentCustomerChat>'}</code> pre-built widget for React, Next.js, Vue, and Angular</li>
+                  <li><span className="text-emerald-600 font-medium">Added:</span> Theme engine (<code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">computeTheme</code>) migrated to <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/js</code> core</li>
+                  <li><span className="text-emerald-600 font-medium">Added:</span> Angular standalone component with signals and Pusher integration</li>
+                  <li><span className="text-emerald-600 font-medium">Added:</span> Vue SFC component with composables and Pusher integration</li>
+                  <li><span className="text-emerald-600 font-medium">Added:</span> WCAG AA accessibility across all customer chat components</li>
+                  <li><span className="text-emerald-600 font-medium">Added:</span> <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">relativeLuminance</code> and <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">contrastRatio</code> utilities exported from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/js</code></li>
+                </ul>
+              </Sub>
               <Sub title="0.4.0 — May 2026">
                 <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
                   <li><span className="text-emerald-600 font-medium">Added:</span> Guest Identification flow for anonymous visitors</li>

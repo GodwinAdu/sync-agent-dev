@@ -469,4 +469,50 @@ declare function validateGuestForm(data: {
     errors: Record<string, string>;
 };
 
-export { type ChatOptions, type ChatResult, type CollectionSchema, type CustomerChatOptions, type CustomerChatResult, type DualChatOptions, type DualChatReturn, type DualClient, type DualClientConfig, type FieldValidationResult, type GuestFormConfig, GuestIdentificationRequiredError, type GuestIdentity, GuestStorageManager, type Message, type SchemaField, SyncAgentClient, type SyncAgentConfig, type ToolData, type ToolDefinition, type ToolParameter, type UnifiedConfig, detectPageContext, generateGuestIdentifier, validateEmail, validateGuestForm, validateName };
+/**
+ * Theme computation for customer chat components.
+ *
+ * Generates all color tokens from an accent color and dark mode flag,
+ * ensuring WCAG AA compliance:
+ * - 4.5:1 contrast ratio for text against backgrounds
+ * - 3:1 contrast ratio for focus indicators against adjacent colors
+ */
+interface ThemeColors {
+    background: string;
+    surface: string;
+    text: string;
+    textSecondary: string;
+    border: string;
+    accent: string;
+    accentHover: string;
+    userBubble: string;
+    userBubbleText: string;
+    assistantBubble: string;
+    assistantBubbleText: string;
+    inputBackground: string;
+    inputBorder: string;
+}
+/**
+ * Compute relative luminance per WCAG 2.1.
+ * https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
+ */
+declare function relativeLuminance(r: number, g: number, b: number): number;
+/**
+ * Compute contrast ratio between two colors (each as [r, g, b]).
+ * Returns a value between 1 and 21.
+ */
+declare function contrastRatio(color1: [number, number, number], color2: [number, number, number]): number;
+/**
+ * Compute a complete theme color palette from an accent color and dark mode flag.
+ *
+ * Ensures:
+ * - WCAG AA 4.5:1 contrast ratio for text colors against their backgrounds
+ * - 3:1 contrast ratio for focus indicators (accent against background)
+ *
+ * @param accentColor - CSS color string (hex, rgb, or hsl). Falls back to default if invalid.
+ * @param darkMode - Whether to use dark color scheme.
+ * @returns Complete ThemeColors object with all tokens.
+ */
+declare function computeTheme(accentColor?: string, darkMode?: boolean): ThemeColors;
+
+export { type ChatOptions, type ChatResult, type CollectionSchema, type CustomerChatOptions, type CustomerChatResult, type DualChatOptions, type DualChatReturn, type DualClient, type DualClientConfig, type FieldValidationResult, type GuestFormConfig, GuestIdentificationRequiredError, type GuestIdentity, GuestStorageManager, type Message, type SchemaField, SyncAgentClient, type SyncAgentConfig, type ThemeColors, type ToolData, type ToolDefinition, type ToolParameter, type UnifiedConfig, computeTheme, contrastRatio, detectPageContext, generateGuestIdentifier, relativeLuminance, validateEmail, validateGuestForm, validateName };

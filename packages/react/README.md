@@ -466,6 +466,268 @@ function CustomerWidget() {
 }
 ```
 
+## Customer Chat Component
+
+The `<SyncAgentCustomerChat>` component is a pre-built, drop-in customer support chat widget. It provides a complete experience including guest identification, real-time messaging with AI and human agents, escalation display, and satisfaction rating — all as a single component.
+
+```tsx
+import { SyncAgentCustomerChat } from "@syncagent/react";
+
+export default function App() {
+  return (
+    <SyncAgentCustomerChat
+      apiKey="sa_your_api_key"
+      connectionString={process.env.DATABASE_URL!}
+    />
+  );
+}
+```
+
+### `<SyncAgentCustomerChat>` Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `config` | `SyncAgentConfig` | — | Server config object. When provided, `apiKey`/`connectionString` are ignored. |
+| `apiKey` | `string` | — | API key for authentication (ignored if `config` provided) |
+| `connectionString` | `string` | — | Database connection string (ignored if `config` provided) |
+| `externalUserId` | `string` | — | Authenticated user ID — skips guest form when provided |
+| `mode` | `"floating" \| "inline"` | `"floating"` | Floating toggle button or embedded inline panel |
+| `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | Position of the floating widget (floating mode only) |
+| `defaultOpen` | `boolean` | `false` | Whether the floating panel starts open (floating mode only) |
+| `title` | `string` | `"Customer Support"` | Header title text (max 100 chars) |
+| `subtitle` | `string` | `"How can we help you?"` | Header subtitle text (max 200 chars) |
+| `placeholder` | `string` | `"Type your message..."` | Input placeholder text (max 150 chars) |
+| `welcomeMessage` | `string` | — | Initial welcome message displayed before any interaction |
+| `accentColor` | `string` | `"#6366f1"` | Primary accent color (hex, rgb, or hsl) |
+| `darkMode` | `boolean` | `false` | Enable dark mode color scheme |
+| `className` | `string` | — | Additional CSS class on root container |
+| `style` | `CSSProperties` | — | Inline styles merged onto root container |
+| `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text) |
+| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages |
+| `pusherCluster` | `string` | `"us2"` | Pusher cluster |
+| `metadata` | `Record<string, any>` | — | Custom metadata attached to conversations |
+| `onEscalated` | `() => void` | — | Called when conversation is escalated to a human agent |
+| `onResolved` | `(conversationId: string) => void` | — | Called when conversation is resolved |
+| `onGuestIdentified` | `(identity: GuestIdentity) => void` | — | Called after guest form submission |
+
+### Basic Usage
+
+```tsx
+<SyncAgentCustomerChat
+  apiKey="sa_your_api_key"
+  connectionString={process.env.DATABASE_URL!}
+/>
+```
+
+### Using a Config Object
+
+```tsx
+import { SyncAgentCustomerChat } from "@syncagent/react";
+
+// Config from server (e.g., Next.js createCustomerServerConfig)
+<SyncAgentCustomerChat config={serverConfig} />
+```
+
+### Floating Mode (default)
+
+```tsx
+<SyncAgentCustomerChat
+  apiKey="sa_your_api_key"
+  connectionString={process.env.DATABASE_URL!}
+  mode="floating"
+  position="bottom-right"
+  defaultOpen={false}
+/>
+```
+
+### Inline Mode
+
+Embed the chat inside your layout — the panel fills its parent container and is always visible:
+
+```tsx
+<div style={{ height: 600, width: 400 }}>
+  <SyncAgentCustomerChat
+    apiKey="sa_your_api_key"
+    connectionString={process.env.DATABASE_URL!}
+    mode="inline"
+  />
+</div>
+```
+
+### Dark Mode with Custom Accent Color
+
+```tsx
+<SyncAgentCustomerChat
+  apiKey="sa_your_api_key"
+  connectionString={process.env.DATABASE_URL!}
+  darkMode
+  accentColor="#8b5cf6"
+/>
+```
+
+### Custom Guest Form
+
+```tsx
+<SyncAgentCustomerChat
+  apiKey="sa_your_api_key"
+  connectionString={process.env.DATABASE_URL!}
+  guestForm={{
+    title: "Welcome!",
+    subtitle: "Tell us about yourself to get started",
+    submitButtonText: "Start Chat",
+    namePlaceholder: "Your name",
+    emailPlaceholder: "you@company.com",
+    phonePlaceholder: "+1 (555) 000-0000",
+  }}
+  onGuestIdentified={(identity) => {
+    console.log("Guest identified:", identity.guestId);
+  }}
+/>
+```
+
+### `useCustomerChat` Hook
+
+For full control over the UI, use the `useCustomerChat` hook directly to build a custom chat interface:
+
+```tsx
+import { SyncAgentProvider, useCustomerChat } from "@syncagent/react";
+
+function App() {
+  return (
+    <SyncAgentProvider config={{ apiKey: "sa_...", connectionString: "..." }}>
+      <CustomChat />
+    </SyncAgentProvider>
+  );
+}
+
+function CustomChat() {
+  const {
+    messages,
+    isLoading,
+    isEscalated,
+    isResolved,
+    isIdentified,
+    identifyGuest,
+    sendMessage,
+    rateConversation,
+    error,
+    welcomeMessage,
+  } = useCustomerChat({
+    onEscalated: () => console.log("Escalated"),
+    onResolved: (id) => console.log("Resolved:", id),
+    onGuestIdentified: (identity) => console.log("Guest:", identity),
+  });
+
+  if (!isIdentified) {
+    return (
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        identifyGuest({ name: "Jane", email: "jane@example.com" });
+      }}>
+        <button type="submit">Identify</button>
+      </form>
+    );
+  }
+
+  return (
+    <div>
+      {welcomeMessage && <p>{welcomeMessage}</p>}
+      {messages.map((msg, i) => (
+        <div key={i}><strong>{msg.role}:</strong> {msg.content}</div>
+      ))}
+      {isEscalated && <p>Connected to a human agent</p>}
+      {isResolved && <button onClick={() => rateConversation(5)}>⭐ Rate</button>}
+      {error && <p>Error: {error.message}</p>}
+      <button onClick={() => sendMessage("Hello!")} disabled={isLoading}>
+        Send
+      </button>
+    </div>
+  );
+}
+```
+
+#### `UseCustomerChatOptions`
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `client` | `SyncAgentClient` | Optional client instance. If omitted, uses the client from `SyncAgentProvider` context. |
+| `externalUserId` | `string` | When provided, the hook considers the user pre-authenticated (bypasses guest flow). |
+| `onEscalated` | `() => void` | Called when the conversation is escalated to a human agent. |
+| `onResolved` | `(conversationId: string) => void` | Called when the conversation is resolved. |
+| `onGuestIdentified` | `(identity: GuestIdentity) => void` | Called when a guest completes identification. |
+
+#### `useCustomerChat` Return Values
+
+| Return | Type | Description |
+|--------|------|-------------|
+| `messages` | `Message[]` | Full conversation history |
+| `conversationId` | `string \| null` | Current conversation ID, set after first message |
+| `isLoading` | `boolean` | `true` while waiting for a response |
+| `isEscalated` | `boolean` | `true` when conversation has been escalated to a human agent |
+| `isResolved` | `boolean` | `true` when the conversation has been resolved |
+| `error` | `Error \| null` | Last error encountered |
+| `welcomeMessage` | `string \| null` | Welcome message returned on first interaction |
+| `sendMessage` | `(content: string, metadata?: Record<string, any>) => Promise<void>` | Send a message to the customer agent |
+| `rateConversation` | `(rating: number) => Promise<void>` | Rate the conversation (1–5). Throws if no active conversation. |
+| `reset` | `() => void` | Clear all state and start a new conversation |
+| `isIdentified` | `boolean` | `true` if the user has an `externalUserId` or has completed guest identification |
+| `guestIdentity` | `GuestIdentity \| null` | The stored guest identity object |
+| `identifyGuest` | `(data: { name: string; email: string; phone?: string }) => void` | Submit guest form data — validates, generates a guest ID, persists to localStorage |
+
+### Theming
+
+The `<SyncAgentCustomerChat>` component uses a built-in theme engine to generate a complete color palette from two inputs:
+
+- **`accentColor`** — any valid CSS color (hex, rgb, hsl). Used for buttons, user message bubbles, focus outlines, and the floating toggle button. Default: `"#6366f1"`.
+- **`darkMode`** — when `true`, renders a dark color scheme with light text on dark backgrounds.
+
+The theme engine (`computeTheme()` from `@syncagent/js`) automatically adjusts all derived colors to meet WCAG AA contrast requirements:
+
+- **Text contrast:** All text-on-background pairs maintain a minimum **4.5:1** contrast ratio
+- **Focus indicators:** Focus outlines maintain a minimum **3:1** contrast ratio against adjacent colors
+- **Accent contrast:** The accent color against the background maintains a minimum **3:1** contrast ratio
+
+All styles are applied inline — no external CSS is required and no styles leak to or from your application.
+
+```tsx
+// Light mode with custom accent
+<SyncAgentCustomerChat accentColor="#059669" />
+
+// Dark mode with default accent
+<SyncAgentCustomerChat darkMode />
+
+// Dark mode with custom accent
+<SyncAgentCustomerChat darkMode accentColor="#f59e0b" />
+```
+
+### Accessibility
+
+The `<SyncAgentCustomerChat>` component is built with WCAG AA compliance:
+
+**ARIA Roles and Labels:**
+- The chat container uses `role="region"` with `aria-label="Customer chat"`
+- The message list uses `role="log"` to indicate a chronological message stream
+- All interactive elements have descriptive ARIA labels
+
+**Keyboard Navigation:**
+- `Tab` moves focus through all interactive elements (buttons, inputs, rating stars)
+- `Enter` or `Space` activates buttons and submits forms
+- Arrow keys navigate the satisfaction rating stars
+
+**Focus Management:**
+- When the guest form transitions to the chat panel, focus moves to the message input within 100ms
+- All interactive elements have visible focus indicators with a minimum 2px outline width
+- Focus indicator contrast meets the 3:1 minimum ratio against adjacent colors
+
+**Screen Reader Support:**
+- New messages are announced via an ARIA live region (`aria-live="polite"`)
+- Loading states, errors, and escalation status changes are communicated to assistive technology
+
+**Contrast Requirements:**
+- All text maintains a minimum 4.5:1 contrast ratio against its background
+- Focus indicators maintain a minimum 3:1 contrast ratio
+- These guarantees hold in both light and dark mode, regardless of the accent color chosen
+
 ## Unified Dual Mode
 
 The `useDualChat()` hook provides a single interface for managing both database agent and customer support agent conversations from within a `<SyncAgentProvider>`. When your config includes `externalUserId`, both modes are available through namespaced `db` and `support` objects.

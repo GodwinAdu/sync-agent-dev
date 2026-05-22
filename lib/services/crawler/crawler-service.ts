@@ -15,6 +15,9 @@ import { RobotsTxtParser, IRobotsTxtParser, RobotsRules } from "./robots-parser"
 import { RateLimiter, IRateLimiter } from "./rate-limiter";
 import { LinkExtractor, ILinkExtractor } from "./link-extractor";
 import { TitleExtractor, ITitleExtractor } from "./title-extractor";
+import { ingestCrawledPage } from "./document-ingestion";
+import { computeFingerprint } from "./fingerprint";
+import { connectPlatformDB } from "@/lib/db/platform";
 
 const USER_AGENT = "SyncAgent-KnowledgeBase/1.0";
 const PAGE_FETCH_TIMEOUT_MS = 30_000;
@@ -75,37 +78,56 @@ export class CrawlerService implements ICrawlerService {
    * 7. Mark job as completed when queue is exhausted
    */
   async startCrawl(jobId: string): Promise<void> {
+    // Ensure database connection (this runs as a detached async task)
+    await connectPlatformDB();
+
     // 1. Load job configuration
     const job = await CrawlJob.findById(jobId);
     if (!job) {
       throw new Error(`CrawlJob not found: ${jobId}`);
     }
 
-    // 2. Update status to "crawling"
-    job.status = "crawling";
-    job.startedAt = new Date();
-    await job.save();
+    try {
+      // 2. Update status to "crawling"
+      job.status = "crawling";
+      job.startedAt = new Date();
+      await job.save();
 
-    // 3. Fetch and parse robots.txt
-    const robotsRules = await this.fetchRobotsTxt(job.rootUrl);
+      // 3. Fetch and parse robots.txt
+      const robotsRules = await this.fetchRobotsTxt(job.rootUrl);
 
-    // 4. Resolve crawl delay
-    const crawlDelay = this.resolveCrawlDelay(robotsRules);
-    const domain = new URL(job.rootUrl).hostname;
-    this.rateLimiter.setDelay(domain, crawlDelay);
-    job.crawlDelay = crawlDelay;
-    await job.save();
+      // 4. Resolve crawl delay
+      const crawlDelay = this.resolveCrawlDelay(robotsRules);
+      const domain = new URL(job.rootUrl).hostname;
+      this.rateLimiter.setDelay(domain, crawlDelay);
+      job.crawlDelay = crawlDelay;
+      await job.save();
 
-    // 5. Run BFS loop
-    await this.runBfsLoop(job, robotsRules);
+      // 5. Run BFS loop
+      await this.runBfsLoop(job, robotsRules);
 
-    // 6. Mark job as completed (if not already set to another terminal status)
-    await job.save();
-    const finalJob = await CrawlJob.findById(jobId);
-    if (finalJob && finalJob.status === "crawling") {
-      finalJob.status = "completed";
-      finalJob.completedAt = new Date();
-      await finalJob.save();
+      // 6. Mark job as completed (if not already set to another terminal status)
+      await job.save();
+      const finalJob = await CrawlJob.findById(jobId);
+      if (finalJob && finalJob.status === "crawling") {
+        finalJob.status = "completed";
+        finalJob.completedAt = new Date();
+        await finalJob.save();
+      }
+    } catch (error) {
+      // Mark job as failed if an unhandled error occurs
+      try {
+        const failedJob = await CrawlJob.findById(jobId);
+        if (failedJob && !["completed", "cancelled", "failed"].includes(failedJob.status)) {
+          failedJob.status = "failed";
+          failedJob.error = error instanceof Error ? error.message : "Unknown crawl error";
+          failedJob.completedAt = new Date();
+          await failedJob.save();
+        }
+      } catch {
+        // If we can't even update the job status, just log
+      }
+      throw error;
     }
   }
 
@@ -162,6 +184,9 @@ export class CrawlerService implements ICrawlerService {
 
       // Check max pages limit
       if (job.pagesProcessed >= job.maxPages) {
+        job.status = "limit-reached";
+        job.completedAt = new Date();
+        await job.save();
         break;
       }
 
@@ -223,10 +248,56 @@ export class CrawlerService implements ICrawlerService {
       // Page fetched successfully
       const html = fetchResult.html!;
 
-      // Record success
+      // Compute content fingerprint for change detection
+      const fingerprint = computeFingerprint(html);
+
+      // Ingest the page into the knowledge base (create document, chunk, embed, store)
+      let documentId: string | undefined;
+      try {
+        const ingestionResult = await ingestCrawledPage({
+          projectId: job.projectId.toString(),
+          crawlJobId: job._id.toString(),
+          url,
+          html,
+        });
+        documentId = ingestionResult.documentId;
+      } catch (ingestionError) {
+        // Ingestion failure is non-fatal — record the page as failed but continue crawling
+        const failResult: ICrawlPageResult = {
+          url,
+          status: "failed",
+          error: ingestionError instanceof Error ? ingestionError.message : "Ingestion failed",
+          errorType: "INGESTION_ERROR",
+          fingerprint,
+          depth,
+          fetchedAt: new Date(),
+        };
+        job.pageResults.push(failResult);
+        job.pagesFailed += 1;
+        await job.save();
+        // Still extract links from the page even if ingestion failed
+        if (depth < job.maxDepth) {
+          const links = this.linkExtractor.extractLinks(html, url);
+          for (const link of links) {
+            const normalizedLink = this.urlNormalizer.normalize(link);
+            if (visited.has(normalizedLink)) continue;
+            if (!this.scopeFilter.isInScope(normalizedLink, job.rootUrl)) continue;
+            if (!robotsRules.isAllowed(normalizedLink, USER_AGENT)) continue;
+            visited.add(normalizedLink);
+            queue.push({ url: normalizedLink, depth: depth + 1 });
+            job.pagesDiscovered += 1;
+          }
+          await job.save();
+        }
+        continue;
+      }
+
+      // Record success with fingerprint and documentId
       const successResult: ICrawlPageResult = {
         url,
         status: "success",
+        documentId,
+        fingerprint,
         depth,
         fetchedAt: new Date(),
       };

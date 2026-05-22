@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/nextjs",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "SyncAgent Next.js SDK — server-safe helpers and components",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {

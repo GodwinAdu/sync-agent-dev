@@ -11,13 +11,18 @@
 // Re-export everything from @syncagent/react
 export {
   SyncAgentChat,
+  SyncAgentCustomerChat,
   SyncAgentProvider,
   useSyncAgent,
   useSyncAgentClient,
   useCustomerChat,
+  useDualChat,
   type SyncAgentChatProps,
+  type SyncAgentCustomerChatProps,
   type UseCustomerChatOptions,
   type UseCustomerChatReturn,
+  type UseDualChatOptions,
+  type DualChatReturn,
 } from "@syncagent/react";
 
 // Guest identification component and props from React

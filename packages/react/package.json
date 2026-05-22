@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/react",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "SyncAgent React SDK — AI database chat widget & hooks",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -43,7 +43,13 @@
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
-    "@syncagent/js": ">=0.1.0"
+    "@syncagent/js": ">=0.1.0",
+    "pusher-js": ">=8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "pusher-js": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@syncagent/js": "file:../js",

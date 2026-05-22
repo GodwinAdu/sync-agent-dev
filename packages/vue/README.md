@@ -549,6 +549,281 @@ useDualChat: a valid DualClient instance is required
 
 Ensure you pass a client created via `SyncAgentClient.createDual()` with a valid `externalUserId`.
 
+## Customer Chat Component
+
+The `<SyncAgentCustomerChat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle: guest identification, messaging, escalation to human agents, real-time Pusher messages, satisfaction rating, and theming — all with zero custom UI required.
+
+```vue
+<script setup lang="ts">
+import { SyncAgentCustomerChat } from "@syncagent/vue";
+</script>
+
+<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+  />
+</template>
+```
+
+A floating chat button appears in the bottom-right corner. Anonymous visitors see a guest identification form before chatting.
+
+### Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `config` | `SyncAgentConfig` | — | Pre-built configuration object. Takes priority over individual props. |
+| `apiKey` | `string` | — | API key (required if no `config`). |
+| `connectionString` | `string` | — | Database connection string (required if no `config`). |
+| `externalUserId` | `string` | — | Authenticated user ID. Skips guest form when provided. |
+| `mode` | `"floating" \| "inline"` | `"floating"` | Floating toggle button or embedded inline panel. |
+| `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | Position of the floating widget (floating mode only). |
+| `defaultOpen` | `boolean` | `false` | Whether the floating panel starts open (floating mode only). |
+| `title` | `string` | `"Customer Support"` | Header title text (max 100 chars). |
+| `subtitle` | `string` | `"How can we help you?"` | Header subtitle text (max 200 chars). |
+| `placeholder` | `string` | `"Type your message..."` | Input placeholder text (max 150 chars). |
+| `welcomeMessage` | `string` | — | Initial welcome message displayed before any interaction. |
+| `accentColor` | `string` | `"#6366f1"` | Primary accent color (hex, rgb, or hsl). |
+| `darkMode` | `boolean` | `false` | Enable dark mode color scheme. |
+| `className` | `string` | — | Additional CSS class on the root container. |
+| `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text). |
+| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages. |
+| `pusherCluster` | `string` | `"us2"` | Pusher cluster. |
+| `metadata` | `Record<string, any>` | — | Extra metadata sent with every message. |
+
+### Emits
+
+| Event | Payload | Description |
+|-------|---------|-------------|
+| `escalated` | — | Fired when the conversation is escalated to a human agent. |
+| `resolved` | `conversationId: string` | Fired when the conversation is resolved. |
+| `guest-identified` | `identity: GuestIdentity` | Fired when a guest completes identification. |
+
+### Code Examples
+
+#### Config Object
+
+```vue
+<script setup lang="ts">
+import { SyncAgentCustomerChat } from "@syncagent/vue";
+
+const config = {
+  apiKey: "sa_your_api_key",
+  connectionString: import.meta.env.VITE_DATABASE_URL,
+  customerMode: true,
+  externalUserId: "user_abc123",
+};
+</script>
+
+<template>
+  <SyncAgentCustomerChat :config="config" />
+</template>
+```
+
+#### Floating Mode (default)
+
+```vue
+<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    position="bottom-left"
+    :default-open="true"
+    title="Need Help?"
+    subtitle="We're here for you"
+  />
+</template>
+```
+
+#### Inline Mode
+
+Embed the chat inside your layout instead of a floating button:
+
+```vue
+<template>
+  <div style="height: 600px">
+    <SyncAgentCustomerChat
+      api-key="sa_your_api_key"
+      connection-string="your_connection_string"
+      mode="inline"
+    />
+  </div>
+</template>
+```
+
+#### Dark Mode with Custom Accent Color
+
+```vue
+<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    :dark-mode="true"
+    accent-color="#8b5cf6"
+  />
+</template>
+```
+
+#### Handling Emitted Events
+
+```vue
+<script setup lang="ts">
+import { SyncAgentCustomerChat } from "@syncagent/vue";
+import type { GuestIdentity } from "@syncagent/vue";
+
+function onEscalated() {
+  console.log("Conversation escalated to a human agent");
+}
+
+function onResolved(conversationId: string) {
+  console.log("Conversation resolved:", conversationId);
+}
+
+function onGuestIdentified(identity: GuestIdentity) {
+  console.log("Guest identified:", identity.name, identity.email);
+}
+</script>
+
+<template>
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    @escalated="onEscalated"
+    @resolved="onResolved"
+    @guest-identified="onGuestIdentified"
+  />
+</template>
+```
+
+### `useCustomerChat` Composable
+
+For developers who want to build a fully custom chat UI, the `useCustomerChat` composable provides all the reactive state and methods without any pre-built UI.
+
+#### Options
+
+| Option | Type | Required | Description |
+|--------|------|----------|-------------|
+| `client` | `SyncAgentClient` | Yes | Client instance (configure with `customerMode: true`). |
+| `externalUserId` | `string` | No | Authenticated user ID. Bypasses guest flow when provided. |
+| `onEscalated` | `() => void` | No | Called when the conversation is escalated to a human agent. |
+| `onResolved` | `(conversationId: string) => void` | No | Called when the conversation is resolved. |
+| `onGuestIdentified` | `(identity: GuestIdentity) => void` | No | Called when a guest completes identification. |
+
+#### Return Values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `messages` | `Ref<Message[]>` | Conversation message history. |
+| `conversationId` | `Ref<string \| null>` | Current conversation ID (set after first message). |
+| `isLoading` | `Ref<boolean>` | `true` while awaiting a response. |
+| `isEscalated` | `Ref<boolean>` | `true` when escalated to a human agent. |
+| `isResolved` | `Ref<boolean>` | `true` when the conversation is resolved. |
+| `error` | `Ref<Error \| null>` | Last error, or `null`. |
+| `welcomeMessage` | `Ref<string \| null>` | Welcome message (first interaction only). |
+| `isIdentified` | `Ref<boolean>` | `true` when the user is identified (has `externalUserId` or completed guest form). |
+| `guestIdentity` | `Ref<GuestIdentity \| null>` | The stored guest identity, or `null`. |
+| `sendMessage` | `(content: string, metadata?: Record<string, any>) => Promise<void>` | Send a message to the customer agent. |
+| `rateConversation` | `(rating: number) => Promise<void>` | Rate the conversation (1–5). |
+| `identifyGuest` | `(data: { name: string; email: string; phone?: string }) => void` | Submit guest identification data. |
+| `reset` | `() => void` | Clear all state and start fresh. |
+
+#### Custom UI Example
+
+```vue
+<script setup lang="ts">
+import { ref } from "vue";
+import { SyncAgentClient } from "@syncagent/js";
+import { useCustomerChat } from "@syncagent/vue";
+
+const client = new SyncAgentClient({
+  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
+  connectionString: import.meta.env.VITE_DATABASE_URL,
+  customerMode: true,
+  externalUserId: "user_abc123",
+});
+
+const {
+  messages,
+  isLoading,
+  isEscalated,
+  isResolved,
+  error,
+  sendMessage,
+  rateConversation,
+} = useCustomerChat({ client });
+
+const input = ref("");
+
+function send() {
+  if (!input.value.trim()) return;
+  sendMessage(input.value);
+  input.value = "";
+}
+</script>
+
+<template>
+  <div class="my-custom-chat">
+    <div v-for="(msg, i) in messages" :key="i" :class="msg.role">
+      {{ msg.content }}
+    </div>
+
+    <p v-if="isEscalated">You're connected to a human agent.</p>
+
+    <div v-if="isResolved">
+      <p>Conversation resolved!</p>
+      <button @click="rateConversation(5)">⭐ Rate 5/5</button>
+    </div>
+
+    <p v-if="error" class="error">{{ error.message }}</p>
+
+    <form @submit.prevent="send">
+      <input v-model="input" placeholder="Ask a question..." :disabled="isLoading" />
+      <button type="submit" :disabled="isLoading || !input.trim()">Send</button>
+    </form>
+  </div>
+</template>
+```
+
+### Theming
+
+The `<SyncAgentCustomerChat>` component uses the shared theme engine (`computeTheme` from `@syncagent/js`) to generate a complete WCAG-compliant color palette from two inputs:
+
+- **`accentColor`** — Any valid CSS color string (hex, rgb, hsl). Used for buttons, user message bubbles, focus outlines, and the header background. Defaults to `#6366f1`.
+- **`darkMode`** — When `true`, generates a dark color scheme. All text-on-background pairs maintain a minimum 4.5:1 contrast ratio.
+
+All styles are applied inline, so no external CSS is required and no styles leak to or from your application. You can pass a `className` prop to add your own class for additional positioning or layout styles, and use the `:style` binding on a wrapper element for further customization.
+
+```vue
+<template>
+  <!-- Custom accent + dark mode -->
+  <SyncAgentCustomerChat
+    api-key="sa_your_api_key"
+    connection-string="your_connection_string"
+    accent-color="#ec4899"
+    :dark-mode="true"
+    class-name="my-chat-widget"
+  />
+</template>
+
+<style>
+.my-chat-widget {
+  /* Additional layout styles — component colors are handled internally */
+  margin: 16px;
+}
+</style>
+```
+
+### Accessibility
+
+The `<SyncAgentCustomerChat>` component is built to meet WCAG 2.1 AA standards:
+
+- **ARIA roles**: The container uses `role="region"` with an `aria-label`. The message list uses `role="log"` to convey its purpose to assistive technologies.
+- **Live regions**: New messages are announced via `aria-live="polite"` with `aria-relevant="additions"`, so screen readers announce incoming messages without interrupting the user.
+- **Keyboard navigation**: All interactive elements are reachable via Tab. Buttons activate with Enter or Space. Rating stars use a roving tabindex pattern with arrow key navigation.
+- **Focus management**: When the view transitions from the guest form to the chat panel, focus moves to the message input within 100ms. This ensures keyboard users aren't stranded.
+- **Contrast requirements**: The theme engine guarantees a minimum 4.5:1 contrast ratio for all text-on-background pairs and a minimum 3:1 contrast ratio for focus indicators against adjacent colors.
+- **Focus indicators**: All interactive elements display a visible focus outline (minimum 2px width) with at least 3:1 contrast against adjacent colors.
+
 ## API Reference
 
 ### `useSyncAgent(options)`

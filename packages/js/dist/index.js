@@ -23,8 +23,11 @@ __export(index_exports, {
   GuestIdentificationRequiredError: () => GuestIdentificationRequiredError,
   GuestStorageManager: () => GuestStorageManager,
   SyncAgentClient: () => SyncAgentClient,
+  computeTheme: () => computeTheme,
+  contrastRatio: () => contrastRatio,
   detectPageContext: () => detectPageContext,
   generateGuestIdentifier: () => generateGuestIdentifier,
+  relativeLuminance: () => relativeLuminance,
   validateEmail: () => validateEmail,
   validateGuestForm: () => validateGuestForm,
   validateName: () => validateName
@@ -627,13 +630,236 @@ function validateGuestForm(data) {
     errors
   };
 }
+
+// src/theme.ts
+function parseHex(hex) {
+  const h = hex.replace("#", "");
+  if (h.length === 3) {
+    const r = parseInt(h[0] + h[0], 16);
+    const g = parseInt(h[1] + h[1], 16);
+    const b = parseInt(h[2] + h[2], 16);
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return null;
+    return [r, g, b];
+  }
+  if (h.length === 6) {
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return null;
+    return [r, g, b];
+  }
+  return null;
+}
+function parseRgb(color) {
+  const m = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  if (!m) return null;
+  return [parseInt(m[1]), parseInt(m[2]), parseInt(m[3])];
+}
+function parseHsl(color) {
+  const m = color.match(/hsla?\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%/);
+  if (!m) return null;
+  const h = parseFloat(m[1]) / 360;
+  const s = parseFloat(m[2]) / 100;
+  const l = parseFloat(m[3]) / 100;
+  return hslToRgb(h, s, l);
+}
+function hslToRgb(h, s, l) {
+  if (s === 0) {
+    const v = Math.round(l * 255);
+    return [v, v, v];
+  }
+  const hue2rgb = (p2, q2, t) => {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p2 + (q2 - p2) * 6 * t;
+    if (t < 1 / 2) return q2;
+    if (t < 2 / 3) return p2 + (q2 - p2) * (2 / 3 - t) * 6;
+    return p2;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  return [
+    Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+    Math.round(hue2rgb(p, q, h) * 255),
+    Math.round(hue2rgb(p, q, h - 1 / 3) * 255)
+  ];
+}
+function rgbToHsl(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r:
+        h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+        break;
+      case g:
+        h = ((b - r) / d + 2) / 6;
+        break;
+      case b:
+        h = ((r - g) / d + 4) / 6;
+        break;
+    }
+  }
+  return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
+}
+function parseColor(color) {
+  const trimmed = color.trim().toLowerCase();
+  if (trimmed.startsWith("#")) return parseHex(trimmed);
+  if (trimmed.startsWith("rgb")) return parseRgb(trimmed);
+  if (trimmed.startsWith("hsl")) return parseHsl(trimmed);
+  return null;
+}
+function toHex(r, g, b) {
+  return `#${(1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1)}`;
+}
+function relativeLuminance(r, g, b) {
+  const [rs, gs, bs] = [r / 255, g / 255, b / 255].map(
+    (c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  );
+  return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+}
+function contrastRatio(color1, color2) {
+  const l1 = relativeLuminance(...color1);
+  const l2 = relativeLuminance(...color2);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+function adjustLightness(rgb, delta) {
+  const [h, s, l] = rgbToHsl(...rgb);
+  const newL = clamp(l + delta, 0, 100);
+  return hslToRgb(h / 360, s / 100, newL / 100);
+}
+function ensureContrast(textRgb, bgRgb, targetRatio) {
+  let current = textRgb;
+  const bgLum = relativeLuminance(...bgRgb);
+  const direction = bgLum < 0.5 ? 1 : -1;
+  for (let i = 0; i < 50; i++) {
+    if (contrastRatio(current, bgRgb) >= targetRatio) {
+      return current;
+    }
+    current = adjustLightness(current, direction * 5);
+  }
+  return bgLum < 0.5 ? [255, 255, 255] : [0, 0, 0];
+}
+var DEFAULT_ACCENT = "#6366f1";
+function computeTheme(accentColor, darkMode = false) {
+  let accentRgb = parseColor(accentColor || DEFAULT_ACCENT);
+  if (!accentRgb) {
+    accentRgb = parseColor(DEFAULT_ACCENT);
+  }
+  if (darkMode) {
+    return computeDarkTheme(accentRgb);
+  }
+  return computeLightTheme(accentRgb);
+}
+function ensureBubbleContrast(bubbleRgb) {
+  const white = [255, 255, 255];
+  const black = [0, 0, 0];
+  if (contrastRatio(white, bubbleRgb) >= 4.5) {
+    return { bubble: bubbleRgb, text: white };
+  }
+  let darkened = bubbleRgb;
+  for (let i = 0; i < 30; i++) {
+    darkened = adjustLightness(darkened, -3);
+    if (contrastRatio(white, darkened) >= 4.5) {
+      return { bubble: darkened, text: white };
+    }
+  }
+  if (contrastRatio(black, bubbleRgb) >= 4.5) {
+    return { bubble: bubbleRgb, text: black };
+  }
+  return { bubble: bubbleRgb, text: white };
+}
+function computeLightTheme(accentRgb) {
+  const background = [255, 255, 255];
+  const surface = [249, 250, 251];
+  const border = [229, 231, 235];
+  const inputBackground = [255, 255, 255];
+  const inputBorder = [209, 213, 219];
+  let text = [17, 24, 39];
+  let textSecondary = [107, 114, 128];
+  text = ensureContrast(text, background, 4.5);
+  textSecondary = ensureContrast(textSecondary, background, 4.5);
+  let accent = accentRgb;
+  if (contrastRatio(accent, background) < 3) {
+    accent = ensureContrast(accent, background, 3);
+  }
+  const accentHover = adjustLightness(accent, -8);
+  const { bubble: userBubble, text: userBubbleText } = ensureBubbleContrast(accent);
+  const assistantBubble = [243, 244, 246];
+  let assistantBubbleText = [31, 41, 55];
+  assistantBubbleText = ensureContrast(assistantBubbleText, assistantBubble, 4.5);
+  return {
+    background: toHex(...background),
+    surface: toHex(...surface),
+    text: toHex(...text),
+    textSecondary: toHex(...textSecondary),
+    border: toHex(...border),
+    accent: toHex(...accent),
+    accentHover: toHex(...accentHover),
+    userBubble: toHex(...userBubble),
+    userBubbleText: toHex(...userBubbleText),
+    assistantBubble: toHex(...assistantBubble),
+    assistantBubbleText: toHex(...assistantBubbleText),
+    inputBackground: toHex(...inputBackground),
+    inputBorder: toHex(...inputBorder)
+  };
+}
+function computeDarkTheme(accentRgb) {
+  const background = [24, 24, 27];
+  const surface = [39, 39, 42];
+  const border = [63, 63, 70];
+  const inputBackground = [39, 39, 42];
+  const inputBorder = [63, 63, 70];
+  let text = [244, 244, 245];
+  let textSecondary = [161, 161, 170];
+  text = ensureContrast(text, background, 4.5);
+  textSecondary = ensureContrast(textSecondary, background, 4.5);
+  let accent = accentRgb;
+  if (contrastRatio(accent, background) < 3) {
+    accent = ensureContrast(accent, background, 3);
+  }
+  const accentHover = adjustLightness(accent, 8);
+  const { bubble: userBubble, text: userBubbleText } = ensureBubbleContrast(accent);
+  const assistantBubble = [52, 52, 56];
+  let assistantBubbleText = [228, 228, 231];
+  assistantBubbleText = ensureContrast(assistantBubbleText, assistantBubble, 4.5);
+  return {
+    background: toHex(...background),
+    surface: toHex(...surface),
+    text: toHex(...text),
+    textSecondary: toHex(...textSecondary),
+    border: toHex(...border),
+    accent: toHex(...accent),
+    accentHover: toHex(...accentHover),
+    userBubble: toHex(...userBubble),
+    userBubbleText: toHex(...userBubbleText),
+    assistantBubble: toHex(...assistantBubble),
+    assistantBubbleText: toHex(...assistantBubbleText),
+    inputBackground: toHex(...inputBackground),
+    inputBorder: toHex(...inputBorder)
+  };
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   GuestIdentificationRequiredError,
   GuestStorageManager,
   SyncAgentClient,
+  computeTheme,
+  contrastRatio,
   detectPageContext,
   generateGuestIdentifier,
+  relativeLuminance,
   validateEmail,
   validateGuestForm,
   validateName

@@ -1,7 +1,7 @@
 import * as vue from 'vue';
 import { Ref, PropType } from 'vue';
 import { Message, ToolData, SyncAgentClient, SyncAgentConfig, GuestIdentity, DualClient, GuestFormConfig } from '@syncagent/js';
-export { ChatOptions, ChatResult, CustomerChatOptions, CustomerChatResult, FieldValidationResult, GuestFormConfig, GuestIdentificationRequiredError, GuestIdentity, Message, SyncAgentClient, SyncAgentConfig, ToolData, ToolDefinition, ToolParameter, detectPageContext, generateGuestIdentifier, validateEmail, validateGuestForm, validateName } from '@syncagent/js';
+export { ChatOptions, ChatResult, CustomerChatOptions, CustomerChatResult, FieldValidationResult, GuestFormConfig, GuestIdentificationRequiredError, GuestIdentity, Message, SyncAgentClient, SyncAgentConfig, ThemeColors, ToolData, ToolDefinition, ToolParameter, detectPageContext, generateGuestIdentifier, validateEmail, validateGuestForm, validateName } from '@syncagent/js';
 
 interface UseSyncAgentOptions {
     client: SyncAgentClient;

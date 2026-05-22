@@ -1134,6 +1134,9 @@ function SyncAgentChat({ config, ...props }) {
   return /* @__PURE__ */ jsx2(ChatInner, { ...props });
 }
 
+// src/customer-chat.tsx
+import { useState as useState7, useRef as useRef7, useEffect as useEffect5, useCallback as useCallback7, useMemo as useMemo2 } from "react";
+
 // src/guest-identification-form.tsx
 import { useState as useState4, useCallback as useCallback4 } from "react";
 import {
@@ -1239,12 +1242,1275 @@ function GuestIdentificationForm({
   );
 }
 
+// src/customer-chat-theme.ts
+import { computeTheme, relativeLuminance, contrastRatio } from "@syncagent/js";
+
+// src/customer-chat-components.tsx
+import { useState as useState5, useRef as useRef5, useEffect as useEffect3, useCallback as useCallback5 } from "react";
+import { Fragment as Fragment2, jsx as jsx4, jsxs as jsxs3 } from "react/jsx-runtime";
+function ChatHeader({ title, subtitle, theme, onClose }) {
+  const headerStyle = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "16px 20px",
+    background: theme.accent,
+    borderRadius: "12px 12px 0 0",
+    flexShrink: 0
+  };
+  const titleContainerStyle = {
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+    minWidth: 0,
+    flex: 1
+  };
+  const titleStyle = {
+    fontSize: "15px",
+    fontWeight: 700,
+    color: theme.userBubbleText,
+    margin: 0,
+    lineHeight: 1.3,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap"
+  };
+  const subtitleStyle = {
+    fontSize: "12.5px",
+    fontWeight: 400,
+    color: theme.userBubbleText,
+    opacity: 0.85,
+    margin: 0,
+    lineHeight: 1.4,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap"
+  };
+  const closeButtonStyle = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "28px",
+    height: "28px",
+    borderRadius: "50%",
+    border: "none",
+    background: "rgba(255, 255, 255, 0.2)",
+    color: theme.userBubbleText,
+    cursor: "pointer",
+    fontSize: "16px",
+    lineHeight: 1,
+    flexShrink: 0,
+    marginLeft: "12px",
+    transition: "background 0.15s ease",
+    outline: "none"
+  };
+  return /* @__PURE__ */ jsxs3(
+    "div",
+    {
+      style: headerStyle,
+      "aria-label": "Chat header",
+      children: [
+        /* @__PURE__ */ jsxs3("div", { style: titleContainerStyle, children: [
+          /* @__PURE__ */ jsx4("h2", { style: titleStyle, children: title }),
+          /* @__PURE__ */ jsx4("p", { style: subtitleStyle, children: subtitle })
+        ] }),
+        onClose && /* @__PURE__ */ jsx4(
+          "button",
+          {
+            type: "button",
+            style: closeButtonStyle,
+            onClick: onClose,
+            "aria-label": "Close chat",
+            onMouseEnter: (e) => {
+              e.currentTarget.style.background = "rgba(255, 255, 255, 0.35)";
+            },
+            onMouseLeave: (e) => {
+              e.currentTarget.style.background = "rgba(255, 255, 255, 0.2)";
+            },
+            onFocus: (e) => {
+              e.currentTarget.style.outline = `2px solid ${theme.userBubbleText}`;
+              e.currentTarget.style.outlineOffset = "2px";
+            },
+            onBlur: (e) => {
+              e.currentTarget.style.outline = "none";
+              e.currentTarget.style.outlineOffset = "";
+            },
+            children: "\u2715"
+          }
+        )
+      ]
+    }
+  );
+}
+function EscalationBanner({ accentColor, darkMode, theme }) {
+  const textColor = theme?.text ?? (darkMode ? "#e4e4e7" : "#1f2937");
+  const secondaryText = theme?.textSecondary ?? (darkMode ? "#e4e4e7" : "#374151");
+  const bannerStyle = {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "10px 16px",
+    backgroundColor: darkMode ? `${accentColor}1a` : `${accentColor}12`,
+    borderTop: `1px solid ${darkMode ? `${accentColor}33` : `${accentColor}28`}`,
+    borderBottom: `1px solid ${darkMode ? `${accentColor}33` : `${accentColor}28`}`,
+    fontSize: "13px",
+    lineHeight: "1.4",
+    color: textColor
+  };
+  const iconStyle = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "24px",
+    height: "24px",
+    borderRadius: "50%",
+    backgroundColor: accentColor,
+    flexShrink: 0
+  };
+  const iconSvgStyle = {
+    width: "14px",
+    height: "14px",
+    color: theme?.userBubbleText ?? "#ffffff"
+  };
+  const textStyle = {
+    fontWeight: 500,
+    color: secondaryText
+  };
+  const highlightStyle = {
+    color: accentColor,
+    fontWeight: 600
+  };
+  return /* @__PURE__ */ jsxs3(
+    "div",
+    {
+      role: "status",
+      "aria-live": "polite",
+      "aria-label": "Escalation status",
+      style: bannerStyle,
+      children: [
+        /* @__PURE__ */ jsx4("span", { style: iconStyle, "aria-hidden": "true", children: /* @__PURE__ */ jsx4(
+          "svg",
+          {
+            style: iconSvgStyle,
+            fill: "none",
+            viewBox: "0 0 24 24",
+            stroke: "currentColor",
+            strokeWidth: 2,
+            children: /* @__PURE__ */ jsx4(
+              "path",
+              {
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+                d: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+              }
+            )
+          }
+        ) }),
+        /* @__PURE__ */ jsxs3("span", { style: textStyle, children: [
+          "You are now connected with a",
+          " ",
+          /* @__PURE__ */ jsx4("span", { style: highlightStyle, children: "human agent" }),
+          ". They will assist you shortly."
+        ] })
+      ]
+    }
+  );
+}
+function ToggleButton({
+  isOpen,
+  onClick,
+  accentColor,
+  position,
+  theme
+}) {
+  const isRight = position === "bottom-right";
+  const buttonStyle = {
+    position: "fixed",
+    bottom: "20px",
+    ...isRight ? { right: "20px" } : { left: "20px" },
+    width: "56px",
+    height: "56px",
+    borderRadius: "50%",
+    backgroundColor: accentColor,
+    color: theme?.userBubbleText ?? "#ffffff",
+    border: "none",
+    cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.15)",
+    transition: "transform 0.2s ease, box-shadow 0.2s ease",
+    zIndex: 9999,
+    outline: "none"
+  };
+  const focusVisibleStyle = `
+    .syncagent-toggle-btn:focus-visible {
+      outline: 2px solid ${accentColor};
+      outline-offset: 2px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 0 0 4px ${accentColor}33;
+    }
+    .syncagent-toggle-btn:hover {
+      transform: scale(1.05);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+    }
+    .syncagent-toggle-btn:active {
+      transform: scale(0.95);
+    }
+  `;
+  const iconStyle = {
+    width: "24px",
+    height: "24px",
+    transition: "transform 0.2s ease",
+    transform: isOpen ? "rotate(90deg)" : "rotate(0deg)"
+  };
+  return /* @__PURE__ */ jsxs3(Fragment2, { children: [
+    /* @__PURE__ */ jsx4("style", { children: focusVisibleStyle }),
+    /* @__PURE__ */ jsx4(
+      "button",
+      {
+        type: "button",
+        className: "syncagent-toggle-btn",
+        style: buttonStyle,
+        onClick,
+        "aria-label": isOpen ? "Close chat" : "Open chat",
+        "aria-expanded": isOpen,
+        children: isOpen ? (
+          // Close (X) icon
+          /* @__PURE__ */ jsx4(
+            "svg",
+            {
+              style: iconStyle,
+              fill: "none",
+              viewBox: "0 0 24 24",
+              stroke: "currentColor",
+              strokeWidth: 2,
+              "aria-hidden": "true",
+              children: /* @__PURE__ */ jsx4(
+                "path",
+                {
+                  strokeLinecap: "round",
+                  strokeLinejoin: "round",
+                  d: "M6 18L18 6M6 6l12 12"
+                }
+              )
+            }
+          )
+        ) : (
+          // Chat bubble icon
+          /* @__PURE__ */ jsx4(
+            "svg",
+            {
+              style: iconStyle,
+              fill: "none",
+              viewBox: "0 0 24 24",
+              stroke: "currentColor",
+              strokeWidth: 2,
+              "aria-hidden": "true",
+              children: /* @__PURE__ */ jsx4(
+                "path",
+                {
+                  strokeLinecap: "round",
+                  strokeLinejoin: "round",
+                  d: "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
+                }
+              )
+            }
+          )
+        )
+      }
+    )
+  ] });
+}
+function SatisfactionRating({
+  onSubmit,
+  accentColor,
+  darkMode,
+  theme
+}) {
+  const [hoveredStar, setHoveredStar] = useState5(null);
+  const [selectedStar, setSelectedStar] = useState5(null);
+  const [submitted, setSubmitted] = useState5(false);
+  const [submitting, setSubmitting] = useState5(false);
+  const [error, setError] = useState5(null);
+  const [confirmationText, setConfirmationText] = useState5(null);
+  const starRefs = useRef5([]);
+  const handleSelect = useCallback5(
+    async (rating) => {
+      if (rating < 1 || rating > 5 || !Number.isInteger(rating)) return;
+      if (submitted || submitting) return;
+      setSelectedStar(rating);
+      setError(null);
+      setSubmitting(true);
+      try {
+        await onSubmit(rating);
+        setSubmitted(true);
+        setConfirmationText("Thank you for your feedback!");
+      } catch (e) {
+        setError("Rating submission failed. Please try again.");
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [onSubmit, submitted, submitting]
+  );
+  const handleKeyDown = useCallback5(
+    (e, starIndex) => {
+      if (submitted) return;
+      let nextIndex = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+        e.preventDefault();
+        nextIndex = Math.min(starIndex + 1, 4);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+        e.preventDefault();
+        nextIndex = Math.max(starIndex - 1, 0);
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleSelect(starIndex + 1);
+        return;
+      }
+      if (nextIndex !== null) {
+        starRefs.current[nextIndex]?.focus();
+      }
+    },
+    [submitted, handleSelect]
+  );
+  const containerStyle = {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "12px",
+    padding: "16px",
+    borderRadius: "12px",
+    backgroundColor: theme?.surface ?? (darkMode ? "#27272a" : "#f9fafb"),
+    border: `1px solid ${theme?.border ?? (darkMode ? "#3f3f46" : "#e5e7eb")}`
+  };
+  const labelStyle = {
+    fontSize: "14px",
+    fontWeight: 500,
+    color: theme?.text ?? (darkMode ? "#e4e4e7" : "#374151"),
+    margin: 0
+  };
+  const starsContainerStyle = {
+    display: "flex",
+    gap: "4px",
+    alignItems: "center"
+  };
+  const getStarStyle = (index) => {
+    const starNumber = index + 1;
+    const isActive = hoveredStar !== null ? starNumber <= hoveredStar : starNumber <= (selectedStar || 0);
+    const isDisabled = submitted || submitting;
+    const inactiveColor = theme?.border ?? (darkMode ? "#52525b" : "#d1d5db");
+    return {
+      background: "none",
+      border: "none",
+      padding: "4px",
+      cursor: isDisabled ? "default" : "pointer",
+      fontSize: "28px",
+      lineHeight: 1,
+      color: isActive ? accentColor : inactiveColor,
+      transition: "color 0.15s ease, transform 0.15s ease",
+      transform: isActive && !isDisabled ? "scale(1.1)" : "scale(1)",
+      opacity: isDisabled && !submitted ? 0.6 : 1,
+      outline: "none",
+      borderRadius: "4px"
+    };
+  };
+  const getStarFocusStyle = () => ({
+    outline: `2px solid ${accentColor}`,
+    outlineOffset: "2px"
+  });
+  const confirmationStyle = {
+    fontSize: "13px",
+    fontWeight: 500,
+    color: theme?.textSecondary ?? (darkMode ? "#a1a1aa" : "#6b7280"),
+    margin: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: "6px"
+  };
+  const errorStyle = {
+    fontSize: "13px",
+    fontWeight: 500,
+    color: "#ef4444",
+    margin: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: "6px"
+  };
+  const retryButtonStyle = {
+    background: "none",
+    border: "none",
+    color: accentColor,
+    cursor: "pointer",
+    fontSize: "13px",
+    fontWeight: 600,
+    padding: "2px 6px",
+    borderRadius: "4px",
+    textDecoration: "underline",
+    outline: "none"
+  };
+  return /* @__PURE__ */ jsxs3(
+    "div",
+    {
+      role: "group",
+      "aria-label": "Rate your experience",
+      style: containerStyle,
+      children: [
+        /* @__PURE__ */ jsx4("p", { style: labelStyle, children: submitted ? "Rating submitted" : "How was your experience?" }),
+        /* @__PURE__ */ jsx4(
+          "div",
+          {
+            role: "radiogroup",
+            "aria-label": "Rating from 1 to 5 stars",
+            style: starsContainerStyle,
+            onMouseLeave: () => {
+              if (!submitted && !submitting) setHoveredStar(null);
+            },
+            children: [0, 1, 2, 3, 4].map((index) => {
+              const starNumber = index + 1;
+              const isSelected = selectedStar === starNumber;
+              return /* @__PURE__ */ jsx4(
+                "button",
+                {
+                  ref: (el) => {
+                    starRefs.current[index] = el;
+                  },
+                  type: "button",
+                  role: "radio",
+                  "aria-checked": isSelected,
+                  "aria-label": `${starNumber} star${starNumber > 1 ? "s" : ""}`,
+                  tabIndex: submitted ? -1 : selectedStar ? isSelected ? 0 : -1 : index === 0 ? 0 : -1,
+                  disabled: submitted,
+                  style: getStarStyle(index),
+                  onFocus: (e) => {
+                    if (!submitted && !submitting) {
+                      Object.assign(e.currentTarget.style, getStarFocusStyle());
+                    }
+                  },
+                  onBlur: (e) => {
+                    e.currentTarget.style.outline = "none";
+                    e.currentTarget.style.outlineOffset = "";
+                  },
+                  onMouseEnter: () => {
+                    if (!submitted && !submitting) setHoveredStar(starNumber);
+                  },
+                  onClick: () => handleSelect(starNumber),
+                  onKeyDown: (e) => handleKeyDown(e, index),
+                  children: (hoveredStar !== null ? starNumber <= hoveredStar : starNumber <= (selectedStar || 0)) ? "\u2605" : "\u2606"
+                },
+                index
+              );
+            })
+          }
+        ),
+        confirmationText && submitted && /* @__PURE__ */ jsxs3("p", { style: confirmationStyle, role: "status", "aria-live": "polite", children: [
+          /* @__PURE__ */ jsx4("span", { "aria-hidden": "true", children: "\u2713" }),
+          confirmationText
+        ] }),
+        error && !submitted && /* @__PURE__ */ jsxs3("p", { style: errorStyle, role: "alert", children: [
+          /* @__PURE__ */ jsx4("span", { "aria-hidden": "true", children: "\u26A0" }),
+          error,
+          /* @__PURE__ */ jsx4(
+            "button",
+            {
+              type: "button",
+              style: retryButtonStyle,
+              onClick: () => {
+                if (selectedStar !== null) {
+                  handleSelect(selectedStar);
+                }
+              },
+              "aria-label": "Retry rating submission",
+              onFocus: (e) => {
+                e.currentTarget.style.outline = `2px solid ${accentColor}`;
+                e.currentTarget.style.outlineOffset = "2px";
+              },
+              onBlur: (e) => {
+                e.currentTarget.style.outline = "none";
+                e.currentTarget.style.outlineOffset = "";
+              },
+              children: "Retry"
+            }
+          )
+        ] })
+      ]
+    }
+  );
+}
+function ChatPanel({
+  messages,
+  welcomeMessage,
+  isLoading,
+  isEscalated,
+  accentColor,
+  darkMode,
+  theme
+}) {
+  const scrollRef = useRef5(null);
+  useEffect3(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, isLoading]);
+  const panelStyle = {
+    flex: 1,
+    overflowY: "auto",
+    padding: "16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
+    background: theme.background
+  };
+  const welcomeStyle = {
+    padding: "12px 16px",
+    borderRadius: "4px 16px 16px 16px",
+    background: theme.assistantBubble,
+    color: theme.assistantBubbleText,
+    fontSize: "14px",
+    lineHeight: 1.6,
+    maxWidth: "85%",
+    alignSelf: "flex-start"
+  };
+  const userBubbleStyle = {
+    padding: "10px 16px",
+    borderRadius: "16px 4px 16px 16px",
+    background: theme.userBubble,
+    color: theme.userBubbleText,
+    fontSize: "14px",
+    lineHeight: 1.6,
+    maxWidth: "80%",
+    alignSelf: "flex-end",
+    wordBreak: "break-word"
+  };
+  const assistantBubbleStyle = {
+    padding: "10px 16px",
+    borderRadius: "4px 16px 16px 16px",
+    background: theme.assistantBubble,
+    color: theme.assistantBubbleText,
+    fontSize: "14px",
+    lineHeight: 1.6,
+    maxWidth: "85%",
+    alignSelf: "flex-start",
+    wordBreak: "break-word"
+  };
+  const systemMessageStyle = {
+    padding: "8px 14px",
+    borderRadius: "8px",
+    background: darkMode ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.03)",
+    border: `1px solid ${theme.border}`,
+    color: theme.textSecondary,
+    fontSize: "12.5px",
+    lineHeight: 1.5,
+    textAlign: "center",
+    alignSelf: "center",
+    maxWidth: "90%",
+    fontStyle: "italic"
+  };
+  const loadingContainerStyle = {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    padding: "10px 16px",
+    borderRadius: "4px 16px 16px 16px",
+    background: theme.assistantBubble,
+    alignSelf: "flex-start",
+    maxWidth: "80px"
+  };
+  const dotStyle = (delay) => ({
+    width: "8px",
+    height: "8px",
+    borderRadius: "50%",
+    background: theme.textSecondary,
+    animation: "syncagent-dot-bounce 1.4s infinite ease-in-out both",
+    animationDelay: `${delay}s`
+  });
+  const keyframesStyle = `
+    @keyframes syncagent-dot-bounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+  `;
+  function renderMessage(msg) {
+    if (msg.role === "system") {
+      return /* @__PURE__ */ jsxs3("div", { style: systemMessageStyle, role: "status", children: [
+        msg.systemType === "escalation" && "\u{1F504} ",
+        msg.systemType === "resolution" && "\u2713 ",
+        msg.content
+      ] }, msg.id);
+    }
+    if (msg.role === "user") {
+      return /* @__PURE__ */ jsx4("div", { style: userBubbleStyle, children: msg.content }, msg.id);
+    }
+    return /* @__PURE__ */ jsx4("div", { style: assistantBubbleStyle, children: msg.content }, msg.id);
+  }
+  return /* @__PURE__ */ jsxs3(Fragment2, { children: [
+    /* @__PURE__ */ jsx4("style", { children: keyframesStyle }),
+    /* @__PURE__ */ jsxs3(
+      "div",
+      {
+        ref: scrollRef,
+        style: panelStyle,
+        role: "log",
+        "aria-live": "polite",
+        "aria-label": "Chat messages",
+        "aria-relevant": "additions",
+        children: [
+          welcomeMessage && /* @__PURE__ */ jsx4("div", { style: welcomeStyle, "aria-label": "Welcome message", children: welcomeMessage }),
+          messages.map((msg) => renderMessage(msg)),
+          isLoading && /* @__PURE__ */ jsxs3("div", { style: loadingContainerStyle, role: "status", "aria-label": "Loading response", children: [
+            /* @__PURE__ */ jsx4("span", { style: dotStyle(0) }),
+            /* @__PURE__ */ jsx4("span", { style: dotStyle(0.16) }),
+            /* @__PURE__ */ jsx4("span", { style: dotStyle(0.32) })
+          ] })
+        ]
+      }
+    )
+  ] });
+}
+function MessageInput({
+  placeholder,
+  disabled,
+  accentColor,
+  darkMode,
+  theme,
+  onSend
+}) {
+  const [value, setValue] = useState5("");
+  const inputRef = useRef5(null);
+  const canSubmit = value.trim().length > 0 && !disabled;
+  const handleSubmit = useCallback5(
+    (e) => {
+      if (e) e.preventDefault();
+      const trimmed = value.trim();
+      if (trimmed.length === 0 || disabled) return;
+      onSend(trimmed);
+      setValue("");
+    },
+    [value, disabled, onSend]
+  );
+  const handleKeyDown = useCallback5(
+    (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSubmit();
+      }
+    },
+    [handleSubmit]
+  );
+  const formStyle = {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "12px 16px",
+    borderTop: `1px solid ${theme.border}`,
+    background: theme.surface,
+    borderRadius: "0 0 12px 12px",
+    flexShrink: 0
+  };
+  const inputStyle = {
+    flex: 1,
+    padding: "10px 14px",
+    fontSize: "14px",
+    lineHeight: "1.5",
+    color: theme.text,
+    backgroundColor: theme.inputBackground,
+    border: `1px solid ${theme.inputBorder}`,
+    borderRadius: "8px",
+    outline: "none",
+    transition: "border-color 0.15s ease, box-shadow 0.15s ease",
+    minWidth: 0
+  };
+  const sendButtonStyle = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "36px",
+    height: "36px",
+    borderRadius: "8px",
+    border: "none",
+    backgroundColor: canSubmit ? theme.accent : theme.border,
+    color: canSubmit ? theme.userBubbleText : theme.textSecondary,
+    cursor: canSubmit ? "pointer" : "not-allowed",
+    transition: "background-color 0.15s ease, transform 0.1s ease",
+    flexShrink: 0,
+    outline: "none",
+    opacity: disabled ? 0.6 : 1
+  };
+  return /* @__PURE__ */ jsxs3(
+    "form",
+    {
+      role: "form",
+      "aria-label": "Message input",
+      onSubmit: handleSubmit,
+      style: formStyle,
+      children: [
+        /* @__PURE__ */ jsx4(
+          "input",
+          {
+            ref: inputRef,
+            type: "text",
+            value,
+            onChange: (e) => setValue(e.target.value),
+            onKeyDown: handleKeyDown,
+            placeholder,
+            disabled,
+            "aria-label": "Type your message",
+            "aria-disabled": disabled,
+            style: inputStyle,
+            onFocus: (e) => {
+              e.currentTarget.style.borderColor = theme.accent;
+              e.currentTarget.style.outline = `2px solid ${theme.accent}`;
+              e.currentTarget.style.outlineOffset = "-2px";
+            },
+            onBlur: (e) => {
+              e.currentTarget.style.borderColor = theme.inputBorder;
+              e.currentTarget.style.outline = "none";
+              e.currentTarget.style.outlineOffset = "";
+            }
+          }
+        ),
+        /* @__PURE__ */ jsx4(
+          "button",
+          {
+            type: "submit",
+            disabled: !canSubmit,
+            "aria-label": "Send message",
+            "aria-disabled": !canSubmit,
+            style: sendButtonStyle,
+            onFocus: (e) => {
+              e.currentTarget.style.outline = `2px solid ${theme.accent}`;
+              e.currentTarget.style.outlineOffset = "2px";
+            },
+            onBlur: (e) => {
+              e.currentTarget.style.outline = "none";
+              e.currentTarget.style.outlineOffset = "";
+            },
+            onMouseDown: (e) => {
+              if (canSubmit) {
+                e.currentTarget.style.transform = "scale(0.92)";
+              }
+            },
+            onMouseUp: (e) => {
+              e.currentTarget.style.transform = "scale(1)";
+            },
+            children: /* @__PURE__ */ jsxs3(
+              "svg",
+              {
+                width: "18",
+                height: "18",
+                viewBox: "0 0 24 24",
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 2,
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+                "aria-hidden": "true",
+                children: [
+                  /* @__PURE__ */ jsx4("line", { x1: "22", y1: "2", x2: "11", y2: "13" }),
+                  /* @__PURE__ */ jsx4("polygon", { points: "22 2 15 22 11 13 2 9 22 2" })
+                ]
+              }
+            )
+          }
+        )
+      ]
+    }
+  );
+}
+
+// src/use-pusher-messages.ts
+import { useEffect as useEffect4, useRef as useRef6, useState as useState6, useCallback as useCallback6 } from "react";
+var POLLING_INTERVAL_MS = 5e3;
+function usePusherMessages(options) {
+  const {
+    enabled,
+    pusherKey,
+    pusherCluster,
+    conversationId,
+    existingMessageIds,
+    onMessage,
+    onConnectionChange
+  } = options;
+  const [isConnected, setIsConnected] = useState6(false);
+  const onMessageRef = useRef6(onMessage);
+  const onConnectionChangeRef = useRef6(onConnectionChange);
+  const existingIdsRef = useRef6(existingMessageIds);
+  onMessageRef.current = onMessage;
+  onConnectionChangeRef.current = onConnectionChange;
+  existingIdsRef.current = existingMessageIds;
+  const pusherRef = useRef6(null);
+  const channelRef = useRef6(null);
+  const pollingRef = useRef6(null);
+  const stopPolling = useCallback6(() => {
+    if (pollingRef.current !== null) {
+      clearInterval(pollingRef.current);
+      pollingRef.current = null;
+    }
+  }, []);
+  const disconnect = useCallback6(() => {
+    stopPolling();
+    if (channelRef.current) {
+      channelRef.current.unbind_all();
+      channelRef.current = null;
+    }
+    if (pusherRef.current) {
+      pusherRef.current.disconnect();
+      pusherRef.current = null;
+    }
+    setIsConnected(false);
+    onConnectionChangeRef.current(false);
+  }, [stopPolling]);
+  useEffect4(() => {
+    if (!enabled || !pusherKey || !conversationId) {
+      return;
+    }
+    let cancelled = false;
+    const channelName = `conversation-${conversationId}`;
+    const startPolling = () => {
+      if (pollingRef.current !== null) return;
+      pollingRef.current = setInterval(() => {
+      }, POLLING_INTERVAL_MS);
+    };
+    const initPusher = async () => {
+      try {
+        const PusherModule = await import("pusher-js");
+        const Pusher = PusherModule.default || PusherModule;
+        if (cancelled) return;
+        const pusher = new Pusher(pusherKey, {
+          cluster: pusherCluster
+        });
+        pusherRef.current = pusher;
+        pusher.connection.bind("connected", () => {
+          if (cancelled) return;
+          setIsConnected(true);
+          onConnectionChangeRef.current(true);
+          stopPolling();
+        });
+        pusher.connection.bind("disconnected", () => {
+          if (cancelled) return;
+          setIsConnected(false);
+          onConnectionChangeRef.current(false);
+          startPolling();
+        });
+        pusher.connection.bind("error", () => {
+          if (cancelled) return;
+          setIsConnected(false);
+          onConnectionChangeRef.current(false);
+          startPolling();
+        });
+        pusher.connection.bind("failed", () => {
+          if (cancelled) return;
+          setIsConnected(false);
+          onConnectionChangeRef.current(false);
+          startPolling();
+        });
+        const channel = pusher.subscribe(channelName);
+        channelRef.current = channel;
+        channel.bind("new-message", (data) => {
+          if (cancelled) return;
+          if (data.id && existingIdsRef.current.has(data.id)) {
+            return;
+          }
+          onMessageRef.current(data);
+        });
+        channel.bind("pusher:subscription_error", () => {
+          if (cancelled) return;
+          setIsConnected(false);
+          onConnectionChangeRef.current(false);
+          startPolling();
+        });
+      } catch {
+        if (cancelled) return;
+        setIsConnected(false);
+        onConnectionChangeRef.current(false);
+        startPolling();
+      }
+    };
+    initPusher();
+    return () => {
+      cancelled = true;
+      stopPolling();
+      if (channelRef.current) {
+        channelRef.current.unbind_all();
+        channelRef.current = null;
+      }
+      if (pusherRef.current) {
+        pusherRef.current.disconnect();
+        pusherRef.current = null;
+      }
+      setIsConnected(false);
+    };
+  }, [enabled, pusherKey, pusherCluster, conversationId, stopPolling]);
+  return {
+    isConnected,
+    disconnect
+  };
+}
+
+// src/customer-chat.tsx
+import { Fragment as Fragment3, jsx as jsx5, jsxs as jsxs4 } from "react/jsx-runtime";
+function resolveConfig(props) {
+  if (props.config) {
+    return { config: props.config, useProvider: false };
+  }
+  if (props.apiKey !== void 0 || props.connectionString !== void 0) {
+    if (!props.apiKey || props.apiKey.trim() === "") {
+      throw new Error(
+        "SyncAgentCustomerChat: apiKey is required and cannot be empty"
+      );
+    }
+    if (!props.connectionString || props.connectionString.trim() === "") {
+      throw new Error(
+        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
+      );
+    }
+    const config = {
+      apiKey: props.apiKey,
+      connectionString: props.connectionString,
+      customerMode: true,
+      externalUserId: props.externalUserId
+    };
+    return { config, useProvider: false };
+  }
+  return { config: null, useProvider: true };
+}
+function SyncAgentCustomerChat(props) {
+  const { config, useProvider } = resolveConfig(props);
+  if (config) {
+    return /* @__PURE__ */ jsx5(SyncAgentProvider, { config, children: /* @__PURE__ */ jsx5(CustomerChatInner, { ...props }) });
+  }
+  if (useProvider) {
+    return /* @__PURE__ */ jsx5(CustomerChatWithProvider, { ...props });
+  }
+  return /* @__PURE__ */ jsx5(CustomerChatInner, { ...props });
+}
+function CustomerChatWithProvider(props) {
+  try {
+    useSyncAgentClient();
+  } catch {
+    throw new Error(
+      "SyncAgentCustomerChat: Either provide a `config` prop, wrap in <SyncAgentProvider>, or pass `apiKey` and `connectionString` props"
+    );
+  }
+  return /* @__PURE__ */ jsx5(CustomerChatInner, { ...props });
+}
+function CustomerChatInner(props) {
+  const {
+    mode = "floating",
+    position = "bottom-right",
+    defaultOpen = false,
+    title = "Customer Support",
+    subtitle = "How can we help you?",
+    accentColor,
+    darkMode = false,
+    className,
+    style,
+    externalUserId,
+    guestForm,
+    onGuestIdentified,
+    onEscalated,
+    onResolved
+  } = props;
+  const theme = computeTheme(accentColor, darkMode);
+  const [isOpen, setIsOpen] = useState7(
+    mode === "inline" ? true : defaultOpen
+  );
+  const chatContainerRef = useRef7(null);
+  const wasIdentifiedRef = useRef7(null);
+  const escalationFiredRef = useRef7(false);
+  const [ratingSubmitted, setRatingSubmitted] = useState7(false);
+  const {
+    messages,
+    conversationId,
+    isLoading,
+    isEscalated,
+    isResolved,
+    error,
+    welcomeMessage: apiWelcomeMessage,
+    sendMessage,
+    rateConversation,
+    isIdentified,
+    identifyGuest
+  } = useCustomerChat({
+    externalUserId,
+    onGuestIdentified
+  });
+  useEffect5(() => {
+    if (wasIdentifiedRef.current === null) {
+      wasIdentifiedRef.current = isIdentified;
+      return;
+    }
+    if (!wasIdentifiedRef.current && isIdentified) {
+      const timer = setTimeout(() => {
+        const input = chatContainerRef.current?.querySelector(
+          'input[aria-label="Type your message"]'
+        );
+        input?.focus();
+      }, 50);
+      wasIdentifiedRef.current = isIdentified;
+      return () => clearTimeout(timer);
+    }
+    wasIdentifiedRef.current = isIdentified;
+  }, [isIdentified]);
+  useEffect5(() => {
+    if (isEscalated && !escalationFiredRef.current) {
+      escalationFiredRef.current = true;
+      onEscalated?.();
+    }
+    if (!isEscalated && escalationFiredRef.current) {
+      escalationFiredRef.current = false;
+    }
+  }, [isEscalated, onEscalated]);
+  useEffect5(() => {
+    if (isResolved && conversationId) {
+      onResolved?.(conversationId);
+    }
+  }, [isResolved, conversationId, onResolved]);
+  const [pusherMessages, setPusherMessages] = useState7([]);
+  const [pusherConnected, setPusherConnected] = useState7(false);
+  const existingMessageIds = useMemo2(() => {
+    const ids = /* @__PURE__ */ new Set();
+    messages.forEach((_msg, idx) => ids.add(`msg-${idx}`));
+    pusherMessages.forEach((msg) => ids.add(msg.id));
+    return ids;
+  }, [messages, pusherMessages]);
+  const handlePusherMessage = useCallback7((message) => {
+    const displayMsg = {
+      id: message.id,
+      role: "assistant",
+      content: message.content,
+      timestamp: message.timestamp ? new Date(message.timestamp) : /* @__PURE__ */ new Date()
+    };
+    setPusherMessages((prev) => [...prev, displayMsg]);
+  }, []);
+  const handlePusherConnectionChange = useCallback7((connected) => {
+    setPusherConnected(connected);
+  }, []);
+  const { disconnect: disconnectPusher } = usePusherMessages({
+    enabled: isEscalated && !!props.pusherKey,
+    pusherKey: props.pusherKey || "",
+    pusherCluster: props.pusherCluster || "us2",
+    conversationId,
+    existingMessageIds,
+    onMessage: handlePusherMessage,
+    onConnectionChange: handlePusherConnectionChange
+  });
+  useEffect5(() => {
+    if (isResolved) {
+      disconnectPusher();
+      setPusherMessages([]);
+    }
+  }, [isResolved, disconnectPusher]);
+  const effectiveWelcomeMessage = props.welcomeMessage ?? apiWelcomeMessage;
+  const handleGuestSubmit = useCallback7(
+    (identity) => {
+      identifyGuest({
+        name: identity.name,
+        email: identity.email,
+        phone: identity.phone || void 0
+      });
+    },
+    [identifyGuest]
+  );
+  const handleSendMessage = useCallback7(
+    (content) => {
+      sendMessage(content, props.metadata);
+    },
+    [sendMessage, props.metadata]
+  );
+  const handleRateConversation = useCallback7(
+    async (rating) => {
+      if (ratingSubmitted) return;
+      await rateConversation(rating);
+      setRatingSubmitted(true);
+    },
+    [rateConversation, ratingSubmitted]
+  );
+  const handleToggle = () => setIsOpen((prev) => !prev);
+  const handleClose = () => setIsOpen(false);
+  const renderContent = () => {
+    if (!isIdentified) {
+      return /* @__PURE__ */ jsx5(
+        GuestIdentificationForm,
+        {
+          onSubmit: handleGuestSubmit,
+          config: guestForm
+        }
+      );
+    }
+    const displayMessages = messages.map((msg, idx) => ({
+      id: `msg-${idx}`,
+      role: msg.role,
+      content: msg.content,
+      timestamp: /* @__PURE__ */ new Date()
+    }));
+    displayMessages.push(...pusherMessages);
+    if (error) {
+      displayMessages.push({
+        id: "error-inline",
+        role: "system",
+        content: error.message || "Something went wrong. Please try again.",
+        timestamp: /* @__PURE__ */ new Date(),
+        systemType: "info"
+      });
+    }
+    return /* @__PURE__ */ jsxs4(
+      "div",
+      {
+        ref: chatContainerRef,
+        style: {
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          background: theme.background,
+          overflow: "hidden"
+        },
+        "data-testid": "customer-chat-ui",
+        children: [
+          /* @__PURE__ */ jsx5(
+            ChatPanel,
+            {
+              messages: displayMessages,
+              welcomeMessage: effectiveWelcomeMessage,
+              isLoading,
+              isEscalated,
+              accentColor: theme.accent,
+              darkMode,
+              theme
+            }
+          ),
+          isResolved && !ratingSubmitted && /* @__PURE__ */ jsx5("div", { style: { padding: "8px 16px" }, children: /* @__PURE__ */ jsx5(
+            SatisfactionRating,
+            {
+              onSubmit: handleRateConversation,
+              accentColor: theme.accent,
+              darkMode,
+              theme
+            }
+          ) }),
+          isEscalated && !isResolved && /* @__PURE__ */ jsx5(
+            EscalationBanner,
+            {
+              accentColor: theme.accent,
+              darkMode,
+              theme
+            }
+          ),
+          /* @__PURE__ */ jsx5(
+            MessageInput,
+            {
+              placeholder: props.placeholder || "Type your message...",
+              disabled: isLoading,
+              accentColor: theme.accent,
+              darkMode,
+              theme,
+              onSend: handleSendMessage
+            }
+          )
+        ]
+      }
+    );
+  };
+  if (mode === "inline") {
+    const inlineContainerStyle = {
+      display: "flex",
+      flexDirection: "column",
+      width: "100%",
+      height: "100%",
+      borderRadius: "12px",
+      border: `1px solid ${theme.border}`,
+      overflow: "hidden",
+      background: theme.background,
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      ...style
+    };
+    return /* @__PURE__ */ jsxs4(
+      "div",
+      {
+        className,
+        style: inlineContainerStyle,
+        role: "region",
+        "aria-label": "Customer chat",
+        children: [
+          /* @__PURE__ */ jsx5(
+            ChatHeader,
+            {
+              title,
+              subtitle,
+              accentColor: theme.accent,
+              darkMode,
+              theme
+            }
+          ),
+          renderContent()
+        ]
+      }
+    );
+  }
+  const isRight = position === "bottom-right";
+  const panelStyle = {
+    position: "fixed",
+    bottom: "88px",
+    ...isRight ? { right: "20px" } : { left: "20px" },
+    width: "380px",
+    maxWidth: "calc(100vw - 40px)",
+    height: "520px",
+    maxHeight: "calc(100vh - 120px)",
+    display: "flex",
+    flexDirection: "column",
+    borderRadius: "12px",
+    boxShadow: "0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.08)",
+    border: `1px solid ${theme.border}`,
+    overflow: "hidden",
+    background: theme.background,
+    zIndex: 9998,
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    ...style
+  };
+  return /* @__PURE__ */ jsxs4(Fragment3, { children: [
+    /* @__PURE__ */ jsx5(
+      ToggleButton,
+      {
+        isOpen,
+        onClick: handleToggle,
+        accentColor: theme.accent,
+        position,
+        theme
+      }
+    ),
+    isOpen && /* @__PURE__ */ jsxs4(
+      "div",
+      {
+        className,
+        style: panelStyle,
+        role: "region",
+        "aria-label": "Customer chat",
+        children: [
+          /* @__PURE__ */ jsx5(
+            ChatHeader,
+            {
+              title,
+              subtitle,
+              accentColor: theme.accent,
+              darkMode,
+              theme,
+              onClose: handleClose
+            }
+          ),
+          renderContent()
+        ]
+      }
+    )
+  ] });
+}
+
 // src/index.ts
 import { SyncAgentClient as SyncAgentClient3, detectPageContext } from "@syncagent/js";
 export {
   GuestIdentificationForm,
   SyncAgentChat,
   SyncAgentClient3 as SyncAgentClient,
+  SyncAgentCustomerChat,
   SyncAgentProvider,
   detectPageContext,
   useCustomerChat,

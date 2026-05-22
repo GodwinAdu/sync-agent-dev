@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/vue",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "SyncAgent Vue 3 SDK — composables and chat component",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -16,26 +16,39 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
-    }
+    },
+    "./SyncAgentCustomerChat.vue": "./src/SyncAgentCustomerChat.vue"
   },
   "files": [
-    "dist"
+    "dist",
+    "src/SyncAgentCustomerChat.vue",
+    "src/shims-vue.d.ts"
   ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch"
   },
   "peerDependencies": {
-    "vue": ">=3.0.0",
-    "@syncagent/js": ">=0.2.0"
+    "@syncagent/js": ">=0.2.0",
+    "pusher-js": ">=8.0.0",
+    "vue": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "pusher-js": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@syncagent/js": "file:../js",
     "@types/node": "^22.0.0",
+    "@vitejs/plugin-vue": "^6.0.7",
     "@vue/runtime-core": "^3.5.0",
+    "esbuild-plugin-vue3": "^0.5.1",
     "tsup": "^8.4.0",
     "typescript": "^5.8.3",
-    "vue": "^3.5.0"
+    "vite": "^8.0.14",
+    "vue": "^3.5.0",
+    "vue-tsc": "^3.3.1"
   },
   "license": "MIT",
   "keywords": [
