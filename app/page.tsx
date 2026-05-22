@@ -72,32 +72,35 @@ export default function HomePage() {
 
             {/* Customer Support snippet */}
             <div>
-              <div className="text-xs font-semibold text-emerald-600 mb-2 uppercase tracking-wide">Customer Support</div>
+              <div className="text-xs font-semibold text-emerald-600 mb-2 uppercase tracking-wide">Customer Chat Widget</div>
               <div className="bg-gray-900 rounded-xl p-6 text-sm font-mono text-gray-300 overflow-x-auto">
-                <div className="text-gray-500 mb-2">{"// Customer Support Mode"}</div>
+                <div className="text-gray-500 mb-2">{"// Drop-in Customer Support"}</div>
                 <div>
                   <span className="text-pink-400">{"<"}</span>
-                  <span className="text-blue-300">SyncAgentChat</span>
+                  <span className="text-blue-300">SyncAgentCustomerChat</span>
                 </div>
                 <div className="pl-4">
-                  <span className="text-emerald-400">config</span>
-                  <span className="text-gray-400">{"={{ "}</span>
-                </div>
-                <div className="pl-8">
                   <span className="text-emerald-400">apiKey</span>
-                  <span className="text-gray-400">{": "}</span>
+                  <span className="text-gray-400">{"="}</span>
                   <span className="text-amber-300">{'"sa_your_key"'}</span>
-                  <span className="text-gray-400">,</span>
-                </div>
-                <div className="pl-8">
-                  <span className="text-emerald-400">externalUserId</span>
-                  <span className="text-gray-400">{": "}</span>
-                  <span className="text-blue-300">currentUser</span>
-                  <span className="text-gray-400">.</span>
-                  <span className="text-amber-300">id</span>
                 </div>
                 <div className="pl-4">
-                  <span className="text-gray-400">{"}} "}</span>
+                  <span className="text-emerald-400">connectionString</span>
+                  <span className="text-gray-400">{"={"}</span>
+                  <span className="text-blue-300">process.env</span>
+                  <span className="text-gray-400">.</span>
+                  <span className="text-amber-300">DATABASE_URL</span>
+                  <span className="text-gray-400">{"}"}</span>
+                </div>
+                <div className="pl-4">
+                  <span className="text-emerald-400">accentColor</span>
+                  <span className="text-gray-400">{"="}</span>
+                  <span className="text-amber-300">{'"#6366f1"'}</span>
+                </div>
+                <div className="pl-4">
+                  <span className="text-emerald-400">darkMode</span>
+                </div>
+                <div>
                   <span className="text-pink-400">{"/>"}</span>
                 </div>
               </div>
@@ -167,6 +170,74 @@ export default function HomePage() {
             </ul>
             <p className="text-xs text-[var(--muted-foreground)] border-t border-[var(--border)] pt-3">
               Best for: Help desks, support widgets, customer portals
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Customer Chat Widget Showcase */}
+      <section className="max-w-6xl mx-auto px-6 py-20">
+        <div className="text-center mb-12">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-indigo-500/10 border border-indigo-500/20 rounded-full text-sm text-indigo-600 mb-4">
+            🆕 New in v0.5.0
+          </div>
+          <h2 className="text-3xl font-bold mb-4">Pre-built Customer Chat Widget</h2>
+          <p className="text-[var(--muted-foreground)] max-w-2xl mx-auto">
+            Drop in a complete customer support experience with zero custom UI. Guest identification, AI messaging, human escalation, satisfaction rating, and WCAG AA accessibility — all in one component.
+          </p>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-8 items-start">
+          {/* Widget features */}
+          <div className="space-y-4">
+            {[
+              { icon: "🎨", title: "Themeable", desc: "Pass an accent color and dark mode flag — the theme engine generates a full WCAG-compliant palette automatically. 4.5:1 text contrast guaranteed." },
+              { icon: "♿", title: "Accessible", desc: "ARIA roles, keyboard navigation, focus management, live regions for screen readers, and reduced motion support." },
+              { icon: "🔌", title: "Real-time Escalation", desc: "Pusher integration for live human agent messages during escalation, with automatic polling fallback." },
+              { icon: "👤", title: "Guest Identification", desc: "Built-in form for anonymous visitors. Returning guests are recognized automatically via localStorage." },
+              { icon: "⭐", title: "Satisfaction Rating", desc: "Star rating widget appears after resolution. Ratings are tracked in your dashboard analytics." },
+              { icon: "🌐", title: "Every Framework", desc: "Same component API across React, Next.js, Vue 3, and Angular 17+. One docs page, consistent behavior." },
+            ].map((f) => (
+              <div key={f.title} className="flex gap-3 p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+                <div className="text-xl shrink-0">{f.icon}</div>
+                <div>
+                  <h4 className="font-semibold text-sm mb-0.5">{f.title}</h4>
+                  <p className="text-xs text-[var(--muted-foreground)]">{f.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Code example */}
+          <div className="sticky top-24">
+            <div className="bg-gray-900 rounded-xl p-6 text-sm font-mono text-gray-300 overflow-x-auto">
+              <div className="flex items-center gap-2 mb-4 pb-3 border-b border-gray-700">
+                <span className="w-3 h-3 rounded-full bg-red-500" />
+                <span className="w-3 h-3 rounded-full bg-yellow-500" />
+                <span className="w-3 h-3 rounded-full bg-green-500" />
+                <span className="text-gray-500 text-xs ml-2">SupportWidget.tsx</span>
+              </div>
+              <div className="text-purple-400">import</div>
+              <div className="pl-2">{"{ "}<span className="text-blue-300">SyncAgentCustomerChat</span>{" }"}</div>
+              <div className="text-purple-400 pl-2">from <span className="text-amber-300">{'"@syncagent/react"'}</span>;</div>
+              <div className="mt-3 text-purple-400">export default function <span className="text-blue-300">Support</span>() {"{"}</div>
+              <div className="pl-2 text-purple-400">return (</div>
+              <div className="pl-4">
+                <span className="text-pink-400">{"<"}</span>
+                <span className="text-blue-300">SyncAgentCustomerChat</span>
+              </div>
+              <div className="pl-6"><span className="text-emerald-400">apiKey</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"sa_your_key"'}</span></div>
+              <div className="pl-6"><span className="text-emerald-400">connectionString</span><span className="text-gray-400">={"{"}</span><span className="text-blue-300">process.env.DATABASE_URL</span><span className="text-gray-400">{"}"}</span></div>
+              <div className="pl-6"><span className="text-emerald-400">accentColor</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"#6366f1"'}</span></div>
+              <div className="pl-6"><span className="text-emerald-400">title</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"Support"'}</span></div>
+              <div className="pl-6"><span className="text-emerald-400">darkMode</span></div>
+              <div className="pl-6"><span className="text-emerald-400">onEscalated</span><span className="text-gray-400">={"{"}</span><span className="text-gray-500">{"() => notify()"}</span><span className="text-gray-400">{"}"}</span></div>
+              <div className="pl-4"><span className="text-pink-400">{"/>"}</span></div>
+              <div className="pl-2 text-purple-400">);</div>
+              <div className="text-purple-400">{"}"}</div>
+            </div>
+            <p className="text-xs text-[var(--muted-foreground)] mt-3 text-center">
+              That&apos;s it. A floating chat button appears with full support pipeline behind it.
             </p>
           </div>
         </div>

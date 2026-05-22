@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/vue",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "SyncAgent Vue 3 SDK — composables and chat component",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {

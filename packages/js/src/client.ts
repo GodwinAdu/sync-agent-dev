@@ -29,7 +29,9 @@ export class SyncAgentClient {
 
   constructor(config: SyncAgentConfig) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
-    if (!config.connectionString && !config.toolsOnly) throw new Error("SyncAgent: connectionString is required");
+    if (!config.connectionString && !config.toolsOnly && !config.customerMode && !config.externalUserId) {
+      throw new Error("SyncAgent: connectionString is required (optional for customer chat mode)");
+    }
     if (config.connectionString && !config.toolsOnly) {
       this.validateConnectionString(config.connectionString);
     }

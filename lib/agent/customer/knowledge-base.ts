@@ -552,6 +552,10 @@ export class KnowledgeBaseService implements IKnowledgeBaseService {
     // Generate embedding for the query
     const queryEmbedding = await this.embeddingProvider.generateEmbedding(query);
 
+    // Convert projectId string to ObjectId for the filter
+    const { Types } = await import("mongoose");
+    const projectObjectId = new Types.ObjectId(projectId);
+
     // Use Atlas Vector Search aggregation pipeline
     const results = await KBChunk.aggregate([
       {
@@ -562,7 +566,7 @@ export class KnowledgeBaseService implements IKnowledgeBaseService {
           numCandidates: topK * 10,
           limit: topK,
           filter: {
-            projectId: { $eq: projectId },
+            projectId: { $eq: projectObjectId },
           },
         },
       },

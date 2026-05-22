@@ -47,10 +47,7 @@ export function PlaygroundPanel({ projectId, apiKeyPrefix, dbType }: PlaygroundP
       setError("Connection string is required for database mode");
       return;
     }
-    if (mode === "customer" && !connectionString.trim()) {
-      setError("Connection string is required");
-      return;
-    }
+    // Customer mode: connectionString is optional
     setShowSetup(false);
     setError("");
   };
@@ -74,7 +71,7 @@ export function PlaygroundPanel({ projectId, apiKeyPrefix, dbType }: PlaygroundP
         },
         body: JSON.stringify({
           message: input.trim(),
-          connectionString,
+          ...(connectionString.trim() && { connectionString }),
           externalUserId,
           ...(conversationId && { conversationId }),
         }),
@@ -315,7 +312,10 @@ export function PlaygroundPanel({ projectId, apiKeyPrefix, dbType }: PlaygroundP
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Connection String</label>
+          <label className="block text-sm font-medium mb-1">
+            Connection String
+            {mode === "customer" && <span className="text-xs text-[var(--muted-foreground)] ml-1">(optional)</span>}
+          </label>
           <input
             type="password"
             value={connectionString}
@@ -329,7 +329,9 @@ export function PlaygroundPanel({ projectId, apiKeyPrefix, dbType }: PlaygroundP
             className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm font-mono"
           />
           <p className="text-xs text-[var(--muted-foreground)] mt-1">
-            Sent directly to the agent at runtime — never stored.
+            {mode === "customer"
+              ? "Optional — when provided, the agent can also query your database. Without it, the agent uses only persona, knowledge base, flows, and escalation."
+              : "Sent directly to the agent at runtime — never stored."}
           </p>
         </div>
 
@@ -354,7 +356,7 @@ export function PlaygroundPanel({ projectId, apiKeyPrefix, dbType }: PlaygroundP
 
         <button
           onClick={startPlayground}
-          disabled={!apiKey.trim() || !connectionString.trim()}
+          disabled={!apiKey.trim() || (mode === "database" && !connectionString.trim())}
           className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-lg font-semibold text-sm hover:opacity-90 disabled:opacity-50"
         >
           Start Testing

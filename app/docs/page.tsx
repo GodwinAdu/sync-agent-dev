@@ -2092,7 +2092,7 @@ export class SupportComponent {
               <PropTable rows={[
                 ["config", "SyncAgentConfig", "—", "Server config object. When provided, apiKey/connectionString are ignored."],
                 ["apiKey", "string", "—", "API key for authentication (ignored if config provided)"],
-                ["connectionString", "string", "—", "Database connection string (ignored if config provided)"],
+                ["connectionString", "string", "—", "Optional — database connection string. When provided, the agent can also query your DB. Without it, uses only persona, KB, flows, and escalation."],
                 ["externalUserId", "string", "—", "Authenticated user ID — skips guest form when provided"],
                 ["mode", '"floating" | "inline"', '"floating"', "Floating toggle button or embedded inline panel"],
                 ["position", '"bottom-right" | "bottom-left"', '"bottom-right"', "Position of the floating widget (floating mode only)"],
@@ -2109,6 +2109,32 @@ export class SupportComponent {
                 ["pusherCluster", "string", '"us2"', "Pusher cluster"],
                 ["metadata", "Record<string, any>", "—", "Custom metadata attached to conversations"],
               ]} />
+            </Sub>
+
+            <Sub title="With or Without a Database">
+              <p className="text-sm text-[var(--muted-foreground)]">
+                The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">connectionString</code> prop is optional. This gives you two deployment modes:
+              </p>
+              <div className="grid md:grid-cols-2 gap-4 mt-3">
+                <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                  <div className="font-semibold text-sm mb-1">Without Database</div>
+                  <p className="text-xs text-[var(--muted-foreground)] mb-2">Just pass <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">apiKey</code> — the agent uses persona, knowledge base, flows, and escalation only.</p>
+                  <Code lang="tsx">{`<SyncAgentCustomerChat
+  apiKey="sa_your_key"
+  accentColor="#6366f1"
+/>`}</Code>
+                </div>
+                <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
+                  <div className="font-semibold text-sm mb-1">With Database</div>
+                  <p className="text-xs text-[var(--muted-foreground)] mb-2">Add <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">connectionString</code> — the agent can also query your DB to answer questions like &quot;What&apos;s my order status?&quot;</p>
+                  <Code lang="tsx">{`<SyncAgentCustomerChat
+  apiKey="sa_your_key"
+  connectionString={process.env.DATABASE_URL}
+  accentColor="#6366f1"
+/>`}</Code>
+                </div>
+              </div>
+              <Note type="tip">Most customer support use cases work great without a database — the agent answers from your knowledge base and follows conversation flows. Add a connection string only if your customers need to look up account-specific data.</Note>
             </Sub>
 
             <Sub title="Events / Outputs">

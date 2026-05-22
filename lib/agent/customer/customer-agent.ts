@@ -408,12 +408,22 @@ export class CustomerAgent {
    * Returns empty array if KB is not configured or search fails.
    */
   private async searchKnowledgeBase(query: string): Promise<RAGChunk[]> {
+    // Search KB by projectId directly — the KB is always scoped to the project.
+    // Also check knowledgeBaseId for backward compatibility.
     const knowledgeBaseId = this.project.customerAgent?.knowledgeBaseId;
-    if (!knowledgeBaseId) return [];
+    const projectId = this.project._id.toString();
+
+    // If no KB is configured AND no KB exists for this project, skip search
+    if (!knowledgeBaseId) {
+      // Check if a KB exists for this project (auto-created by crawler or document upload)
+      const { default: KnowledgeBase } = await import("@/lib/models/knowledge-base");
+      const kb = await KnowledgeBase.findOne({ projectId: this.project._id }).lean();
+      if (!kb || !(kb as any).documents?.length) return [];
+    }
 
     try {
       const results = await this.knowledgeBaseService.search(
-        this.project._id.toString(),
+        projectId,
         query,
         5
       );

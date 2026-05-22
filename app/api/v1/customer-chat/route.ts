@@ -65,13 +65,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!connectionString) {
-      logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "connectionString is required" });
-      return Response.json(
-        { error: "connectionString is required" },
-        { status: 400, headers: CORS_HEADERS }
-      );
-    }
+    // connectionString is optional for customer chat — when omitted, DB tools are disabled
+    // and the agent uses only persona, knowledge base, flows, and escalation
+    const hasDatabase = !!connectionString;
 
     // Verify customer agent mode is enabled
     if (!project.customerAgent?.enabled) {
@@ -101,28 +97,32 @@ export async function POST(request: Request) {
       channel: "widget",
     });
 
-    // Connect to the customer's database
-    const connector = createConnector(project.dbType, connectionString);
-    await connector.connect();
-
-    // Discover or use cached schema
+    // Connect to the customer's database (only if connectionString provided)
+    let connector: any = null;
     let schema: CollectionSchema[] = [];
-    const cacheAge = project.schemaCachedAt
-      ? Date.now() - new Date(project.schemaCachedAt).getTime()
-      : Infinity;
-    const hasFreshCache =
-      cacheAge < 5 * 60 * 1000 &&
-      project.schemaCache &&
-      Object.keys(project.schemaCache).length > 0;
 
-    if (hasFreshCache) {
-      schema = Object.values(project.schemaCache) as CollectionSchema[];
-    } else {
-      schema = await connector.discoverSchema();
-      if (schema.length > 0) {
-        project.schemaCache = Object.fromEntries(schema.map((s) => [s.name, s]));
-        project.schemaCachedAt = new Date();
-        await project.save();
+    if (hasDatabase) {
+      connector = createConnector(project.dbType, connectionString);
+      await connector.connect();
+
+      // Discover or use cached schema
+      const cacheAge = project.schemaCachedAt
+        ? Date.now() - new Date(project.schemaCachedAt).getTime()
+        : Infinity;
+      const hasFreshCache =
+        cacheAge < 5 * 60 * 1000 &&
+        project.schemaCache &&
+        Object.keys(project.schemaCache).length > 0;
+
+      if (hasFreshCache) {
+        schema = Object.values(project.schemaCache) as CollectionSchema[];
+      } else {
+        schema = await connector.discoverSchema();
+        if (schema.length > 0) {
+          project.schemaCache = Object.fromEntries(schema.map((s) => [s.name, s]));
+          project.schemaCachedAt = new Date();
+          await project.save();
+        }
       }
     }
 
@@ -236,11 +236,13 @@ export async function POST(request: Request) {
       }
     }
 
-    // Disconnect from the customer's database
-    try {
-      await connector.disconnect();
-    } catch {
-      // Non-critical — ignore disconnect errors
+    // Disconnect from the customer's database (if connected)
+    if (connector) {
+      try {
+        await connector.disconnect();
+      } catch {
+        // Non-critical — ignore disconnect errors
+      }
     }
 
     // Build the response payload

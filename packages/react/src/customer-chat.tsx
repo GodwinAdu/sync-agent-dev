@@ -116,15 +116,12 @@ function resolveConfig(props: SyncAgentCustomerChatProps): {
         "SyncAgentCustomerChat: apiKey is required and cannot be empty"
       );
     }
-    if (!props.connectionString || props.connectionString.trim() === "") {
-      throw new Error(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
-    }
+    // connectionString is optional for customer chat — when omitted, DB tools are disabled
+    // and the agent uses only persona, knowledge base, flows, and escalation
 
     const config: SyncAgentConfig = {
       apiKey: props.apiKey,
-      connectionString: props.connectionString,
+      connectionString: props.connectionString || undefined,
       customerMode: true,
       externalUserId: props.externalUserId,
     };

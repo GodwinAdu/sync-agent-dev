@@ -2196,14 +2196,9 @@ function resolveConfig(props) {
         "SyncAgentCustomerChat: apiKey is required and cannot be empty"
       );
     }
-    if (!props.connectionString || props.connectionString.trim() === "") {
-      throw new Error(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
-    }
     const config = {
       apiKey: props.apiKey,
-      connectionString: props.connectionString,
+      connectionString: props.connectionString || void 0,
       customerMode: true,
       externalUserId: props.externalUserId
     };

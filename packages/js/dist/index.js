@@ -198,7 +198,9 @@ var SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 var SyncAgentClient = class _SyncAgentClient {
   constructor(config) {
     if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
-    if (!config.connectionString && !config.toolsOnly) throw new Error("SyncAgent: connectionString is required");
+    if (!config.connectionString && !config.toolsOnly && !config.customerMode && !config.externalUserId) {
+      throw new Error("SyncAgent: connectionString is required (optional for customer chat mode)");
+    }
     if (config.connectionString && !config.toolsOnly) {
       this.validateConnectionString(config.connectionString);
     }
