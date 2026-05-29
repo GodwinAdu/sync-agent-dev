@@ -432,6 +432,75 @@ var SyncAgentClient = class _SyncAgentClient {
    * - If found, uses the stored guestId as externalUserId
    * - If not found, throws GuestIdentificationRequiredError (caught by framework layers to show form)
    */
+  async customerChatStream(message, options = {}) {
+    if (!this.customerMode) {
+      throw new Error("SyncAgent: customerChatStream() requires customerMode: true");
+    }
+    if (!this.externalUserId) {
+      const stored = this.guestStorage.get();
+      if (stored) {
+        this.externalUserId = stored.guestId;
+      } else {
+        throw new GuestIdentificationRequiredError();
+      }
+    }
+    const body = { message, connectionString: this.connectionString };
+    if (options.conversationId) body.conversationId = options.conversationId;
+    if (this.externalUserId) body.externalUserId = this.externalUserId;
+    if (this.filter && Object.keys(this.filter).length > 0) body.filter = this.filter;
+    if (options.history) body.history = options.history;
+    const guestIdentity = this.guestStorage.get();
+    body.metadata = { ...guestIdentity ? { guestName: guestIdentity.name, guestEmail: guestIdentity.email } : {}, ...options.metadata || {} };
+    let res;
+    try {
+      res = await fetch(`${this.baseUrl}/api/v1/customer-chat/stream`, { method: "POST", headers: this.headers(), body: JSON.stringify(body) });
+    } catch (networkErr) {
+      if (networkErr.name === "AbortError") throw networkErr;
+      try {
+        await new Promise((r) => setTimeout(r, 1e3));
+        res = await fetch(`${this.baseUrl}/api/v1/customer-chat/stream`, { method: "POST", headers: this.headers(), body: JSON.stringify(body) });
+      } catch (retryErr) {
+        throw new Error(`Network error: ${retryErr.message || "Failed to connect"}`);
+      }
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    const conversationId = res.headers.get("X-Conversation-Id") || options.conversationId || "";
+    const escalated = res.headers.get("X-Escalated") === "true";
+    const flowActive = res.headers.get("X-Flow-Active") === "true";
+    let fullText = "";
+    const reader = res.body?.getReader();
+    if (reader) {
+      const decoder = new TextDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        for (const line of chunk.split("\n")) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith("0:")) {
+            try {
+              const parsed = JSON.parse(trimmed.substring(2));
+              if (typeof parsed === "string") {
+                fullText += parsed;
+                options.onToken?.(parsed);
+              }
+            } catch {
+            }
+          } else if (trimmed && !trimmed.startsWith("e:") && !trimmed.startsWith("d:") && !trimmed.startsWith("f:")) {
+            fullText += trimmed;
+            options.onToken?.(trimmed);
+          }
+        }
+      }
+    }
+    const result = { conversationId, response: fullText, escalated, autoReply: false, flowActive, resolved: false };
+    if (result.escalated && options.onEscalated) options.onEscalated();
+    if (result.resolved && options.onResolved) options.onResolved(result.conversationId);
+    return result;
+  }
   async customerChat(message, options = {}) {
     if (!this.customerMode) {
       throw new Error("SyncAgent: customerChat() requires externalUserId in config (or customerMode: true)");
