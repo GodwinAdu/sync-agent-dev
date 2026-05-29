@@ -163,7 +163,24 @@ export function useCustomerChat(options: UseCustomerChatOptions = {}): UseCustom
       };
 
       try {
-        const result: CustomerChatResult = await client.customerChat(content, chatOptions);
+        // Use streaming for a more natural conversation feel
+        const streamingMsg: Message = { role: "assistant", content: "" };
+        setMessages((prev) => [...prev, streamingMsg]);
+
+        const result: CustomerChatResult = await client.customerChatStream(content, {
+          ...chatOptions,
+          history: messages.map(m => ({ role: m.role, content: m.content })),
+          onToken: (token: string) => {
+            setMessages((prev) => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx].role === "assistant") {
+                updated[lastIdx] = { ...updated[lastIdx], content: updated[lastIdx].content + token };
+              }
+              return updated;
+            });
+          },
+        });
 
         // Track conversation ID
         setConversationId(result.conversationId);
@@ -173,19 +190,33 @@ export function useCustomerChat(options: UseCustomerChatOptions = {}): UseCustom
           setWelcomeMessage(result.welcomeMessage);
         }
 
-        // Add assistant response to messages
+        // Update the final message content (in case streaming missed something)
         if (result.response) {
-          const assistantMsg: Message = { role: "assistant", content: result.response };
-          setMessages((prev) => [...prev, assistantMsg]);
+          setMessages((prev) => {
+            const updated = [...prev];
+            const lastIdx = updated.length - 1;
+            if (lastIdx >= 0 && updated[lastIdx].role === "assistant") {
+              updated[lastIdx] = { ...updated[lastIdx], content: result.response };
+            }
+            return updated;
+          });
         }
       } catch (e: any) {
+        // Remove the empty streaming message on error
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.role === "assistant" && !last.content) {
+            return prev.slice(0, -1);
+          }
+          return prev;
+        });
         const err = e instanceof Error ? e : new Error(String(e));
         setError(err);
       } finally {
         setIsLoading(false);
       }
     },
-    [client, conversationId, isIdentified, options.onEscalated, options.onResolved]
+    [client, conversationId, isIdentified, messages, options.onEscalated, options.onResolved]
   );
 
   const rateConversation = useCallback(

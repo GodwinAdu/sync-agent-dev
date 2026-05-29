@@ -353,6 +353,13 @@ declare class SyncAgentClient {
      * - If found, uses the stored guestId as externalUserId
      * - If not found, throws GuestIdentificationRequiredError (caught by framework layers to show form)
      */
+    customerChatStream(message: string, options?: CustomerChatOptions & {
+        onToken?: (token: string) => void;
+        history?: {
+            role: string;
+            content: string;
+        }[];
+    }): Promise<CustomerChatResult>;
     customerChat(message: string, options?: CustomerChatOptions): Promise<CustomerChatResult>;
     /**
      * Submit a satisfaction rating (1-5) for a resolved conversation.

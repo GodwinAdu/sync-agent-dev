@@ -205,31 +205,11 @@ interface SyncAgentCustomerChatProps {
  */
 declare function SyncAgentCustomerChat(props: SyncAgentCustomerChatProps): react_jsx_runtime.JSX.Element;
 
-/**
- * Props for the GuestIdentificationForm component.
- */
 interface GuestIdentificationFormProps {
-    /** Called when the form is successfully submitted with a valid GuestIdentity */
     onSubmit: (identity: GuestIdentity) => void;
-    /** Custom CSS class for the form container */
     className?: string;
-    /** Form text customization */
     config?: GuestFormConfig;
 }
-/**
- * A self-contained guest identification form that collects name, email, and
- * optionally phone number from anonymous visitors before starting a chat session.
- *
- * Validates inputs on submit and calls `onSubmit` with a complete GuestIdentity
- * (including a generated guest identifier) when all required fields are valid.
- *
- * @example
- * <GuestIdentificationForm
- *   onSubmit={(identity) => identifyGuest(identity)}
- *   config={{ title: "Hi there!", submitButtonText: "Let's go" }}
- *   className="my-form"
- * />
- */
 declare function GuestIdentificationForm({ onSubmit, className, config, }: GuestIdentificationFormProps): react_jsx_runtime.JSX.Element;
 
 export { type DualChatReturn, GuestIdentificationForm, type GuestIdentificationFormProps, SyncAgentChat, type SyncAgentChatProps, SyncAgentCustomerChat, type SyncAgentCustomerChatProps, SyncAgentProvider, type UseCustomerChatOptions, type UseCustomerChatReturn, type UseDualChatOptions, useCustomerChat, useDualChat, useSyncAgent, useSyncAgentClient };

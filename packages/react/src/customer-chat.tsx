@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect, useCallback, useMemo, type CSSProperties } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo, type CSSProperties } from "react";
 import {
   type SyncAgentConfig,
   type GuestIdentity,
@@ -362,6 +362,28 @@ function CustomerChatInner(props: SyncAgentCustomerChatProps) {
   // Determine the effective welcome message: prop takes precedence over API-returned
   const effectiveWelcomeMessage = props.welcomeMessage ?? apiWelcomeMessage;
 
+  // Generate contextual quick reply suggestions based on conversation state
+  const quickReplies = React.useMemo(() => {
+    if (isLoading || isEscalated || isResolved || messages.length === 0) return [];
+    const lastMsg = messages[messages.length - 1];
+    if (!lastMsg || lastMsg.role !== "assistant") return [];
+    const content = lastMsg.content.toLowerCase();
+    // Contextual suggestions based on the last assistant response
+    if (content.includes("help") || content.includes("assist") || content.includes("welcome")) {
+      return ["Check my order status", "I have a billing question", "Technical support"];
+    }
+    if (content.includes("order") || content.includes("shipping") || content.includes("delivery")) {
+      return ["Track my package", "Change delivery address", "Cancel order"];
+    }
+    if (content.includes("anything else") || content.includes("help you with")) {
+      return ["That's all, thanks!", "I have another question"];
+    }
+    if (content.includes("sorry") || content.includes("apologize") || content.includes("issue")) {
+      return ["Talk to a human agent", "Try again", "That's okay"];
+    }
+    return [];
+  }, [messages, isLoading, isEscalated, isResolved]);
+
   // Handle guest form submission
   const handleGuestSubmit = useCallback(
     (identity: GuestIdentity) => {
@@ -456,6 +478,8 @@ function CustomerChatInner(props: SyncAgentCustomerChatProps) {
           accentColor={theme.accent}
           darkMode={darkMode}
           theme={theme}
+          quickReplies={quickReplies}
+          onQuickReply={handleSendMessage}
         />
 
         {/* Satisfaction rating widget — shown when conversation is resolved */}
@@ -534,21 +558,22 @@ function CustomerChatInner(props: SyncAgentCustomerChatProps) {
     position: "fixed",
     bottom: "88px",
     ...(isRight ? { right: "20px" } : { left: "20px" }),
-    width: "380px",
+    width: "390px",
     maxWidth: "calc(100vw - 40px)",
-    height: "520px",
+    height: "560px",
     maxHeight: "calc(100vh - 120px)",
     display: "flex",
     flexDirection: "column",
-    borderRadius: "12px",
+    borderRadius: "16px",
     boxShadow:
-      "0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.08)",
+      "0 20px 60px rgba(0, 0, 0, 0.15), 0 4px 20px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0,0,0,0.04)",
     border: `1px solid ${theme.border}`,
     overflow: "hidden",
     background: theme.background,
     zIndex: 9998,
     fontFamily:
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    transition: "opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1), transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)",
     ...style,
   };
 
