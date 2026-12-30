@@ -95,7 +95,7 @@ const ConversationSchema = new Schema<IConversation>(
 
 // Compound index for project + user lookups
 ConversationSchema.index({ projectId: 1, externalUserId: 1, updatedAt: -1 });
-// TTL: auto-delete conversations older than 30 days (configurable per plan later)
+// TTL: auto-delete conversations older than 30 days (configurable later)
 ConversationSchema.index({ updatedAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
 // Index for inbox queries (pending/assigned conversations)
 ConversationSchema.index({ projectId: 1, status: 1, updatedAt: -1 });

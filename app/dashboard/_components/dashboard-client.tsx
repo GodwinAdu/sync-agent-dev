@@ -11,7 +11,6 @@ interface Project {
   name: string;
   dbType: string;
   allowedOperations: string[];
-  plan: string;
   requestsThisMonth: number;
   keyCount: number;
   keys: { id: string; prefix: string; name: string; createdAt: string; lastUsedAt: string | null }[];
@@ -63,7 +62,6 @@ export function DashboardClient({
             name: result.project!.name,
             dbType,
             allowedOperations: ops,
-            plan: "free",
             requestsThisMonth: 0,
             keyCount: 1,
             keys: [{ id: "new", prefix: result.apiKey!.substring(0, 12), name: "Default Key", createdAt: new Date().toISOString(), lastUsedAt: null }],
@@ -223,7 +221,6 @@ export function DashboardClient({
                     <h3 className="font-semibold truncate group-hover:text-emerald-600 transition">{p.name}</h3>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${dbColors[p.dbType] || ""}`}>{p.dbType}</span>
-                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)] font-medium capitalize">{p.plan}</span>
                       {!p.isOwner && <span className="text-xs px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 font-medium">Shared</span>}
                     </div>
                   </div>

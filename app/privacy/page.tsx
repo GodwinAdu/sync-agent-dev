@@ -48,7 +48,7 @@ export default function PrivacyPage() {
               </div>
               <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
                 <h3 className="font-medium text-[var(--foreground)] mb-2">Usage Data</h3>
-                <p>We track API request counts per project for billing and rate limiting. We do not log the content of your queries or the data returned from your database.</p>
+                <p>We track API request counts per project for usage statistics and rate limiting. We do not log the content of your queries or the data returned from your database.</p>
               </div>
             </div>
           </section>
@@ -58,7 +58,7 @@ export default function PrivacyPage() {
             <ul className="space-y-2 text-sm text-[var(--muted-foreground)]">
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To provide and maintain the SyncAgent service</li>
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To authenticate your identity and secure your account</li>
-              <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To track usage for billing and enforce rate limits</li>
+              <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To show usage statistics and enforce rate limits</li>
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To improve our service and fix bugs</li>
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To communicate important service updates</li>
             </ul>

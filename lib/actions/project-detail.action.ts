@@ -2,7 +2,6 @@
 
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
-import User from "@/lib/models/user";
 import { getCurrentUser } from "@/lib/auth/session";
 
 export async function getProject(projectId: string) {
@@ -17,17 +16,10 @@ export async function getProject(projectId: string) {
       isActive: true,
       $or: [{ userId: uid }, { "members.userId": uid }],
     })
-      .select("name dbType allowedOperations allowedCollections blockedCollections plan usage schemaCachedAt createdAt apiKeys userId members subscriptionStatus subscriptionCode schemaCache")
+      .select("name dbType allowedOperations allowedCollections blockedCollections usage schemaCachedAt createdAt apiKeys userId members schemaCache")
       .lean() as any;
 
     if (!p) return { success: false, error: "Project not found" };
-
-    // Get user's trial status
-    const userDoc = await User.findById(uid).select("trialEndsAt").lean();
-    const isOnTrial = userDoc &&
-      p.plan === "free" &&
-      userDoc.trialEndsAt &&
-      new Date(userDoc.trialEndsAt) > new Date();
 
     return {
       success: true,
@@ -36,7 +28,6 @@ export async function getProject(projectId: string) {
         name: p.name,
         dbType: p.dbType,
         allowedOperations: p.allowedOperations,
-        plan: p.plan,
         requestsThisMonth: p.usage?.requestsThisMonth || 0,
         keys: (p.apiKeys || []).map((k: any) => ({
           id: k._id.toString(),
@@ -49,14 +40,10 @@ export async function getProject(projectId: string) {
         createdAt: p.createdAt,
         isOwner: p.userId.toString() === uid.toString(),
         memberCount: (p.members?.length || 0) + 1,
-        subscriptionStatus: p.subscriptionStatus || "none",
-        hasSubscription: !!p.subscriptionCode,
         allowedCollections: p.allowedCollections || [],
         blockedCollections: p.blockedCollections || [],
         knownCollections: Object.keys(p.schemaCache || {}),
         schemaCache: p.schemaCache || {},
-        trialEndsAt: userDoc?.trialEndsAt || null,
-        isOnTrial,
       },
     };
   } catch (e: any) {

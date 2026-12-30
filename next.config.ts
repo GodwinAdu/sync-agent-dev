@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["mongoose", "pg", "mysql2", "better-sqlite3", "mssql"],
+  async redirects() {
+    // READMEs of the published 0.6.0 packages still link to the pricing page
+    return [{ source: "/pricing", destination: "/", permanent: false }];
+  },
   async headers() {
     return [
       {

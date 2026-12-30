@@ -30,24 +30,19 @@ interface ProjectData {
   name: string;
   dbType: string;
   allowedOperations: string[];
-  plan: string;
   requestsThisMonth: number;
   keys: ApiKey[];
   lastSchemaSync: string | null;
   createdAt: string;
   isOwner: boolean;
   memberCount: number;
-  subscriptionStatus: string;
-  hasSubscription: boolean;
   allowedCollections: string[];
   blockedCollections: string[];
   knownCollections: string[];
   schemaCache: Record<string, any>;
-  trialEndsAt: string | null;
-  isOnTrial: boolean;
 }
 
-type Tab = "overview" | "playground" | "schema" | "keys" | "analytics" | "team" | "webhooks" | "customer-agent" | "inbox" | "knowledge-base" | "flows" | "channels" | "billing" | "setup" | "settings";
+type Tab = "overview" | "playground" | "schema" | "keys" | "analytics" | "team" | "webhooks" | "customer-agent" | "inbox" | "knowledge-base" | "flows" | "channels" | "setup" | "settings";
 
 const TABS: { id: Tab; label: string; icon: string; href?: string }[] = [
   { id: "overview", label: "Overview", icon: "📋" },
@@ -62,7 +57,6 @@ const TABS: { id: Tab; label: string; icon: string; href?: string }[] = [
   { id: "knowledge-base", label: "Knowledge Base", icon: "📚" },
   { id: "flows", label: "Flows", icon: "🔀" },
   { id: "channels", label: "Channels", icon: "📡" },
-  { id: "billing", label: "Billing", icon: "💳" },
   { id: "setup", label: "Setup Guide", icon: "📖" },
   { id: "settings", label: "Settings", icon: "⚙️" },
 ];
@@ -90,7 +84,6 @@ export function ProjectDetail({
   const [editOps, setEditOps] = useState(project.allowedOperations);
   const [editAllowed, setEditAllowed] = useState(project.allowedCollections.join(", "));
   const [editBlocked, setEditBlocked] = useState(project.blockedCollections.join(", "));
-  const [billingLoading, setBillingLoading] = useState<string | null>(null);
   // Account settings
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
@@ -278,7 +271,6 @@ export function ProjectDetail({
                     <h1 className="text-2xl font-bold">{project.name}</h1>
                     <div className="flex items-center gap-2 mt-1">
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${dbColors[project.dbType] || ""}`}>{project.dbType}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)] font-medium capitalize">{project.plan}</span>
                       {!project.isOwner && <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 font-medium">Shared</span>}
                     </div>
                   </div>
@@ -289,13 +281,7 @@ export function ProjectDetail({
                     { label: "Requests this month", value: project.requestsThisMonth.toLocaleString() },
                     { label: "API Keys", value: project.keys.length.toString() },
                     { label: "Team members", value: project.memberCount.toString() },
-                    { label: "Collections", value: (() => {
-                      const count = project.knownCollections.length;
-                      if (project.isOnTrial) return `${count} (trial)`;
-                      const limits: Record<string,number> = { free:5, starter:20, pro:Infinity, enterprise:Infinity };
-                      const limit = limits[project.plan] ?? 5;
-                      return limit === Infinity ? count.toString() : `${count}/${limit}`;
-                    })() },
+                    { label: "Collections", value: project.knownCollections.length.toString() },
                   ].map((s) => (
                     <div key={s.label} className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
                       <p className="text-xs text-[var(--muted-foreground)]">{s.label}</p>
@@ -304,54 +290,6 @@ export function ProjectDetail({
                   ))}
                 </div>
 
-                {/* Usage bar */}
-                {(() => {
-                  const limits: Record<string,number> = { free:100, starter:5000, pro:50000, enterprise:Infinity };
-                  const limit = limits[project.plan] ?? 100;
-                  if (limit === Infinity) return null;
-                  const pct = Math.min((project.requestsThisMonth / limit) * 100, 100);
-                  const color = pct >= 90 ? "#ef4444" : pct >= 70 ? "#f59e0b" : "#10b981";
-                  return (
-                    <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="text-sm font-medium">Monthly Usage</p>
-                        <span className="text-xs text-[var(--muted-foreground)]">{project.requestsThisMonth.toLocaleString()} / {limit.toLocaleString()} requests</span>
-                      </div>
-                      <div className="w-full bg-[var(--muted)] rounded-full h-2">
-                        <div className="h-2 rounded-full transition-all" style={{ width:`${pct}%`, background:color }}/>
-                      </div>
-                      {pct >= 80 && (
-                        <p className="text-xs mt-2" style={{ color }}>
-                          {pct >= 100 ? "⛔ Limit reached — upgrade to continue" : `⚠️ ${Math.round(pct)}% used — consider upgrading`}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* Collection limit warning */}
-                {(() => {
-                  if (project.isOnTrial) return null; // No collection limit during trial
-                  const collLimits: Record<string,number> = { free:5, starter:20, pro:Infinity, enterprise:Infinity };
-                  const limit = collLimits[project.plan] ?? 5;
-                  if (limit === Infinity) return null;
-                  const count = project.knownCollections.length;
-                  const pct = (count / limit) * 100;
-                  if (pct < 70) return null;
-                  const color = pct >= 90 ? "#ef4444" : "#f59e0b";
-                  return (
-                    <div className="p-4 border rounded-xl" style={{ borderColor: color, backgroundColor: `${color}10` }}>
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="text-sm font-medium" style={{ color }}>Collection Limit</p>
-                        <span className="text-xs" style={{ color }}>{count} / {limit} collections</span>
-                      </div>
-                      <p className="text-xs" style={{ color }}>
-                        {pct >= 100 ? "⛔ Collection limit reached — upgrade to discover more collections" : `⚠️ ${Math.round(pct)}% of collection limit used`}
-                      </p>
-                    </div>
-                  );
-                })()}
-
                 <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
                   <p className="text-sm font-medium mb-2">Quick info</p>
                   <div className="grid grid-cols-2 gap-y-2 text-sm">
@@ -359,8 +297,6 @@ export function ProjectDetail({
                     <span>{new Date(project.createdAt).toLocaleDateString()}</span>
                     <span className="text-[var(--muted-foreground)]">Last schema sync</span>
                     <span>{project.lastSchemaSync ? new Date(project.lastSchemaSync).toLocaleDateString() : "Never"}</span>
-                    <span className="text-[var(--muted-foreground)]">Subscription</span>
-                    <span className="capitalize">{project.subscriptionStatus}</span>
                     {project.knownCollections.length > 0 && (
                       <>
                         <span className="text-[var(--muted-foreground)]">Discovered collections</span>
@@ -556,141 +492,6 @@ export function ProjectDetail({
               <div>
                 <h2 className="text-xl font-bold mb-4">Channels</h2>
                 <ChannelsPanel projectId={project.id} />
-              </div>
-            )}
-
-            {/* Billing */}
-            {tab === "billing" && (
-              <div className="space-y-6">
-                <h2 className="text-xl font-bold">Billing</h2>
-
-                {/* Current plan */}
-                <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)]">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-[var(--muted-foreground)]">Current plan</p>
-                      <p className="text-2xl font-bold capitalize mt-1">{project.plan}</p>
-                    </div>
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium capitalize ${
-                      project.subscriptionStatus === "active"
-                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
-                        : "bg-[var(--muted)] text-[var(--muted-foreground)]"
-                    }`}>
-                      {project.subscriptionStatus}
-                    </span>
-                  </div>
-                  <div className="mt-3 text-sm text-[var(--muted-foreground)]">
-                    {project.plan === "free" && "100 requests/month · 5 collections"}
-                    {project.plan === "starter" && "5,000 requests/month · 20 collections"}
-                    {project.plan === "pro" && "50,000 requests/month · Unlimited collections"}
-                    {project.plan === "enterprise" && "Unlimited requests · Unlimited collections"}
-                    {project.plan === "custom" && "Unlimited requests · Unlimited collections · Custom"}
-                  </div>
-                </div>
-
-                {/* Plan options */}
-                {project.isOwner && project.plan !== "enterprise"  && (
-                  <div>
-                    <p className="text-sm font-medium mb-3">{project.plan === "free" ? "Upgrade your plan" : "Change plan"}</p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {[
-                        { id: "starter", name: "Starter", price: "GH₵150", desc: "5,000 requests/mo · 20 collections", features: ["Email support", "Schema caching"] },
-                        { id: "pro", name: "Pro", price: "GH₵500", desc: "50,000 requests/mo · Unlimited collections", features: ["Priority support", "Advanced analytics"], popular: true },
-                      ].filter((p) => p.id !== project.plan).map((plan) => (
-                        <div key={plan.id} className={`p-5 border rounded-xl ${
-                          plan.popular ? "border-emerald-500 bg-emerald-500/5" : "border-[var(--border)] bg-[var(--card)]"
-                        }`}>
-                          {plan.popular && <p className="text-xs text-emerald-600 font-semibold mb-2">Most Popular</p>}
-                          <div className="flex items-baseline gap-1 mb-1">
-                            <span className="text-2xl font-bold">{plan.price}</span>
-                            <span className="text-sm text-[var(--muted-foreground)]">/month</span>
-                          </div>
-                          <p className="text-sm text-[var(--muted-foreground)] mb-3">{plan.desc}</p>
-                          <ul className="space-y-1.5 mb-4">
-                            {plan.features.map((f) => (
-                              <li key={f} className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-                                <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                                </svg>
-                                {f}
-                              </li>
-                            ))}
-                          </ul>
-                          <button
-                            onClick={async () => {
-                              setBillingLoading(plan.id);
-                              try {
-                                const res = await fetch("/api/billing/subscribe", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({ plan: plan.id, projectId: project.id }),
-                                });
-                                const data = await res.json();
-                                if (data.url) window.location.href = data.url;
-                                else showError(data.error || "Failed to start checkout");
-                              } catch { showError("Network error"); }
-                              setBillingLoading(null);
-                            }}
-                            disabled={billingLoading === plan.id}
-                            className={`w-full py-2.5 rounded-lg text-sm font-semibold transition disabled:opacity-50 ${
-                              plan.popular
-                                ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white hover:opacity-90"
-                                : "border border-[var(--border)] hover:bg-[var(--muted)]"
-                            }`}
-                          >
-                            {billingLoading === plan.id ? "Redirecting..." : project.plan === "free" ? `Upgrade to ${plan.name}` : `Switch to ${plan.name}`}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Enterprise CTA */}
-                {project.isOwner && project.plan !== "enterprise" && project.plan !== "custom" && (
-                  <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)] flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">Enterprise</p>
-                      <p className="text-sm text-[var(--muted-foreground)]">Unlimited everything, SLA, dedicated support.</p>
-                    </div>
-                    <Link href="/contact" className="px-4 py-2 border border-[var(--border)] rounded-lg text-sm font-medium hover:bg-[var(--muted)]">Contact Sales</Link>
-                  </div>
-                )}
-
-                {/* Cancel subscription */}
-                {project.isOwner && project.hasSubscription && project.subscriptionStatus === "active" && (
-                  <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)]">
-                    <p className="text-sm text-[var(--muted-foreground)] mb-3">Cancel your subscription to downgrade to the Free plan at the end of your billing cycle.</p>
-                    <button
-                      onClick={async () => {
-                        if (!confirm("Cancel subscription? Your project will downgrade to Free at the end of the billing cycle.")) return;
-                        setBillingLoading("cancel");
-                        try {
-                          const res = await fetch("/api/billing/manage", {
-                            method: "DELETE",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ projectId: project.id }),
-                          });
-                          const data = await res.json();
-                          if (data.success) {
-                            setProject((p) => ({ ...p, plan: "free", subscriptionStatus: "cancelled", hasSubscription: false }));
-                          } else showError(data.error || "Failed to cancel");
-                        } catch { showError("Network error"); }
-                        setBillingLoading(null);
-                      }}
-                      disabled={billingLoading === "cancel"}
-                      className="px-4 py-2 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-900/20 disabled:opacity-50"
-                    >
-                      {billingLoading === "cancel" ? "Cancelling..." : "Cancel Subscription"}
-                    </button>
-                  </div>
-                )}
-
-                {!project.isOwner && (
-                  <div className="p-5 border border-[var(--border)] rounded-xl bg-[var(--card)]">
-                    <p className="text-sm text-[var(--muted-foreground)]">Only the project owner can manage billing.</p>
-                  </div>
-                )}
               </div>
             )}
 

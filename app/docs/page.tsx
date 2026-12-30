@@ -97,7 +97,6 @@ const NAV = [
   { id: "rest-api",       label: "REST API" },
   { id: "webhooks",       label: "Webhooks" },
   { id: "security",       label: "Security" },
-  { id: "plans",          label: "Plans & Limits" },
   { id: "dashboard-setup", label: "Dashboard Setup" },
   { id: "error-handling", label: "Error Handling" },
   { id: "migration",      label: "Migration Guide" },
@@ -3732,8 +3731,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
             <Sub title="Error responses">
               <PropTable rows={[
                 ["401", "Unauthorized", "—", "Missing or invalid API key"],
-                ["403", "Forbidden", "—", "Collection limit reached for your plan"],
-                ["429", "Too Many Requests", "—", "Monthly request limit reached or rate limit exceeded"],
+                ["429", "Too Many Requests", "—", "Rate limit exceeded"],
                 ["504", "Gateway Timeout", "—", "Database or AI took too long (90s timeout)"],
                 ["500", "Internal Server Error", "—", "Agent error — check error.message for details"],
               ]} />
@@ -4067,77 +4065,12 @@ export default function DashboardPage() {
               </ul>
             </Sub>
             <Sub title="Rate limiting">
-              <p className="text-sm text-[var(--muted-foreground)]">Two layers of rate limiting protect your project:</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Requests are limited per API key:</p>
               <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1 mt-2">
-                <li><strong className="text-[var(--foreground)]">Monthly limit</strong> — enforced per plan (100 free, 5k starter, 50k pro)</li>
-                <li><strong className="text-[var(--foreground)]">Per-second limit</strong> — max 5 concurrent requests per API key per 10 seconds</li>
+                <li><strong className="text-[var(--foreground)]">Per-key limit</strong> — max 5 requests per API key per 10 seconds</li>
               </ul>
-              <p className="text-sm text-[var(--muted-foreground)] mt-2">When limits are hit, the API returns HTTP 429 with a clear error message and your current usage.</p>
+              <p className="text-sm text-[var(--muted-foreground)] mt-2">When the limit is hit, the API returns HTTP 429 with a clear error message.</p>
             </Sub>
-            <Sub title="Webhooks for usage alerts">
-              <p className="text-sm text-[var(--muted-foreground)]">Configure webhooks in your project to receive alerts when usage hits 50%, 80%, or 100% of your monthly limit. Webhooks are signed with HMAC-SHA256.</p>
-              <Code lang="typescript">{`// Verify webhook signature in your endpoint
-import crypto from "crypto";
-
-app.post("/webhooks/syncagent", (req, res) => {
-  const signature = req.headers["x-syncagent-signature"];
-  const body = JSON.stringify(req.body);
-  const expected = crypto
-    .createHmac("sha256", process.env.WEBHOOK_SECRET)
-    .update(body)
-    .digest("hex");
-
-  if (signature !== expected) {
-    return res.status(401).send("Invalid signature");
-  }
-
-  const { event, data } = req.body;
-  // event: "usage.50" | "usage.80" | "usage.100"
-  console.log(\`Usage alert: \${data.percentage}% (\${data.used}/\${data.limit})\`);
-  res.json({ received: true });
-});`}</Code>
-            </Sub>
-          </Section>
-
-          {/* Plans */}
-          <Section id="plans" title="Plans & Limits">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)]">
-                    <th className="text-left py-2 font-semibold">Plan</th>
-                    <th className="text-left py-2 font-semibold">Requests/Month</th>
-                    <th className="text-left py-2 font-semibold">Collections</th>
-                    <th className="text-left py-2 font-semibold">Price</th>
-                  </tr>
-                </thead>
-                <tbody className="text-[var(--muted-foreground)]">
-                  {[
-                    ["Free (+ 14-day trial)", "100 (500 during trial)", "5", "GH₵0"],
-                    ["Starter", "5,000", "20", "GH₵150/mo"],
-                    ["Pro", "50,000", "Unlimited", "GH₵500/mo"],
-                    ["Enterprise", "Unlimited", "Unlimited", "Custom"],
-                  ].map(([plan, req, col, price]) => (
-                    <tr key={plan} className="border-b border-[var(--border)]">
-                      <td className="py-2">{plan}</td>
-                      <td className="py-2">{req}</td>
-                      <td className="py-2">{col}</td>
-                      <td className="py-2">{price}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Note type="tip">Every new project gets a 14-day trial with 500 free requests — no credit card required. After the trial, the project moves to the Free plan (100 requests/month).</Note>
-            <Sub title="What counts as a request?">
-              <p className="text-sm text-[var(--muted-foreground)]">Each message sent to the AI agent counts as one request. Schema discovery and API key generation do not count. A single user message may trigger multiple DB tool calls internally — that still counts as one request.</p>
-            </Sub>
-            <Sub title="Collection limits">
-              <p className="text-sm text-[var(--muted-foreground)]">The collection limit applies to the number of collections/tables the agent can see in your database. If your database has more collections than your plan allows, the agent will only see the first N (sorted alphabetically). Use the Allowed Collections setting to control which ones are visible.</p>
-            </Sub>
-            <div className="mt-4">
-              <Link href="/pricing" className="text-emerald-600 hover:underline text-sm">View full pricing details →</Link>
-            </div>
           </Section>
 
           {/* Dashboard Setup */}
@@ -4194,7 +4127,7 @@ app.post("/webhooks/syncagent", (req, res) => {
                       ["401 Unauthorized", "Invalid or expired API key", "Check your sa_ key in the dashboard"],
                       ["403 Forbidden", "API key doesn't have access to this project", "Verify the key belongs to the correct project"],
                       ["404 Not Found", "Invalid endpoint or project not found", "Check your baseUrl configuration"],
-                      ["429 Too Many Requests", "Rate limit exceeded", "Implement exponential backoff or upgrade your plan"],
+                      ["429 Too Many Requests", "Rate limit exceeded", "Wait a few seconds and retry with exponential backoff"],
                       ["500 Internal Server Error", "Server-side issue", "Retry after a few seconds. If persistent, contact support"],
                       ["GuestIdentificationRequiredError", "Sending message before guest identification", "Call identifyGuest() first or provide externalUserId"],
                       ["Schema discovery failed", "Cannot connect to database", "Verify your connection string and network access"],

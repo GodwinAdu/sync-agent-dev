@@ -29,7 +29,6 @@ export function Footer() {
             <h4 className="font-semibold text-sm mb-4">Product</h4>
             <ul className="space-y-2.5 text-sm text-[var(--muted-foreground)]">
               <li><Link href="/auth/register" className="hover:text-[var(--foreground)] transition">Get Started</Link></li>
-              <li><Link href="/pricing" className="hover:text-[var(--foreground)] transition">Pricing</Link></li>
               <li><Link href="/docs" className="hover:text-[var(--foreground)] transition">Documentation</Link></li>
               <li><Link href="/dashboard" className="hover:text-[var(--foreground)] transition">Dashboard</Link></li>
               <li><Link href="/changelog" className="hover:text-[var(--foreground)] transition flex items-center gap-1.5">Changelog <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500 text-white">v0.4.0</span></Link></li>
@@ -71,7 +70,7 @@ export function Footer() {
             </div>
           </div>
           <p className="text-xs text-[var(--muted-foreground)]">
-            &copy; {new Date().getFullYear()} SyncAgent. All rights reserved.
+            &copy; {new Date().getFullYear()} SyncAgent contributors. MIT License.
           </p>
         </div>
       </div>

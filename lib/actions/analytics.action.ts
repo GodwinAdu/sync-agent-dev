@@ -4,7 +4,6 @@ import { connectPlatformDB } from "@/lib/db/platform";
 import RequestLog from "@/lib/models/request-log";
 import Project from "@/lib/models/project";
 import { getCurrentUser } from "@/lib/auth/session";
-import { PLAN_LIMITS } from "@/lib/models/plans";
 
 async function requireProjectAccess(projectId: string) {
   const user = await getCurrentUser();
@@ -59,7 +58,6 @@ export async function getProjectAnalytics(projectId: string) {
       ]),
     ]);
 
-    const limits = PLAN_LIMITS[project.plan] || PLAN_LIMITS.free;
     const stats = totalStats[0] || { total: 0, errors: 0, avgLatency: 0 };
 
     return {
@@ -84,8 +82,6 @@ export async function getProjectAnalytics(projectId: string) {
           totalErrors: stats.errors,
           avgLatency: Math.round(stats.avgLatency),
           requestsThisMonth: project.usage?.requestsThisMonth || 0,
-          monthlyLimit: limits.requests === Infinity ? null : limits.requests,
-          plan: project.plan,
         },
       },
     };

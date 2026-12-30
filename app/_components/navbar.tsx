@@ -34,12 +34,6 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "auth" |
         {/* Desktop nav */}
         <div className="hidden md:flex items-center gap-6">
           <Link
-            href="/pricing"
-            className={`text-sm transition ${pathname === "/pricing" ? "text-[var(--foreground)] font-medium" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}`}
-          >
-            Pricing
-          </Link>
-          <Link
             href="/docs"
             className={`text-sm transition ${pathname === "/docs" ? "text-[var(--foreground)] font-medium" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}`}
           >
@@ -75,9 +69,6 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "auth" |
       {/* Mobile menu */}
       {mobileOpen && (
         <div className="md:hidden border-t border-[var(--border)] bg-[var(--background)] px-6 py-4 space-y-3">
-          <Link href="/pricing" onClick={() => setMobileOpen(false)} className="block text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition py-1">
-            Pricing
-          </Link>
           <Link href="/docs" onClick={() => setMobileOpen(false)} className="block text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition py-1">
             Docs
           </Link>

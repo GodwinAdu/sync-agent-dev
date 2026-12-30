@@ -57,7 +57,7 @@ export interface IProject extends Document {
   blockedCollections: string[];
   schemaCache: Record<string, any>;
   schemaCachedAt: Date | null;
-  /** AI model to use for this project. Enterprise plans can choose. */
+  /** AI model to use for this project */
   aiModel: string;
   apiKeys: {
     key: string;
@@ -69,15 +69,10 @@ export interface IProject extends Document {
     lastUsedAt: Date | null;
   }[];
   members: IProjectMember[];
-  paystackCustomerCode: string | null;
-  subscriptionCode: string | null;
-  subscriptionEmailToken: string | null;
-  subscriptionStatus: "active" | "cancelled" | "none";
   usage: {
     requestsThisMonth: number;
     periodStart: Date;
   };
-  plan: "free" | "starter" | "pro" | "enterprise";
   /** Whether to send weekly usage digest emails */
   weeklyDigest: boolean;
   isActive: boolean;
@@ -119,15 +114,10 @@ const ProjectSchema = new Schema<IProject>(
         joinedAt: { type: Date, default: Date.now },
       },
     ],
-    paystackCustomerCode: { type: String, default: null },
-    subscriptionCode: { type: String, default: null },
-    subscriptionEmailToken: { type: String, default: null },
-    subscriptionStatus: { type: String, enum: ["active", "cancelled", "none"], default: "none" },
     usage: {
       requestsThisMonth: { type: Number, default: 0 },
       periodStart: { type: Date, default: Date.now },
     },
-    plan: { type: String, enum: ["free", "starter", "pro", "enterprise"], default: "free" },
     weeklyDigest: { type: Boolean, default: true },
     isActive: { type: Boolean, default: true },
     customerAgent: {

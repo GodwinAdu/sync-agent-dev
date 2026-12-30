@@ -39,12 +39,12 @@ export default function ContactPage() {
           <p className="text-sm text-emerald-600 font-medium mb-3">Get in touch</p>
           <h1 className="text-4xl md:text-5xl font-bold mb-4">Contact Us</h1>
           <p className="text-[var(--muted-foreground)] max-w-lg mx-auto">
-            Have a question, need help, or want to discuss an enterprise plan? We&apos;d love to hear from you.
+            Have a question, need help, or found a bug? We&apos;d love to hear from you.
           </p>
         </div>
 
         {/* Info cards */}
-        <div className="grid md:grid-cols-3 gap-6 mb-16">
+        <div className="grid md:grid-cols-2 gap-6 mb-16">
           <div className="p-6 rounded-xl border border-[var(--border)] bg-[var(--card)] text-center">
             <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-emerald-500/10 flex items-center justify-center">
               <svg className="w-6 h-6 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -63,16 +63,6 @@ export default function ContactPage() {
             </div>
             <h3 className="font-semibold mb-1">Community</h3>
             <p className="text-sm text-[var(--muted-foreground)]">Join our Discord for support</p>
-          </div>
-
-          <div className="p-6 rounded-xl border border-[var(--border)] bg-[var(--card)] text-center">
-            <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-emerald-500/10 flex items-center justify-center">
-              <svg className="w-6 h-6 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 0h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008z" />
-              </svg>
-            </div>
-            <h3 className="font-semibold mb-1">Enterprise</h3>
-            <p className="text-sm text-[var(--muted-foreground)]">Custom plans & dedicated support</p>
           </div>
         </div>
 
@@ -133,7 +123,6 @@ export default function ContactPage() {
                     <select name="subject" className="w-full px-4 py-2.5 border border-[var(--border)] rounded-lg bg-[var(--background)] text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition">
                       <option>General inquiry</option>
                       <option>Technical support</option>
-                      <option>Enterprise plan</option>
                       <option>Bug report</option>
                       <option>Feature request</option>
                       <option>Partnership</option>

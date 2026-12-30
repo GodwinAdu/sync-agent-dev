@@ -13,8 +13,6 @@ Works with **MongoDB**, **PostgreSQL**, **MySQL**, **SQLite**, **SQL Server**, a
 2. Go to your [Dashboard](https://syncagentdev.vercel.app/dashboard) → **New Project** → choose your database type
 3. Copy your API key (starts with `sa_`)
 
-> Every new project gets a **14-day trial** with 500 free requests — no credit card required. After the trial, you get 100 free requests/month on the Free plan.
-
 ## Install
 
 ```bash
@@ -662,22 +660,10 @@ These are re-exported from `@syncagent/react` so you don't need to install it se
 - API keys are hashed with bcrypt — raw keys are never stored
 - Never use `NEXT_PUBLIC_` prefix for your database URL
 
-## Plans & Pricing
-
-| Plan | Requests/mo | Collections | Price |
-|------|-------------|-------------|-------|
-| Free (+ 14-day trial) | 100 (500 during trial) | 5 | GH₵0 |
-| Starter | 5,000 | 20 | GH₵150/mo |
-| Pro | 50,000 | Unlimited | GH₵500/mo |
-| Enterprise | Unlimited | Unlimited | Custom |
-
-[View full pricing →](https://syncagentdev.vercel.app/pricing)
-
 ## Resources
 
 - [Documentation](https://syncagentdev.vercel.app/docs)
 - [Dashboard](https://syncagentdev.vercel.app/dashboard)
-- [Pricing](https://syncagentdev.vercel.app/pricing)
 - [Changelog](https://syncagentdev.vercel.app/changelog)
 
 ## License

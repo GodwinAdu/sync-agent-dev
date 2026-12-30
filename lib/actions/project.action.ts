@@ -64,7 +64,7 @@ export async function getProjects() {
       isActive: true,
       $or: [{ userId: uid }, { "members.userId": uid }],
     })
-      .select("name dbType allowedOperations plan usage schemaCachedAt createdAt apiKeys userId members")
+      .select("name dbType allowedOperations usage schemaCachedAt createdAt apiKeys userId members")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -75,7 +75,6 @@ export async function getProjects() {
         name: p.name,
         dbType: p.dbType,
         allowedOperations: p.allowedOperations,
-        plan: p.plan,
         requestsThisMonth: p.usage?.requestsThisMonth || 0,
         keyCount: p.apiKeys?.length || 0,
         keys: (p.apiKeys || []).map((k: any) => ({

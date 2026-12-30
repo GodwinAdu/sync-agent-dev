@@ -66,64 +66,53 @@ export default function TermsPage() {
               <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Violate any applicable laws or regulations</li>
               <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Process or store data that you do not have the right to use</li>
               <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Attempt to gain unauthorized access to our systems or other users&apos; data</li>
-              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Reverse engineer, decompile, or disassemble the Service</li>
-              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Use the Service to build a competing product</li>
-              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Exceed your plan&apos;s rate limits through circumvention</li>
             </ul>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">6. Plans & Billing</h2>
-            <div className="space-y-3 text-sm text-[var(--muted-foreground)] leading-relaxed">
-              <p>The Service offers multiple plans with different usage limits. By subscribing to a paid plan, you agree to pay the applicable fees. Fees are billed monthly and are non-refundable except as required by law.</p>
-              <p>We reserve the right to modify pricing with 30 days&apos; notice. Continued use of the Service after a price change constitutes acceptance of the new pricing.</p>
-            </div>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold mb-3">7. API Keys & Security</h2>
+            <h2 className="text-xl font-semibold mb-3">6. API Keys & Security</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
               API keys are credentials that authenticate requests to the Service. You must keep your API keys confidential and not embed them in client-side code that is publicly accessible. If you believe an API key has been compromised, you should immediately generate a new key and revoke the old one from your dashboard.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">8. Service Availability</h2>
+            <h2 className="text-xl font-semibold mb-3">7. Service Availability</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
               We strive to maintain high availability but do not guarantee uninterrupted access to the Service. We may perform maintenance, updates, or experience outages. We will make reasonable efforts to notify you of planned downtime in advance.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">9. Limitation of Liability</h2>
+            <h2 className="text-xl font-semibold mb-3">8. Limitation of Liability</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
-              To the maximum extent permitted by law, SyncAgent shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of data, revenue, or profits, arising from your use of the Service. Our total liability shall not exceed the amount you paid us in the 12 months preceding the claim.
+              To the maximum extent permitted by law, SyncAgent shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of data, revenue, or profits, arising from your use of the Service.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">10. Disclaimer of Warranties</h2>
+            <h2 className="text-xl font-semibold mb-3">9. Disclaimer of Warranties</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
               The Service is provided &quot;as is&quot; and &quot;as available&quot; without warranties of any kind, either express or implied. We do not warrant that the AI agent will always produce accurate results. You are responsible for validating any data modifications made through the Service.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">11. Termination</h2>
+            <h2 className="text-xl font-semibold mb-3">10. Termination</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
               You may terminate your account at any time by contacting us. We may suspend or terminate your access if you violate these terms. Upon termination, your right to use the Service ceases immediately, and we may delete your account data after a reasonable retention period.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">12. Changes to Terms</h2>
+            <h2 className="text-xl font-semibold mb-3">11. Changes to Terms</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
               We may update these terms from time to time. Material changes will be communicated via email or a notice on the Service. Continued use after changes take effect constitutes acceptance of the revised terms.
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">13. Contact</h2>
+            <h2 className="text-xl font-semibold mb-3">12. Contact</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
               For questions about these terms, contact us at{" "}
               <a href="mailto:support@syncagent.dev" className="text-emerald-600 hover:underline">support@syncagent.dev</a>.
