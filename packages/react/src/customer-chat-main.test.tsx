@@ -205,7 +205,7 @@ describe("SyncAgentCustomerChat - Main Component (Task 5.7)", () => {
       expect(() => {
         render(<SyncAgentCustomerChat />);
       }).toThrow(
-        "SyncAgentCustomerChat: Either provide a `config` prop, wrap in <SyncAgentProvider>, or pass `apiKey` and `connectionString` props"
+        "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`, or wrap it in <SyncAgentProvider>"
       );
     });
 
@@ -215,16 +215,6 @@ describe("SyncAgentCustomerChat - Main Component (Task 5.7)", () => {
           <SyncAgentCustomerChat apiKey="" connectionString="mongodb://localhost" />
         );
       }).toThrow("SyncAgentCustomerChat: apiKey is required and cannot be empty");
-    });
-
-    it("throws when connectionString is empty string", () => {
-      expect(() => {
-        render(
-          <SyncAgentCustomerChat apiKey="sk_test_123" connectionString="" />
-        );
-      }).toThrow(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
     });
 
     it("does not throw when valid config prop is provided", () => {

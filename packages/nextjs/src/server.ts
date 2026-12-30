@@ -1,12 +1,31 @@
 /**
  * @syncagent/nextjs/server
  *
- * Server-side utilities for Next.js.
- * Import from this path in Server Components, Route Handlers, and Server Actions.
- * These functions run on the server — your connection string never reaches the browser.
+ * For Route Handlers. createSyncAgentHandler() keeps the API key and connection
+ * string on your server; give its path to the components as `endpoint`.
+ *
+ * The create*Config() helpers are deprecated. Next.js sends the props of a client
+ * component to the browser, so a config passed to one shows both secrets to anyone
+ * who opens the page.
  */
 
+export {
+  createSyncAgentHandler,
+  type Access,
+  type DatabaseAccess,
+  type SupportAccess,
+  type SyncAgentHandlerOptions,
+} from "@syncagent/server";
 import type { SyncAgentConfig } from "@syncagent/js";
+
+let warned = false;
+function warnDeprecated(): void {
+  if (warned) return;
+  warned = true;
+  console.warn(
+    "@syncagent/nextjs: a config from this helper contains your API key and connection string, and a client component sends both to the browser. Use createSyncAgentHandler() and the `endpoint` option instead."
+  );
+}
 
 /**
  * Options for createServerConfig.
@@ -20,29 +39,12 @@ export interface ServerConfigOptions extends SyncAgentConfig {
 
 /**
  * Create a SyncAgent config on the server.
- * Safe to use in Server Components, Route Handlers, and Server Actions.
- * The connection string is embedded in the config and passed to the client component —
- * but since this runs server-side, it never appears in the browser bundle.
  *
- * @example
- * // app/dashboard/page.tsx (Server Component)
- * import { createServerConfig } from "@syncagent/nextjs/server";
- * import { SyncAgentChat } from "@syncagent/nextjs";
- *
- * export default async function Page() {
- *   const session = await getSession();
- *   const config = createServerConfig({
- *     apiKey: process.env.SYNCAGENT_KEY!,
- *     connectionString: process.env.DATABASE_URL!,
- *     filter: { organizationId: session.user.orgId },
- *     operations: session.user.isAdmin ? ["read","create","update","delete"] : ["read"],
- *     systemInstruction: "You are a helpful assistant for our platform.",
- *     language: "English",
- *   });
- *   return <SyncAgentChat config={config} />;
- * }
+ * @deprecated Passing the result to a client component sends your API key and connection
+ * string to the browser. Use createSyncAgentHandler() and the `endpoint` option.
  */
 export function createServerConfig(options: ServerConfigOptions): SyncAgentConfig {
+  warnDeprecated();
   if (!options.apiKey) throw new Error("@syncagent/nextjs: apiKey is required");
   if (!options.connectionString && !options.toolsOnly) throw new Error("@syncagent/nextjs: connectionString is required (or set toolsOnly: true)");
 
@@ -59,16 +61,12 @@ export function createServerConfig(options: ServerConfigOptions): SyncAgentConfi
  * Create a SyncAgent config from Next.js environment variables.
  * Reads SYNCAGENT_KEY and DATABASE_URL automatically.
  *
- * @example
- * const config = createServerConfigFromEnv({
- *   filter: { orgId: session.user.orgId },
- *   systemInstruction: "Be concise.",
- * });
+ * @deprecated See createServerConfig().
  */
 export function createServerConfigFromEnv(
   overrides?: Partial<ServerConfigOptions>
 ): SyncAgentConfig {
-  const apiKey = overrides?.apiKey || process.env.SYNCAGENT_KEY || process.env.NEXT_PUBLIC_SYNCAGENT_KEY;
+  const apiKey = overrides?.apiKey || process.env.SYNCAGENT_KEY;
   const connectionString = overrides?.connectionString || process.env.DATABASE_URL || process.env.SYNCAGENT_CONNECTION_STRING;
 
   if (!apiKey) throw new Error("@syncagent/nextjs: Set SYNCAGENT_KEY environment variable");
@@ -81,21 +79,7 @@ export function createServerConfigFromEnv(
  * Create a SyncAgent config for customer agent mode on the server.
  * Convenience wrapper that sets customerMode: true and validates externalUserId.
  *
- * @example
- * // app/support/page.tsx (Server Component)
- * import { createCustomerServerConfig } from "@syncagent/nextjs/server";
- * import { useCustomerChat } from "@syncagent/nextjs";
- *
- * export default async function SupportPage() {
- *   const session = await getSession();
- *   const config = createCustomerServerConfig({
- *     apiKey: process.env.SYNCAGENT_KEY!,
- *     connectionString: process.env.DATABASE_URL!,
- *     externalUserId: session.user.id,
- *     filter: { organizationId: session.user.orgId },
- *   });
- *   return <CustomerWidget config={config} />;
- * }
+ * @deprecated See createServerConfig().
  */
 export function createCustomerServerConfig(
   options: ServerConfigOptions & { externalUserId: string }
@@ -122,20 +106,7 @@ export interface DualServerConfig {
  * Returns two configs: one for DB queries and one for customer support,
  * both derived from the same base options.
  *
- * @example
- * // app/dashboard/page.tsx (Server Component)
- * import { createDualServerConfig } from "@syncagent/nextjs/server";
- *
- * export default async function Page() {
- *   const session = await getSession();
- *   const { db, support } = createDualServerConfig({
- *     apiKey: process.env.SYNCAGENT_KEY!,
- *     connectionString: process.env.DATABASE_URL!,
- *     externalUserId: session.user.id,
- *     filter: { organizationId: session.user.orgId },
- *   });
- *   return <DualChat dbConfig={db} supportConfig={support} />;
- * }
+ * @deprecated See createServerConfig().
  */
 export function createDualServerConfig(
   options: ServerConfigOptions & { externalUserId: string }

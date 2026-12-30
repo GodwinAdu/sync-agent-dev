@@ -43,7 +43,7 @@ export interface DisplayMessage {
  *
  * Configuration resolution order:
  * 1. `config` input (from server config or manual object)
- * 2. `apiKey` + `connectionString` individual inputs
+ * 2. `endpoint`, or `apiKey` with an optional `connectionString`
  * 3. Throws error if nothing provided
  *
  * ## Accessibility (WCAG AA)
@@ -80,8 +80,7 @@ export interface DisplayMessage {
  * @example
  * ```html
  * <syncagent-customer-chat
- *   [apiKey]="apiKey"
- *   [connectionString]="connectionString"
+ *   endpoint="/api/syncagent"
  *   [accentColor]="'#6366f1'"
  *   (escalated)="onEscalated()"
  *   (resolved)="onResolved($event)"
@@ -699,13 +698,19 @@ export interface DisplayMessage {
 export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
   // ─── Connection Inputs ────────────────────────────────────────────────────────
 
-  /** Server config object. When provided, individual apiKey/connectionString inputs are ignored. */
+  /**
+   * The path where your server mounts createSyncAgentHandler() from @syncagent/server,
+   * for example "/api/syncagent". The API key and connection string stay on your server.
+   */
+  @Input() endpoint?: string;
+
+  /** A whole SDK config. When provided, endpoint, apiKey and connectionString are ignored. */
   @Input() config?: SyncAgentConfig;
 
-  /** API key for authentication (ignored if config provided) */
+  /** API key. Everyone who opens the page can read it: prefer `endpoint`. */
   @Input() apiKey?: string;
 
-  /** Database connection string (ignored if config provided) */
+  /** Database connection string. Everyone who opens the page can read it: use `endpoint`. */
   @Input() connectionString?: string;
 
   // ─── User Identity ────────────────────────────────────────────────────────────
@@ -1084,7 +1089,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
    *
    * Priority order:
    * 1. `config` input — use directly
-   * 2. `apiKey` + `connectionString` individual inputs — build config
+   * 2. `endpoint`, or `apiKey` with an optional `connectionString`
    * 3. Throw error if nothing provided
    */
   private resolveConfig(): SyncAgentConfig {
@@ -1093,22 +1098,20 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
       return this.config;
     }
 
-    // Priority 2: individual apiKey + connectionString inputs
+    // Priority 2: endpoint, or an apiKey
+    if (this.endpoint) {
+      return { endpoint: this.endpoint, customerMode: true, externalUserId: this.externalUserId };
+    }
     if (this.apiKey !== undefined || this.connectionString !== undefined) {
       if (!this.apiKey || this.apiKey.trim() === "") {
         throw new Error(
           "SyncAgentCustomerChat: apiKey is required and cannot be empty"
         );
       }
-      if (!this.connectionString || this.connectionString.trim() === "") {
-        throw new Error(
-          "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-        );
-      }
 
       return {
         apiKey: this.apiKey,
-        connectionString: this.connectionString,
+        connectionString: this.connectionString || undefined,
         customerMode: true,
         externalUserId: this.externalUserId,
       };
@@ -1116,7 +1119,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
     // Priority 3: nothing provided — throw
     throw new Error(
-      "SyncAgentCustomerChat: Either provide a `config` input or both `apiKey` and `connectionString` inputs"
+      "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`"
     );
   }
 }

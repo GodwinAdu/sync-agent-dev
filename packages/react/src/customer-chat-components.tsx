@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useRef, useEffect, useCallback, type CSSProperties, type KeyboardEvent, type FormEvent } from "react";
 import type { ThemeColors } from "./customer-chat-theme";
+import { escapeHtml } from "./escape-html";
 
 // ─── CSS Animations ───────────────────────────────────────────────────────────
 
@@ -65,9 +66,11 @@ const CUSTOMER_CHAT_CSS = (accent: string) => `
 
 // ─── Markdown Renderer ────────────────────────────────────────────────────────
 
-function renderMarkdown(text: string): string {
-  let s = text
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+/** Web, email and phone links only. "javascript:" and the like stay plain text. */
+const SAFE_LINK = /^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i;
+
+export function renderMarkdown(text: string): string {
+  let s = escapeHtml(text)
     .replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
       return `<pre><code>${code.trimEnd()}</code></pre>`;
     })
@@ -79,7 +82,8 @@ function renderMarkdown(text: string): string {
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/^> (.+)$/gm, "<blockquote>$1</blockquote>")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, label, href) =>
+      SAFE_LINK.test(href) ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>` : all)
     .replace(/(^\d+\. .+$\n?)+/gm, (match) => {
       const items = match.trim().split("\n").map(l => l.replace(/^\d+\.\s+/, ""));
       return `<ol>${items.map(i => `<li>${i}</li>`).join("")}</ol>`;
@@ -155,7 +159,7 @@ export function ChatHeader({ title, subtitle, theme, onClose }: ChatHeaderProps)
             border: "none", background: "rgba(255, 255, 255, 0.15)",
             color: theme.userBubbleText, cursor: "pointer", fontSize: "16px",
             lineHeight: 1, flexShrink: 0, marginLeft: "12px",
-            transition: "background 0.15s ease", outline: "none",
+            transition: "background 0.15s ease",
           }}
           onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(255, 255, 255, 0.3)"; }}
           onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(255, 255, 255, 0.15)"; }}
@@ -237,7 +241,7 @@ export function ToggleButton({ isOpen, onClick, accentColor, position, theme }: 
     display: "flex", alignItems: "center", justifyContent: "center",
     boxShadow: `0 6px 24px ${accentColor}50, 0 2px 8px rgba(0,0,0,0.12)`,
     transition: "transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s",
-    zIndex: 9999, outline: "none",
+    zIndex: 9999,
   };
 
   return (
@@ -287,6 +291,7 @@ export function SatisfactionRating({ onSubmit, accentColor, darkMode, theme }: S
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focusedStar, setFocusedStar] = useState<number | null>(null);
   const starRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const handleSelect = useCallback(async (rating: number) => {
@@ -299,7 +304,7 @@ export function SatisfactionRating({ onSubmit, accentColor, darkMode, theme }: S
       await onSubmit(rating);
       setSubmitted(true);
     } catch {
-      setError("Failed to submit. Please try again.");
+      setError("Rating submission failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -322,9 +327,9 @@ export function SatisfactionRating({ onSubmit, accentColor, darkMode, theme }: S
       border: `1px solid ${theme?.border ?? (darkMode ? "#3f3f46" : "#e5e7eb")}`,
     }}>
       <p style={{ fontSize: "13px", fontWeight: 600, color: theme?.text ?? "#374151", margin: 0 }}>
-        {submitted ? "Thanks for your feedback!" : "How was your experience?"}
+        {submitted ? "Thank you for your feedback!" : "How was your experience?"}
       </p>
-      <div role="radiogroup" aria-label="Rating" style={{ display: "flex", gap: "2px" }}
+      <div role="radiogroup" aria-label="Rating from 1 to 5 stars" style={{ display: "flex", gap: "2px" }}
         onMouseLeave={() => { if (!submitted && !submitting) setHoveredStar(null); }}>
         {[0, 1, 2, 3, 4].map((index) => {
           const starNumber = index + 1;
@@ -341,8 +346,11 @@ export function SatisfactionRating({ onSubmit, accentColor, darkMode, theme }: S
                 fontSize: "26px", lineHeight: 1, color: isActive ? accentColor : (theme?.border ?? "#d1d5db"),
                 transition: "color 0.15s, transform 0.15s",
                 transform: isActive && !isDisabled ? "scale(1.15)" : "scale(1)",
-                opacity: isDisabled && !submitted ? 0.6 : 1, outline: "none", borderRadius: "4px",
+                opacity: isDisabled && !submitted ? 0.6 : 1, borderRadius: "4px",
+                outline: focusedStar === index ? `2px solid ${accentColor}` : "none",
               }}
+              onFocus={() => setFocusedStar(index)}
+              onBlur={() => setFocusedStar(null)}
               onMouseEnter={() => { if (!isDisabled) setHoveredStar(starNumber); }}
               onClick={() => handleSelect(starNumber)}
               onKeyDown={(e) => handleKeyDown(e, index)}
@@ -355,7 +363,19 @@ export function SatisfactionRating({ onSubmit, accentColor, darkMode, theme }: S
       {submitted && <p style={{ fontSize: "12px", color: "#10b981", margin: 0, display: "flex", alignItems: "center", gap: "4px" }}>
         <span>✓</span> Rating submitted
       </p>}
-      {error && !submitted && <p style={{ fontSize: "12px", color: "#ef4444", margin: 0 }}>{error}</p>}
+      {error && !submitted && (
+        <div role="alert" style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#ef4444" }}>
+          <span>{error}</span>
+          <button
+            type="button"
+            aria-label="Retry rating submission"
+            onClick={() => { if (selectedStar) handleSelect(selectedStar); }}
+            style={{ background: "none", border: "none", padding: 0, color: "inherit", font: "inherit", textDecoration: "underline", cursor: "pointer" }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -399,7 +419,7 @@ export function QuickReplies({ replies, onSelect, accentColor, theme }: QuickRep
             cursor: "pointer", border: `1px solid ${accentColor}28`,
             background: `${accentColor}06`, color: accentColor,
             fontWeight: 500, transition: "all 0.15s",
-            outline: "none", lineHeight: 1.4,
+            lineHeight: 1.4,
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = `${accentColor}14`;
@@ -487,7 +507,7 @@ export function ChatPanel({
 
         {/* Welcome message */}
         {welcomeMessage && (
-          <div className="sa-cc-msg" style={{
+          <div role="group" aria-label="Welcome message" className="sa-cc-msg" style={{
             display: "flex", gap: "8px", alignItems: "flex-start", alignSelf: "flex-start", maxWidth: "88%",
           }}>
             <div style={{
@@ -572,7 +592,7 @@ export function ChatPanel({
 
         {/* Typing indicator */}
         {isLoading && (
-          <div className="sa-cc-msg" style={{
+          <div role="status" aria-label="Loading response" className="sa-cc-msg" style={{
             display: "flex", gap: "8px", alignItems: "flex-start",
             alignSelf: "flex-start", animation: "sa-cc-typing-appear 0.2s ease-out",
           }}>
@@ -619,6 +639,7 @@ export interface MessageInputProps {
 
 export function MessageInput({ placeholder, disabled, accentColor, darkMode, theme, onSend }: MessageInputProps): React.JSX.Element {
   const [value, setValue] = useState("");
+  const [focused, setFocused] = useState<"input" | "send" | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const canSubmit = value.trim().length > 0 && !disabled;
 
@@ -669,6 +690,8 @@ export function MessageInput({ placeholder, disabled, accentColor, darkMode, the
           value={value}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          onFocus={() => setFocused("input")}
+          onBlur={() => setFocused(null)}
           placeholder={placeholder}
           disabled={disabled}
           aria-label="Type your message"
@@ -677,7 +700,8 @@ export function MessageInput({ placeholder, disabled, accentColor, darkMode, the
           style={{
             flex: 1, background: "none", border: "none", resize: "none",
             fontSize: "13.5px", lineHeight: 1.5, color: theme.text,
-            fontFamily: "inherit", padding: 0, maxHeight: 100, outline: "none",
+            fontFamily: "inherit", padding: 0, maxHeight: 100,
+            outline: focused === "input" ? `2px solid ${accentColor}` : "none", outlineOffset: "4px", borderRadius: "4px",
             minHeight: "20px",
           }}
         />
@@ -687,6 +711,8 @@ export function MessageInput({ placeholder, disabled, accentColor, darkMode, the
           disabled={!canSubmit}
           aria-label="Send message"
           aria-disabled={!canSubmit}
+          onFocus={() => setFocused("send")}
+          onBlur={() => setFocused(null)}
           style={{
             width: "34px", height: "34px", borderRadius: "10px",
             border: "none", flexShrink: 0, cursor: canSubmit ? "pointer" : "not-allowed",
@@ -696,7 +722,8 @@ export function MessageInput({ placeholder, disabled, accentColor, darkMode, the
             color: canSubmit ? theme.userBubbleText : theme.textSecondary,
             display: "flex", alignItems: "center", justifyContent: "center",
             boxShadow: canSubmit ? `0 3px 12px ${accentColor}35` : "none",
-            opacity: disabled ? 0.5 : 1, outline: "none",
+            opacity: disabled ? 0.5 : 1,
+            outline: focused === "send" ? `2px solid ${accentColor}` : "none", outlineOffset: "2px",
           }}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

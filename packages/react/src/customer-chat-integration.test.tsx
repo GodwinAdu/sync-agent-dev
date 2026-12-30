@@ -310,7 +310,7 @@ describe("SyncAgentCustomerChat - Integration Tests (Task 7.3)", () => {
       expect(() => {
         render(<SyncAgentCustomerChat />);
       }).toThrow(
-        "SyncAgentCustomerChat: Either provide a `config` prop, wrap in <SyncAgentProvider>, or pass `apiKey` and `connectionString` props"
+        "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`, or wrap it in <SyncAgentProvider>"
       );
     });
 

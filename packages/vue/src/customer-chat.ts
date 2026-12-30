@@ -47,7 +47,7 @@ export interface UseCustomerChatReturn {
  * Supports guest identification flow when no externalUserId is configured.
  *
  * @example
- * const client = useSyncAgentClient({ apiKey, connectionString, customerMode: true });
+ * const client = useSyncAgentClient({ endpoint: "/api/syncagent", customerMode: true });
  * const { messages, sendMessage, isIdentified, identifyGuest } = useCustomerChat({ client });
  */
 export function useCustomerChat(options: UseCustomerChatOptions): UseCustomerChatReturn {

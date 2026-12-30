@@ -34,8 +34,7 @@ export interface CustomerChatServiceConfig extends SyncAgentConfig {
  * export class SupportWidgetComponent {
  *   constructor(private chat: CustomerChatService) {
  *     chat.configure({
- *       apiKey: environment.syncagentKey,
- *       connectionString: environment.databaseUrl,
+ *       endpoint: "/api/syncagent", // @syncagent/server on your backend
  *       customerMode: true,
  *       externalUserId: currentUser.id,
  *     });

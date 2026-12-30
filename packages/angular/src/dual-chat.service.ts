@@ -27,8 +27,7 @@ export interface DualChatServiceConfig extends SyncAgentConfig {
  * export class DashboardComponent {
  *   constructor(private dual: DualChatService) {
  *     dual.configure({
- *       apiKey: environment.syncagentKey,
- *       connectionString: environment.databaseUrl,
+ *       endpoint: "/api/syncagent", // @syncagent/server on your backend
  *       externalUserId: currentUser.id,
  *     });
  *   }

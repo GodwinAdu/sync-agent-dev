@@ -45,7 +45,7 @@ describe("SyncAgentCustomerChat", () => {
       expect(() => {
         render(<SyncAgentCustomerChat />);
       }).toThrow(
-        "SyncAgentCustomerChat: Either provide a `config` prop, wrap in <SyncAgentProvider>, or pass `apiKey` and `connectionString` props"
+        "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`, or wrap it in <SyncAgentProvider>"
       );
     });
 
@@ -65,32 +65,16 @@ describe("SyncAgentCustomerChat", () => {
       }).toThrow("SyncAgentCustomerChat: apiKey is required and cannot be empty");
     });
 
-    it("throws when connectionString is provided but empty", () => {
+    it.each([undefined, "", "   "])("doesn't need a connectionString (%j)", (connectionString) => {
       expect(() => {
-        render(
-          <SyncAgentCustomerChat apiKey="sk_test_123" connectionString="" />
-        );
-      }).toThrow(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
+        render(<SyncAgentCustomerChat apiKey="sk_test_123" connectionString={connectionString} />);
+      }).not.toThrow();
     });
 
-    it("throws when connectionString is only whitespace", () => {
+    it("needs only an endpoint", () => {
       expect(() => {
-        render(
-          <SyncAgentCustomerChat apiKey="sk_test_123" connectionString="   " />
-        );
-      }).toThrow(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
-    });
-
-    it("throws when apiKey is provided without connectionString", () => {
-      expect(() => {
-        render(<SyncAgentCustomerChat apiKey="sk_test_123" />);
-      }).toThrow(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
+        render(<SyncAgentCustomerChat endpoint="/api/syncagent" />);
+      }).not.toThrow();
     });
 
     it("throws when connectionString is provided without apiKey", () => {

@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useCallback, type CSSProperties, type Keyb
 import { type SyncAgentConfig, type ToolData } from "@syncagent/js";
 import { SyncAgentProvider } from "./provider";
 import { useSyncAgent } from "./use-sync-agent";
+import { escapeHtml } from "./escape-html";
 
 export interface SyncAgentChatProps {
   config?: SyncAgentConfig;
@@ -81,8 +82,8 @@ function getSuggestions(content: string): string[] {
   if (c.includes("schema")||c.includes("collection")||c.includes("field")) return ["Query this collection","Count all records"];
   return [];
 }
-function renderChecklist(text: string): {html:string;total:number;done:number}|null {
-  const lines = text.split("\n");
+export function renderChecklist(text: string): {html:string;total:number;done:number}|null {
+  const lines = escapeHtml(text).split("\n");
   if (!lines.some(l=>/^\s*[-*]?\s*\[(x| )\]/i.test(l))) return null;
   let total=0,done=0;
   const html = lines.map(line=>{
@@ -261,8 +262,7 @@ const CSS = (accent: string) => `
 
 // ─── Markdown ─────────────────────────────────────────────────────────────────
 function md(text: string): string {
-  let s=text
-    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  let s=escapeHtml(text)
     // Code blocks with language header + copy button
     .replace(/```(\w*)\n?([\s\S]*?)```/g,(_,lang,code)=>{
       const l=lang||"code";

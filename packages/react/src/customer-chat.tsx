@@ -24,11 +24,16 @@ import { usePusherMessages, type PusherMessage } from "./use-pusher-messages";
 
 export interface SyncAgentCustomerChatProps {
   // --- Connection ---
-  /** Server config object (from createCustomerServerConfig or manual). When provided, individual apiKey/connectionString props are ignored. */
+  /**
+   * The path where your server mounts createSyncAgentHandler() from @syncagent/server,
+   * for example "/api/syncagent". The API key and connection string stay on your server.
+   */
+  endpoint?: string;
+  /** A whole SDK config. When provided, endpoint, apiKey and connectionString are ignored. */
   config?: SyncAgentConfig;
-  /** API key for authentication (ignored if config provided) */
+  /** API key. Everyone who opens the page can read it: prefer `endpoint`. */
   apiKey?: string;
-  /** Database connection string (ignored if config provided) */
+  /** Database connection string. Everyone who opens the page can read it: use `endpoint`. */
   connectionString?: string;
 
   // --- User Identity ---
@@ -93,8 +98,8 @@ export interface SyncAgentCustomerChatProps {
  *
  * Priority order:
  * 1. `config` prop — if provided, use it directly (ignore apiKey/connectionString)
- * 2. Provider context — if inside <SyncAgentProvider>, use the context client
- * 3. `apiKey` + `connectionString` individual props — build a config from them
+ * 2. `endpoint`, or `apiKey` with an optional `connectionString`
+ * 3. Provider context — if inside <SyncAgentProvider>, use the context client
  *
  * Throws descriptive errors when no valid configuration can be resolved.
  */
@@ -105,6 +110,13 @@ function resolveConfig(props: SyncAgentCustomerChatProps): {
   // Priority 1: config prop takes precedence over everything
   if (props.config) {
     return { config: props.config, useProvider: false };
+  }
+
+  if (props.endpoint) {
+    return {
+      config: { endpoint: props.endpoint, customerMode: true, externalUserId: props.externalUserId },
+      useProvider: false,
+    };
   }
 
   // Priority 2: Check if individual props are provided
@@ -143,23 +155,19 @@ function resolveConfig(props: SyncAgentCustomerChatProps): {
  * and satisfaction rating — all as a single drop-in component.
  *
  * Configuration resolution order:
- * 1. `config` prop (from createCustomerServerConfig or manual)
- * 2. Provider context (when wrapped in <SyncAgentProvider>)
- * 3. `apiKey` + `connectionString` individual props
+ * 1. `config` prop
+ * 2. `endpoint`, or `apiKey` with an optional `connectionString`
+ * 3. Provider context (when wrapped in <SyncAgentProvider>)
  *
  * @example
- * // With server config (Next.js)
- * <SyncAgentCustomerChat config={serverConfig} />
+ * // With @syncagent/server mounted at /api/syncagent
+ * <SyncAgentCustomerChat endpoint="/api/syncagent" externalUserId={user.id} />
  *
  * @example
  * // With Provider context
  * <SyncAgentProvider config={config}>
  *   <SyncAgentCustomerChat />
  * </SyncAgentProvider>
- *
- * @example
- * // With individual props
- * <SyncAgentCustomerChat apiKey="sk_..." connectionString="mongodb://..." />
  */
 export function SyncAgentCustomerChat(props: SyncAgentCustomerChatProps) {
   const { config, useProvider } = resolveConfig(props);
@@ -191,7 +199,7 @@ function CustomerChatWithProvider(props: SyncAgentCustomerChatProps) {
     useSyncAgentClient();
   } catch {
     throw new Error(
-      "SyncAgentCustomerChat: Either provide a `config` prop, wrap in <SyncAgentProvider>, or pass `apiKey` and `connectionString` props"
+      "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`, or wrap it in <SyncAgentProvider>"
     );
   }
 
@@ -277,8 +285,8 @@ function CustomerChatInner(props: SyncAgentCustomerChatProps) {
     if (!wasIdentifiedRef.current && isIdentified) {
       const timer = setTimeout(() => {
         // Find the message input within the chat container
-        const input = chatContainerRef.current?.querySelector<HTMLInputElement>(
-          'input[aria-label="Type your message"]'
+        const input = chatContainerRef.current?.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Type your message"]'
         );
         input?.focus();
       }, 50); // Focus within 100ms (using 50ms to be well within the requirement)

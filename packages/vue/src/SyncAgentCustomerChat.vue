@@ -16,8 +16,15 @@ import { usePusherMessages, type PusherMessage } from "./use-pusher-messages";
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 export interface SyncAgentCustomerChatProps {
+  /**
+   * The path where your server mounts createSyncAgentHandler() from @syncagent/server,
+   * for example "/api/syncagent". The API key and connection string stay on your server.
+   */
+  endpoint?: string;
   config?: SyncAgentConfig;
+  /** Everyone who opens the page can read this: prefer `endpoint`. */
   apiKey?: string;
+  /** Everyone who opens the page can read this: use `endpoint`. */
   connectionString?: string;
   externalUserId?: string;
   mode?: "floating" | "inline";
@@ -61,30 +68,32 @@ function resolveConfig(): SyncAgentConfig {
     return props.config;
   }
 
+  if (props.endpoint) {
+    return { endpoint: props.endpoint, customerMode: true, externalUserId: props.externalUserId };
+  }
+
   if (props.apiKey !== undefined || props.connectionString !== undefined) {
     if (!props.apiKey || props.apiKey.trim() === "") {
       throw new Error(
         "SyncAgentCustomerChat: apiKey is required and cannot be empty"
       );
     }
-    if (!props.connectionString || props.connectionString.trim() === "") {
-      throw new Error(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
-    }
 
     return {
       apiKey: props.apiKey,
-      connectionString: props.connectionString,
+      connectionString: props.connectionString || undefined,
       customerMode: true,
       externalUserId: props.externalUserId,
     };
   }
 
   throw new Error(
-    "SyncAgentCustomerChat: Either provide a `config` prop or both `apiKey` and `connectionString` props"
+    "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`"
   );
 }
+
+// Double quotes can't be used inside the template's attributes
+const FONT_FAMILY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 
 const resolvedConfig = resolveConfig();
 const client = new SyncAgentClient(resolvedConfig);
@@ -410,7 +419,7 @@ onUnmounted(() => {
       border: `1px solid ${theme.border}`,
       overflow: 'hidden',
       background: theme.background,
-      fontFamily: '-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif',
+      fontFamily: FONT_FAMILY,
       '--syncagent-focus-color': theme.accent,
     }"
     role="region"
@@ -787,7 +796,7 @@ onUnmounted(() => {
         overflow: 'hidden',
         background: theme.background,
         zIndex: 9998,
-        fontFamily: '-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif',
+        fontFamily: FONT_FAMILY,
         '--syncagent-focus-color': theme.accent,
       }"
       role="region"
