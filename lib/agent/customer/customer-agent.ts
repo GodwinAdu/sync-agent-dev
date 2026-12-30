@@ -453,15 +453,15 @@ export class CustomerAgent {
     const knowledgeBaseId = this.project.customerAgent?.knowledgeBaseId;
     const projectId = this.project._id.toString();
 
-    // If no KB is configured AND no KB exists for this project, skip search
-    if (!knowledgeBaseId) {
-      // Check if a KB exists for this project (auto-created by crawler or document upload)
-      const { default: KnowledgeBase } = await import("@/lib/models/knowledge-base");
-      const kb = await KnowledgeBase.findOne({ projectId: this.project._id }).lean();
-      if (!kb || !(kb as any).documents?.length) return [];
-    }
-
     try {
+      // If no KB is configured AND no KB exists for this project, skip search
+      if (!knowledgeBaseId) {
+        // Check if a KB exists for this project (auto-created by crawler or document upload)
+        const { default: KnowledgeBase } = await import("@/lib/models/knowledge-base");
+        const kb = await KnowledgeBase.findOne({ projectId: this.project._id }).lean();
+        if (!kb || !(kb as any).documents?.length) return [];
+      }
+
       const results = await this.knowledgeBaseService.search(
         projectId,
         query,
@@ -521,19 +521,29 @@ export class CustomerAgent {
       // If loading action config fails, skip action tools entirely (fail-open)
     }
 
+    // Memories and suggestions are extras: without them the customer still gets a reply
+    const optional = <T,>(load: Promise<T>, fallback: T) =>
+      load.catch((error): T => {
+        console.error("[customer-agent] replying without optional context:", error);
+        return fallback;
+      });
+
     // Load memories for prompt injection
-    const memories = await loadMemoriesForPrompt(
-      this.project._id.toString(),
-      conversation.externalUserId,
-      this.project.customerAgent?.memoryTtlDays ?? 90
+    const memories = await optional(
+      loadMemoriesForPrompt(
+        this.project._id.toString(),
+        conversation.externalUserId,
+        this.project.customerAgent?.memoryTtlDays ?? 90
+      ),
+      { preferences: [], pastIssues: [] }
     );
 
     // Load proactive suggestions for conversation start
-    const loadedSuggestions = await loadSuggestionsForPrompt({
+    const loadedSuggestions = await optional(loadSuggestionsForPrompt({
       projectId: this.project._id.toString(),
       externalUserId: conversation.externalUserId,
       connector: database ?? { query: async () => ({ success: true, data: [] }) },
-    });
+    }), { suggestions: [] });
     const suggestionTexts = loadedSuggestions.suggestions.map((s) => s.text);
 
     // Create memory tools

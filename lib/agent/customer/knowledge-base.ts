@@ -1,3 +1,5 @@
+import { Types } from "mongoose";
+import { readLimited, safeFetch } from "@/lib/net/safe-fetch";
 import { openai } from "@ai-sdk/openai";
 import { embedMany, embed } from "ai";
 import KnowledgeBase, { IKnowledgeBase, IKBDocument } from "@/lib/models/knowledge-base";
@@ -118,7 +120,7 @@ class DefaultDocumentParser implements IDocumentParser {
    * Does not follow outbound links.
    */
   async crawlUrl(url: string): Promise<string> {
-    const response = await fetch(url, {
+    const response = await safeFetch(url, {
       headers: {
         "User-Agent": "SyncAgent-KnowledgeBase/1.0",
         Accept: "text/html,application/xhtml+xml,text/plain,text/markdown",
@@ -134,7 +136,7 @@ class DefaultDocumentParser implements IDocumentParser {
     }
 
     const contentType = response.headers.get("content-type") || "";
-    const body = await response.text();
+    const body = (await readLimited(response, 10 * 1024 * 1024)).toString("utf8");
 
     if (contentType.includes("text/html") || contentType.includes("application/xhtml")) {
       return extractTextFromHtml(body);
@@ -553,7 +555,6 @@ export class KnowledgeBaseService implements IKnowledgeBaseService {
     const queryEmbedding = await this.embeddingProvider.generateEmbedding(query);
 
     // Convert projectId string to ObjectId for the filter
-    const { Types } = await import("mongoose");
     const projectObjectId = new Types.ObjectId(projectId);
 
     // Use Atlas Vector Search aggregation pipeline

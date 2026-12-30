@@ -1,9 +1,8 @@
 /**
  * Property 9: HTML Title Extraction
  *
- * For any HTML document, the title extraction function SHALL return the text
- * content of the first <title> element truncated to 200 characters. If no
- * <title> element exists or it is empty, the function SHALL return the page URL.
+ * The title is never empty and at most 200 characters. A page without a usable
+ * title gets one made from its URL, the same as an empty page would.
  *
  * **Validates: Requirements 6.2, 6.3**
  */
@@ -57,7 +56,7 @@ describe("Feature: kb-site-crawler, Property 9: HTML Title Extraction", () => {
     );
   });
 
-  it("when no title element exists, the result equals the fallback URL", () => {
+  it("when no title element exists, the title comes from the URL", () => {
     fc.assert(
       fc.property(
         safeTextArb({ minLength: 0, maxLength: 200 }),
@@ -65,14 +64,14 @@ describe("Feature: kb-site-crawler, Property 9: HTML Title Extraction", () => {
         (bodyContent, pageUrl) => {
           const html = `<html><head></head><body>${bodyContent}</body></html>`;
           const result = extractor.extractTitle(html, pageUrl);
-          expect(result).toBe(pageUrl);
+          expect(result).toBe(extractor.extractTitle("", pageUrl));
         }
       ),
       { numRuns: 100 }
     );
   });
 
-  it("when title element is empty or whitespace-only, the result equals the fallback URL", () => {
+  it("when title element is empty or whitespace-only, the title comes from the URL", () => {
     fc.assert(
       fc.property(
         fc.oneof(
@@ -88,7 +87,7 @@ describe("Feature: kb-site-crawler, Property 9: HTML Title Extraction", () => {
         (emptyTitle, pageUrl) => {
           const html = `<html><head><title>${emptyTitle}</title></head><body></body></html>`;
           const result = extractor.extractTitle(html, pageUrl);
-          expect(result).toBe(pageUrl);
+          expect(result).toBe(extractor.extractTitle("", pageUrl));
         }
       ),
       { numRuns: 100 }

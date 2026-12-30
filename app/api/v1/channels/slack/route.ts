@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
-import crypto from "crypto";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
 import { processChannelMessage } from "@/lib/agent/customer/channel-pipeline";
+import { channelCredentials, signedBy, validSlackSignature } from "@/lib/agent/customer/webhook-signatures";
+import { parseJson } from "@/lib/net/parse-json";
 
 /**
  * Slack Events API webhook handler.
@@ -24,16 +25,12 @@ export async function POST(request: NextRequest) {
   const timestamp = request.headers.get("x-slack-request-timestamp") || "";
   const signature = request.headers.get("x-slack-signature") || "";
 
-  const payload = JSON.parse(body);
+  const payload = parseJson(body);
+  if (!payload) return Response.json({ error: "Invalid JSON" }, { status: 400 });
 
-  // Handle Slack URL verification challenge
+  // Slack calls this while you set the address up, before the project has a secret
   if (payload.type === "url_verification") {
-    return Response.json({ challenge: payload.challenge });
-  }
-
-  // Validate Slack request signature
-  if (!verifySlackSignature(body, timestamp, signature)) {
-    return Response.json({ error: "Invalid signature" }, { status: 401 });
+    return Response.json({ challenge: String(payload.challenge) });
   }
 
   // Only process event_callback type
@@ -56,28 +53,24 @@ export async function POST(request: NextRequest) {
 
   await connectPlatformDB();
 
-  // Find the project with Slack configured for this workspace
-  const project = await Project.findOne({
+  // The project is the one whose Slack app signed this message
+  const connected = await Project.find({
     "customerAgent.enabled": true,
-    "customerAgent.channels": {
-      $elemMatch: {
-        type: "slack",
-        status: "connected",
-      },
-    },
+    "customerAgent.channels": { $elemMatch: { type: "slack", status: "connected" } },
   });
-
-  if (!project) {
-    return Response.json({ error: "No project found for this Slack workspace" }, { status: 404 });
+  const signed = connected.filter((candidate) =>
+    signedBy([channelCredentials(candidate, "slack").signingSecret], (secret) => validSlackSignature(secret, body, timestamp, signature))
+  );
+  if (signed.length === 0) {
+    return Response.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  // Verify the signing secret matches this project's configured secret
-  const channelConfig = project.customerAgent.channels.find(
-    (ch: any) => ch.type === "slack" && ch.status === "connected"
-  );
-
-  if (!channelConfig) {
-    return Response.json({ error: "Slack channel not configured" }, { status: 404 });
+  // One Slack app can serve several workspaces, each with its own project
+  const project =
+    signed.find((candidate) => channelCredentials(candidate, "slack").teamId === teamId) ??
+    (signed.length === 1 && !channelCredentials(signed[0], "slack").teamId ? signed[0] : null);
+  if (!project) {
+    return Response.json({ error: "No project found for this Slack workspace" }, { status: 404 });
   }
 
   // Normalize the message and process through the full Customer Agent pipeline
@@ -91,50 +84,4 @@ export async function POST(request: NextRequest) {
   });
 
   return Response.json({ received: true });
-}
-
-/**
- * Verify the Slack request signature using HMAC-SHA256.
- *
- * Slack signs requests with: v0=HMAC-SHA256(signing_secret, "v0:{timestamp}:{body}")
- * See: https://api.slack.com/authentication/verifying-requests-from-slack
- */
-function verifySlackSignature(
-  body: string,
-  timestamp: string,
-  signature: string
-): boolean {
-  // Find the signing secret — we check all connected Slack channels
-  // In production, this would be looked up per-project, but for the webhook
-  // endpoint we use the global SLACK_SIGNING_SECRET env var
-  const signingSecret = process.env.SLACK_SIGNING_SECRET;
-  if (!signingSecret) {
-    // If no secret is configured, skip verification (development mode)
-    return true;
-  }
-
-  if (!signature || !timestamp) {
-    return false;
-  }
-
-  // Reject requests older than 5 minutes to prevent replay attacks
-  const requestTimestamp = parseInt(timestamp, 10);
-  const now = Math.floor(Date.now() / 1000);
-  if (Math.abs(now - requestTimestamp) > 5 * 60) {
-    return false;
-  }
-
-  const sigBasestring = `v0:${timestamp}:${body}`;
-  const expectedSignature =
-    "v0=" +
-    crypto.createHmac("sha256", signingSecret).update(sigBasestring).digest("hex");
-
-  try {
-    return crypto.timingSafeEqual(
-      Buffer.from(signature),
-      Buffer.from(expectedSignature)
-    );
-  } catch {
-    return false;
-  }
 }

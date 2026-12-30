@@ -1,5 +1,6 @@
 "use server";
 
+import { randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
@@ -7,9 +8,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 
 function generateApiKey(): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let key = "sa_";
-  for (let i = 0; i < 48; i++) key += chars.charAt(Math.floor(Math.random() * chars.length));
-  return key;
+  return `sa_${Array.from({ length: 48 }, () => chars[randomInt(chars.length)]).join("")}`;
 }
 
 async function requireUser() {

@@ -8,6 +8,7 @@
  * Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 4.2, 4.3, 5.1, 9.4
  */
 
+import { readLimited, safeFetch } from "@/lib/net/safe-fetch";
 import CrawlJob, { ICrawlJob, ICrawlPageResult } from "@/lib/models/crawl-job";
 import { URLNormalizer, IURLNormalizer } from "./url-normalizer";
 import { ScopeFilter, IScopeFilter } from "./scope-filter";
@@ -62,7 +63,7 @@ export class CrawlerService implements ICrawlerService {
     this.scopeFilter = deps.scopeFilter ?? new ScopeFilter();
     this.linkExtractor = deps.linkExtractor ?? new LinkExtractor();
     this.titleExtractor = deps.titleExtractor ?? new TitleExtractor();
-    this.fetchFn = deps.fetchFn ?? globalThis.fetch;
+    this.fetchFn = deps.fetchFn ?? safeFetch;
   }
 
   /**
@@ -436,7 +437,7 @@ export class CrawlerService implements ICrawlerService {
         };
       }
 
-      const html = await response.text();
+      const html = (await readLimited(response, MAX_PAGE_BYTES)).toString("utf8");
       return { success: true, html };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -457,6 +458,8 @@ export class CrawlerService implements ICrawlerService {
     }
   }
 }
+
+const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 
 interface FetchPageResult {
   success: boolean;

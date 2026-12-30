@@ -7,15 +7,19 @@ import {
   CustomerAgent,
   CustomerAgentResponse,
 } from "./customer-agent";
+import mongoose from "mongoose";
 import type { IProject } from "@/lib/models/project";
 import type { IConversation, IDbOperationLog } from "@/lib/models/conversation";
 import type { CollectionSchema } from "@/lib/agent/connectors";
+
+// There is no database here: fail lookups at once instead of waiting for a connection
+mongoose.set("bufferCommands", false);
 
 // ─── Test Helpers ────────────────────────────────────────────────────────────
 
 function createMockProject(overrides: Partial<IProject> = {}): IProject {
   return {
-    _id: "project-123",
+    _id: "65f000000000000000000001",
     name: "Test Project",
     dbType: "mongodb",
     allowedOperations: ["read", "create", "update", "delete"],
@@ -48,7 +52,7 @@ function createMockProject(overrides: Partial<IProject> = {}): IProject {
 function createMockConversation(overrides: Partial<IConversation> = {}): IConversation {
   return {
     _id: "conv-123",
-    projectId: "project-123",
+    projectId: "65f000000000000000000001",
     externalUserId: "user-456",
     title: "Test conversation",
     messages: [],
@@ -365,7 +369,7 @@ describe("CustomerAgent", () => {
 
   it("searches knowledge base when configured", async () => {
     const project = createMockProject();
-    project.customerAgent.knowledgeBaseId = "kb-123" as any;
+    project.customerAgent.knowledgeBaseId = "65f000000000000000000002" as any;
 
     mockKBService.search.mockResolvedValueOnce([
       { content: "Order tracking info", documentTitle: "FAQ", documentId: "doc-1", score: 0.9 },
@@ -384,7 +388,7 @@ describe("CustomerAgent", () => {
     const conversation = createMockConversation({ status: "open" });
     await agent.processMessage(conversation, "How do I track my order?");
 
-    expect(mockKBService.search).toHaveBeenCalledWith("project-123", "How do I track my order?", 5);
+    expect(mockKBService.search).toHaveBeenCalledWith("65f000000000000000000001", "How do I track my order?", 5);
     expect(mockAIGenerator).toHaveBeenCalled();
   });
 
@@ -448,7 +452,7 @@ describe("CustomerAgent", () => {
   it("handles conversation flows when triggered", async () => {
     const mockFlow = {
       _id: "flow-1",
-      projectId: "project-123",
+      projectId: "65f000000000000000000001",
       name: "Refund Flow",
       triggerPhrases: ["refund", "return"],
       priority: 10,

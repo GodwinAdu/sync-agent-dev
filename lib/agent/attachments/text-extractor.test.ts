@@ -19,10 +19,7 @@ describe("TextExtractor", () => {
   describe("text/plain extraction", () => {
     it("extracts text from plain text files", async () => {
       const content = "Hello, this is a plain text file.";
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(Buffer.from(content)),
-      });
+      mockFetch.mockResolvedValueOnce(new Response(content));
 
       const result = await extractText("https://example.com/file.txt", "text/plain", "file.txt");
       expect(result.success).toBe(true);
@@ -34,10 +31,7 @@ describe("TextExtractor", () => {
   describe("text/csv extraction", () => {
     it("extracts text from CSV files", async () => {
       const content = "name,age\nAlice,30\nBob,25";
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(Buffer.from(content)),
-      });
+      mockFetch.mockResolvedValueOnce(new Response(content));
 
       const result = await extractText("https://example.com/data.csv", "text/csv", "data.csv");
       expect(result.success).toBe(true);
@@ -48,10 +42,7 @@ describe("TextExtractor", () => {
 
   describe("error handling", () => {
     it("handles network failure (non-OK response)", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-      });
+      mockFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
 
       const result = await extractText("https://example.com/missing.pdf", "application/pdf", "missing.pdf");
       expect(result.success).toBe(false);
@@ -70,10 +61,7 @@ describe("TextExtractor", () => {
     });
 
     it("handles unsupported extraction type", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(Buffer.from("data")),
-      });
+      mockFetch.mockResolvedValueOnce(new Response("data"));
 
       const result = await extractText("https://example.com/file.xyz", "application/unknown", "file.xyz");
       expect(result.success).toBe(false);
@@ -82,10 +70,7 @@ describe("TextExtractor", () => {
     });
 
     it("handles empty buffer for text/plain", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(Buffer.from("")),
-      });
+      mockFetch.mockResolvedValueOnce(new Response(""));
 
       const result = await extractText("https://example.com/empty.txt", "text/plain", "empty.txt");
       expect(result.success).toBe(true);
@@ -96,20 +81,14 @@ describe("TextExtractor", () => {
 
   describe("dispatcher routing", () => {
     it("routes text/plain to text extraction", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(Buffer.from("hello")),
-      });
+      mockFetch.mockResolvedValueOnce(new Response("hello"));
       const result = await extractText("https://example.com/f.txt", "text/plain", "f.txt");
       expect(result.success).toBe(true);
       expect(result.text).toBe("hello");
     });
 
     it("routes text/csv to text extraction", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(Buffer.from("a,b\n1,2")),
-      });
+      mockFetch.mockResolvedValueOnce(new Response("a,b\n1,2"));
       const result = await extractText("https://example.com/f.csv", "text/csv", "f.csv");
       expect(result.success).toBe(true);
       expect(result.text).toBe("a,b\n1,2");

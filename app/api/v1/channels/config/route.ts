@@ -1,3 +1,4 @@
+import { encryptCredentials } from "@/lib/crypto/secrets";
 import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { connectPlatformDB } from "@/lib/db/platform";
@@ -156,6 +157,7 @@ export async function POST(request: NextRequest) {
   // Validate and activate using the Channel Manager
   const channelManager = new ChannelManager();
   const updatedConfig = await channelManager.validateAndActivate(channelConfig);
+  updatedConfig.credentials = encryptCredentials(updatedConfig.credentials);
 
   // Update the project's channels array
   const existingChannels: IChannelConfig[] = project.customerAgent?.channels || [];

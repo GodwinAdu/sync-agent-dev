@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
-import crypto from "crypto";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
 import { processChannelMessage } from "@/lib/agent/customer/channel-pipeline";
+import { channelCredentials, signedBy, validMetaSignature } from "@/lib/agent/customer/webhook-signatures";
+import { parseJson } from "@/lib/net/parse-json";
 
 /**
  * WhatsApp Business API webhook handler.
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   // Verify token matches our configured verify token
   const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
 
-  if (mode === "subscribe" && token === verifyToken) {
+  if (verifyToken && mode === "subscribe" && token === verifyToken) {
     return new Response(challenge || "", { status: 200 });
   }
 
@@ -47,15 +48,10 @@ export async function POST(request: NextRequest) {
   const body = await request.text();
   const signature = request.headers.get("x-hub-signature-256") || "";
 
-  // Validate webhook signature
-  if (!verifyWhatsAppSignature(body, signature)) {
-    return Response.json({ error: "Invalid signature" }, { status: 401 });
-  }
-
-  const payload = JSON.parse(body);
+  const payload = parseJson(body);
 
   // WhatsApp sends status updates and messages — only process messages
-  const entry = payload.entry?.[0];
+  const entry = payload?.entry?.[0];
   const changes = entry?.changes?.[0];
   const value = changes?.value;
 
@@ -79,13 +75,18 @@ export async function POST(request: NextRequest) {
       $elemMatch: {
         type: "whatsapp",
         status: "connected",
-        "credentials.phoneNumberId": phoneNumberId,
+        "credentials.phoneNumberId": String(phoneNumberId),
       },
     },
   });
 
   if (!project) {
     return Response.json({ error: "No project found for this phone number" }, { status: 404 });
+  }
+
+  const secrets = [channelCredentials(project, "whatsapp").appSecret, process.env.WHATSAPP_APP_SECRET];
+  if (!signedBy(secrets, (secret) => validMetaSignature(secret, body, signature))) {
+    return Response.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   // Normalize the message and process through the full Customer Agent pipeline
@@ -100,29 +101,4 @@ export async function POST(request: NextRequest) {
 
   // Acknowledge receipt immediately (WhatsApp requires fast response)
   return Response.json({ received: true });
-}
-
-/**
- * Verify the WhatsApp webhook signature using HMAC-SHA256.
- * Meta signs payloads with the app secret.
- */
-function verifyWhatsAppSignature(body: string, signature: string): boolean {
-  const appSecret = process.env.WHATSAPP_APP_SECRET;
-  if (!appSecret) {
-    // If no secret is configured, skip verification (development mode)
-    return true;
-  }
-
-  if (!signature) {
-    return false;
-  }
-
-  const expectedSignature =
-    "sha256=" +
-    crypto.createHmac("sha256", appSecret).update(body).digest("hex");
-
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expectedSignature)
-  );
 }

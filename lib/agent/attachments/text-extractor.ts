@@ -4,6 +4,10 @@
  * Requirements: 3.1, 3.2, 3.3, 3.4
  */
 
+import { readLimited, safeFetch } from "@/lib/net/safe-fetch";
+
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+
 export interface ExtractionResult {
   success: boolean;
   text?: string;
@@ -21,12 +25,12 @@ export async function extractText(
   filename: string
 ): Promise<ExtractionResult> {
   try {
-    const response = await fetch(url);
+    const response = await safeFetch(url);
     if (!response.ok) {
       return { success: false, error: `Failed to download: ${response.status}`, filename };
     }
 
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const buffer = await readLimited(response, MAX_DOCUMENT_BYTES);
 
     switch (mimeType) {
       case "text/plain":

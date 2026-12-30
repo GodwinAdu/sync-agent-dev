@@ -1,3 +1,4 @@
+import { safeFetch } from "@/lib/net/safe-fetch";
 import crypto from "crypto";
 import { ActionToolType, AuthMethod } from "@/lib/models/action-configuration";
 
@@ -76,7 +77,7 @@ export async function executeAction(request: ActionRequest): Promise<ActionResul
     }
 
     try {
-      const response = await fetch(request.endpointUrl, {
+      const response = await safeFetch(request.endpointUrl, {
         method: "POST",
         headers,
         body: bodyStr,

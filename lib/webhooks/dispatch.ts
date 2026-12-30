@@ -1,3 +1,4 @@
+import { safeFetch } from "@/lib/net/safe-fetch";
 import crypto from "crypto";
 import Webhook, { IWebhook } from "../models/webhook";
 import { connectPlatformDB } from "../db/platform";
@@ -167,7 +168,7 @@ export async function deliverWebhook(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -238,7 +239,7 @@ export async function fireWebhook(projectId: string, event: string, payload: Rec
         // Legacy behavior for non-conversation events (fire-and-forget, no retry)
         const body = JSON.stringify({ event, timestamp: new Date().toISOString(), data: payload });
         const signature = computeSignature(hook.secret, body);
-        fetch(hook.url, {
+        safeFetch(hook.url, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

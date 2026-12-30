@@ -1,3 +1,5 @@
+import mongoose from "mongoose";
+import { canUseInbox } from "@/lib/auth/project-access";
 import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { connectPlatformDB } from "@/lib/db/platform";
@@ -66,8 +68,8 @@ export async function POST(request: NextRequest) {
   }
 
   // Find the conversation
-  const conversation = await Conversation.findById(conversationId);
-  if (!conversation) {
+  const conversation = mongoose.isValidObjectId(conversationId) ? await Conversation.findById(conversationId) : null;
+  if (!conversation || !(await canUseInbox(user._id, conversation.projectId, "write"))) {
     return Response.json(
       { error: "Conversation not found" },
       { status: 404, headers: CORS_HEADERS }

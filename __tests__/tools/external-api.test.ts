@@ -216,7 +216,7 @@ describe("createExternalApiTools", () => {
     });
 
     // The tool parameters schema should have 'orderId' as a required field
-    const schema = tools.track_order.parameters;
+    const schema = (tools.track_order as any).inputSchema;
     // Validate that the schema requires orderId
     const parseResult = schema.safeParse({ orderId: "12345" });
     expect(parseResult.success).toBe(true);
@@ -252,7 +252,7 @@ describe("createExternalApiTools", () => {
       conversationId: "conv-1",
     });
 
-    const schema = tools.create_shipment.parameters;
+    const schema = (tools.create_shipment as any).inputSchema;
 
     // Should require accountId (from URL), origin, and destination (from body)
     const validResult = schema.safeParse({
@@ -297,7 +297,7 @@ describe("createExternalApiTools", () => {
       conversationId: "conv-1",
     });
 
-    const schema = tools.lookup.parameters;
+    const schema = (tools.lookup as any).inputSchema;
     // Should have exactly 2 fields: userId and query (userId deduplicated)
     const validResult = schema.safeParse({ userId: "u1", query: "test" });
     expect(validResult.success).toBe(true);
@@ -358,7 +358,7 @@ describe("createExternalApiTools", () => {
       conversationId: "conv-1",
     });
 
-    const schema = tools.health_check.parameters;
+    const schema = (tools.health_check as any).inputSchema;
     // Empty schema should accept empty object
     const validResult = schema.safeParse({});
     expect(validResult.success).toBe(true);

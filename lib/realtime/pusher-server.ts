@@ -45,3 +45,8 @@ export const pusherService: IPusherService = {
     await pusher.trigger(channel, event, data);
   },
 };
+
+/** Sign a browser's request to listen to a private or presence channel. */
+export function authorizeChannel(socketId: string, channel: string, member?: { user_id: string; user_info?: any }) {
+  return getPusherInstance().authorizeChannel(socketId, channel, member);
+}

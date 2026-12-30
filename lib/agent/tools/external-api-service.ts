@@ -6,6 +6,7 @@
  * duration of a single agent response generation.
  */
 
+import { safeFetch } from "@/lib/net/safe-fetch";
 import {
   IExternalApiIntegration,
 } from "@/lib/models/external-api-configuration";
@@ -142,7 +143,7 @@ export class ExternalApiService {
           integration.authCredentials.paramValue
         ) {
           const separator = url.includes("?") ? "&" : "?";
-          url = `${url}${separator}${integration.authCredentials.paramName}=${integration.authCredentials.paramValue}`;
+          url = `${url}${separator}${encodeURIComponent(integration.authCredentials.paramName)}=${encodeURIComponent(integration.authCredentials.paramValue)}`;
         }
         break;
     }
@@ -167,7 +168,7 @@ export class ExternalApiService {
         fetchOptions.body = body;
       }
 
-      const response = await fetch(url, fetchOptions);
+      const response = await safeFetch(url, fetchOptions);
 
       // 9. On success (2xx): extract response fields → store cache → increment rate counter → return
       if (response.ok) {

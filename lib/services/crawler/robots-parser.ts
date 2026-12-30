@@ -7,6 +7,8 @@
  * Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6
  */
 
+import { safeFetch } from "@/lib/net/safe-fetch";
+
 const USER_AGENT = "SyncAgent-KnowledgeBase/1.0";
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -269,7 +271,7 @@ export class RobotsAccessDeniedError extends Error {
 export class RobotsTxtParser implements IRobotsTxtParser {
   private fetchFn: typeof fetch;
 
-  constructor(fetchFn: typeof fetch = globalThis.fetch) {
+  constructor(fetchFn: typeof fetch = safeFetch) {
     this.fetchFn = fetchFn;
   }
 

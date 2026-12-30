@@ -43,6 +43,7 @@ const CHANNEL_META: Record<ChannelType, { label: string; icon: string; descripti
       { key: "phoneNumberId", label: "Phone Number ID", type: "text", placeholder: "e.g. 123456789012345", required: true },
       { key: "accessToken", label: "Access Token", type: "password", placeholder: "Your WhatsApp Business API access token", required: true },
       { key: "businessAccountId", label: "Business Account ID", type: "text", placeholder: "e.g. 987654321098765", required: true },
+      { key: "appSecret", label: "App Secret", type: "password", placeholder: "Your Meta app secret, to check incoming messages", required: true },
     ],
   },
   email: {
@@ -73,6 +74,7 @@ const CHANNEL_META: Record<ChannelType, { label: string; icon: string; descripti
     fields: [
       { key: "botToken", label: "Bot Token", type: "password", placeholder: "xoxb-...", required: true },
       { key: "signingSecret", label: "Signing Secret", type: "password", placeholder: "Your Slack app signing secret", required: true },
+      { key: "teamId", label: "Workspace ID", type: "text", placeholder: "T0123ABCD, only if several projects share one Slack app", required: false },
     ],
   },
   discord: {
