@@ -12,7 +12,7 @@ export function Footer() {
               <span className="font-bold text-lg">SyncAgent</span>
             </Link>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed max-w-xs">
-              AI-powered database agent for any app. Your connection strings never touch our servers — privacy by design.
+              AI-powered database agent for any app. Open source, and your database password is never saved.
             </p>
             <div className="flex gap-3 mt-5">
               <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="w-9 h-9 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--foreground)]/20 transition">

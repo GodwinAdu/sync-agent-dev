@@ -19,6 +19,37 @@ Works with **MongoDB**, **PostgreSQL**, **MySQL**, **SQLite**, **SQL Server**, a
 npm install @syncagent/vue @syncagent/js
 ```
 
+## Your Server
+
+The browser never gets your API key or connection string. It talks to a route on your own server, and [`@syncagent/server`](https://www.npmjs.com/package/@syncagent/server) forwards the request with the secrets and the user's limits added:
+
+```bash
+npm install @syncagent/server
+```
+
+```typescript
+// Next.js: app/api/syncagent/[...path]/route.ts
+import { createSyncAgentHandler } from "@syncagent/server";
+
+export const POST = createSyncAgentHandler({
+  apiKey: process.env.SYNCAGENT_KEY!,
+  connectionString: process.env.DATABASE_URL!,
+  async authorize(request) {
+    const user = await getUser(request); // your own session
+    if (!user) return null;
+    return {
+      database: {
+        filter: { organizationId: user.orgId },
+        operations: user.isAdmin ? ["read", "create", "update", "delete"] : ["read"],
+      },
+      support: { externalUserId: user.id },
+    };
+  },
+});
+```
+
+Express, Fastify and plain Node work too: see the [`@syncagent/server` README](https://www.npmjs.com/package/@syncagent/server). Give the route's path to the SDK as `endpoint`.
+
 ## Quick Start
 
 ```vue
@@ -28,8 +59,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useSyncAgent } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
 });
 
 const { messages, isLoading, error, status, sendMessage, stop, reset } = useSyncAgent({ client });
@@ -64,41 +94,23 @@ function send() {
 </template>
 ```
 
-## Environment Variables
 
-```env
-# .env (Vite)
-VITE_SYNCAGENT_KEY=sa_your_api_key
-VITE_DATABASE_URL=mongodb+srv://user:pass@cluster/db
-```
-
-> ⚠️ **Security note**: In production, pass the connection string from your server/API route instead of exposing it in client-side env vars.
 
 ## Multi-tenant SaaS
 
-```vue
-<script setup lang="ts">
-import { computed } from "vue";
-import { SyncAgentClient } from "@syncagent/js";
-import { useSyncAgent } from "@syncagent/vue";
-import { useAuth } from "@/composables/auth";
+Limits belong on your server, in `authorize()`. Every query and write is held to the `filter` you return there, and the browser can't change it:
 
-const { user } = useAuth();
-
-const client = computed(() => new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
-  filter: { organizationId: user.value.orgId },
-  operations: user.value.isAdmin
-    ? ["read", "create", "update", "delete"]
-    : ["read"],
-}));
-
-const { messages, isLoading, sendMessage } = useSyncAgent({
-  client: client.value,
-  context: { userId: user.value.id, page: "dashboard" },
-});
-</script>
+```typescript
+async authorize(request) {
+  const user = await getUser(request);
+  if (!user) return null;
+  return {
+    database: {
+      filter: { organizationId: user.orgId },
+      operations: user.isAdmin ? ["read", "create", "update", "delete"] : ["read"],
+    },
+  };
+}
 ```
 
 ## Custom Tools
@@ -109,8 +121,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useSyncAgent } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   tools: {
     sendNotification: {
       description: "Send a push notification to a user",
@@ -140,7 +151,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useSyncAgent } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
+  endpoint: "/api/syncagent",
   toolsOnly: true,
   tools: {
     searchProducts: {
@@ -169,8 +180,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useCustomerChat } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: "user_abc123",
 });
 
@@ -277,7 +287,7 @@ import { useCustomerChat, GuestIdentificationForm } from "@syncagent/vue";
 import type { GuestIdentity, GuestFormConfig } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
+  endpoint: "/api/syncagent",
 });
 
 const { messages, isIdentified, sendMessage, identifyGuest } = useCustomerChat({
@@ -330,7 +340,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useCustomerChat } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
+  endpoint: "/api/syncagent",
 });
 
 const { isIdentified, guestIdentity, identifyGuest, error, messages, sendMessage } = useCustomerChat({
@@ -388,8 +398,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useSyncAgent, useCustomerChat } from "@syncagent/vue";
 
 const { db, support } = SyncAgentClient.createDual({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
 });
 
@@ -409,8 +418,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useSyncAgent, useCustomerChat } from "@syncagent/vue";
 
 const { db, support } = SyncAgentClient.createDual({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
 });
 
@@ -427,8 +435,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useDualChat } from "@syncagent/vue";
 
 const dualClient = SyncAgentClient.createDual({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
 });
 
@@ -447,8 +454,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useDualChat } from "@syncagent/vue";
 
 const dualClient = SyncAgentClient.createDual({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: "user_abc123",
 });
 
@@ -558,8 +564,7 @@ import { SyncAgentCustomerChat } from "@syncagent/vue";
 
 <template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
   />
 </template>
 ```
@@ -570,9 +575,10 @@ A floating chat button appears in the bottom-right corner. Anonymous visitors se
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `config` | `SyncAgentConfig` | — | Pre-built configuration object. Takes priority over individual props. |
-| `apiKey` | `string` | — | API key (required if no `config`). |
-| `connectionString` | `string` | — | Database connection string (required if no `config`). |
+| `endpoint` | `string` | — | Path of your `@syncagent/server` route |
+| `config` | `SyncAgentConfig` | — | A whole SDK config, instead of `endpoint` |
+| `apiKey` | `string` | — | For trusted pages only: every visitor can read it |
+| `connectionString` | `string` | — | For trusted pages only: every visitor can read it |
 | `externalUserId` | `string` | — | Authenticated user ID. Skips guest form when provided. |
 | `mode` | `"floating" \| "inline"` | `"floating"` | Floating toggle button or embedded inline panel. |
 | `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | Position of the floating widget (floating mode only). |
@@ -606,8 +612,7 @@ A floating chat button appears in the bottom-right corner. Anonymous visitors se
 import { SyncAgentCustomerChat } from "@syncagent/vue";
 
 const config = {
-  apiKey: "sa_your_api_key",
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   customerMode: true,
   externalUserId: "user_abc123",
 };
@@ -623,8 +628,7 @@ const config = {
 ```vue
 <template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     position="bottom-left"
     :default-open="true"
     title="Need Help?"
@@ -641,8 +645,7 @@ Embed the chat inside your layout instead of a floating button:
 <template>
   <div style="height: 600px">
     <SyncAgentCustomerChat
-      api-key="sa_your_api_key"
-      connection-string="your_connection_string"
+      endpoint="/api/syncagent"
       mode="inline"
     />
   </div>
@@ -654,8 +657,7 @@ Embed the chat inside your layout instead of a floating button:
 ```vue
 <template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     :dark-mode="true"
     accent-color="#8b5cf6"
   />
@@ -684,8 +686,7 @@ function onGuestIdentified(identity: GuestIdentity) {
 
 <template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     @escalated="onEscalated"
     @resolved="onResolved"
     @guest-identified="onGuestIdentified"
@@ -734,8 +735,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useCustomerChat } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   customerMode: true,
   externalUserId: "user_abc123",
 });
@@ -795,8 +795,7 @@ All styles are applied inline, so no external CSS is required and no styles leak
 <template>
   <!-- Custom accent + dark mode -->
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     accent-color="#ec4899"
     :dark-mode="true"
     class-name="my-chat-widget"
@@ -858,9 +857,10 @@ The `<SyncAgentCustomerChat>` component is built to meet WCAG 2.1 AA standards:
 
 ## Security
 
-- Your database connection string is **never stored** on SyncAgent servers
-- Passed at runtime, used once, immediately discarded
-- API keys are hashed with bcrypt — raw keys are never stored
+- Use `endpoint` in browser code. A page that contains `apiKey` or `connectionString` shows them to every visitor
+- `filter`, `operations`, `confirmWrites` and `sensitiveFields` come from `authorize()` on your server when you use `endpoint`
+- SyncAgent doesn't save your connection string. It uses it for the request and then discards it
+- API keys are saved as bcrypt hashes
 
 ## Resources
 

@@ -508,12 +508,8 @@ export function ProjectDetail({
                   <pre className="p-3 bg-gray-900 text-gray-300 rounded-lg text-xs overflow-x-auto">
 {`import { SyncAgentChat } from "@syncagent/react";
 
-<SyncAgentChat
-  config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
-  }}
-/>`}
+// The route on your server that holds the key: see "Add a route" in the docs
+<SyncAgentChat config={{ endpoint: "/api/syncagent" }} />`}
                   </pre>
                 </div>
                 <div>
@@ -533,7 +529,7 @@ const result = await agent.chat([
                 </div>
                 <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-lg">
                   <p className="text-xs text-emerald-700 dark:text-emerald-300">
-                    🔒 Your database URL is sent directly from your app to our API at runtime — it&apos;s never stored on our servers.
+                    🔒 Your server sends your database URL with each request. SyncAgent uses it for that request and never saves it.
                   </p>
                 </div>
               </div>
@@ -662,7 +658,7 @@ const result = await agent.chat([
 
 <div className="p-5 border border-red-200 dark:border-red-800 rounded-xl bg-red-50 dark:bg-red-900/10">
                       <h3 className="font-semibold text-red-700 dark:text-red-400 mb-2">Danger Zone</h3>
-                      <p className="text-sm text-red-600 dark:text-red-400 mb-4">Deleting this project will revoke all API keys and remove all team members. This cannot be undone.</p>
+                      <p className="text-sm text-red-600 dark:text-red-400 mb-4">Deleting this project removes its API keys, team, conversations, knowledge base and logs. This cannot be undone.</p>
                       <button onClick={handleDelete} disabled={actionLoading === "delete"}
                         className="px-5 py-2.5 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50">
                         {actionLoading === "delete" ? "Deleting..." : "Delete Project"}

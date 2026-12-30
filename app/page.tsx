@@ -51,17 +51,9 @@ export default function HomePage() {
                   <span className="text-gray-400">{"={{ "}</span>
                 </div>
                 <div className="pl-8">
-                  <span className="text-emerald-400">apiKey</span>
+                  <span className="text-emerald-400">endpoint</span>
                   <span className="text-gray-400">{": "}</span>
-                  <span className="text-amber-300">{'"sa_your_key"'}</span>
-                  <span className="text-gray-400">,</span>
-                </div>
-                <div className="pl-8">
-                  <span className="text-emerald-400">connectionString</span>
-                  <span className="text-gray-400">{": "}</span>
-                  <span className="text-blue-300">process.env</span>
-                  <span className="text-gray-400">.</span>
-                  <span className="text-amber-300">DATABASE_URL</span>
+                  <span className="text-amber-300">{'"/api/syncagent"'}</span>
                 </div>
                 <div className="pl-4">
                   <span className="text-gray-400">{"}} "}</span>
@@ -80,17 +72,9 @@ export default function HomePage() {
                   <span className="text-blue-300">SyncAgentCustomerChat</span>
                 </div>
                 <div className="pl-4">
-                  <span className="text-emerald-400">apiKey</span>
+                  <span className="text-emerald-400">endpoint</span>
                   <span className="text-gray-400">{"="}</span>
-                  <span className="text-amber-300">{'"sa_your_key"'}</span>
-                </div>
-                <div className="pl-4">
-                  <span className="text-emerald-400">connectionString</span>
-                  <span className="text-gray-400">{"={"}</span>
-                  <span className="text-blue-300">process.env</span>
-                  <span className="text-gray-400">.</span>
-                  <span className="text-amber-300">DATABASE_URL</span>
-                  <span className="text-gray-400">{"}"}</span>
+                  <span className="text-amber-300">{'"/api/syncagent"'}</span>
                 </div>
                 <div className="pl-4">
                   <span className="text-emerald-400">accentColor</span>
@@ -226,8 +210,7 @@ export default function HomePage() {
                 <span className="text-pink-400">{"<"}</span>
                 <span className="text-blue-300">SyncAgentCustomerChat</span>
               </div>
-              <div className="pl-6"><span className="text-emerald-400">apiKey</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"sa_your_key"'}</span></div>
-              <div className="pl-6"><span className="text-emerald-400">connectionString</span><span className="text-gray-400">={"{"}</span><span className="text-blue-300">process.env.DATABASE_URL</span><span className="text-gray-400">{"}"}</span></div>
+              <div className="pl-6"><span className="text-emerald-400">endpoint</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"/api/syncagent"'}</span></div>
               <div className="pl-6"><span className="text-emerald-400">accentColor</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"#6366f1"'}</span></div>
               <div className="pl-6"><span className="text-emerald-400">title</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"Support"'}</span></div>
               <div className="pl-6"><span className="text-emerald-400">darkMode</span></div>

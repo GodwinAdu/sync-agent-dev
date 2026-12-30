@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
+import { deleteProjects } from "@/lib/projects/delete-projects";
 import { getCurrentUser } from "@/lib/auth/session";
 
 function generateApiKey(): string {
@@ -182,11 +183,8 @@ export async function deleteProject(projectId: string) {
   try {
     const user = await requireUser();
     await connectPlatformDB();
-    await Project.findOneAndUpdate(
-      { _id: projectId, userId: (user as any)._id },
-      { isActive: false }
-    );
-    return { success: true };
+    const deleted = await deleteProjects((user as any)._id, projectId);
+    return deleted ? { success: true } : { success: false, error: "Project not found" };
   } catch (e: any) {
     return { success: false, error: e.message };
   }

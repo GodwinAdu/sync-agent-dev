@@ -1,3 +1,4 @@
+import { fireConversationCreated } from "@/lib/webhooks/dispatch";
 import { openai } from "@ai-sdk/openai";
 import { streamText, stepCountIs } from "ai";
 import { authenticateApiKey } from "@/lib/auth/api-key";
@@ -78,6 +79,15 @@ export async function POST(request: Request) {
     const { conversation, isNew } = await findOrCreateConversation({
       projectId: project._id.toString(), conversationId, externalUserId, filter, metadata,
     });
+
+    if (isNew) {
+      fireConversationCreated({
+        projectId: project._id.toString(),
+        conversationId: conversation._id.toString(),
+        customerIdentifier: externalUserId || "",
+        channel: "widget",
+      }).catch(() => {});
+    }
 
     // Append user message
     conversation.messages.push({

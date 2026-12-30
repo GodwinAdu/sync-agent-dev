@@ -3,9 +3,30 @@ import { Footer } from "@/app/_components/footer";
 
 const CHANGELOG = [
   {
+    version: "0.7.0",
+    date: "Unreleased",
+    tag: "next",
+    summary: "SyncAgent becomes open source, and secrets and limits move to your own server",
+    changes: [
+      { type: "new", text: "@syncagent/server — a route handler that adds your API key, connection string and each user's limits, so the browser never sees or changes them." },
+      { type: "new", text: "endpoint option in every SDK and in the script tag, in place of apiKey and connectionString." },
+      { type: "improved", text: "Open source under the MIT license. Plans, trials, billing and request limits are gone." },
+      { type: "improved", text: "The support agent only uses the database for identified customers, and a conversation can only be continued by its own customer." },
+      { type: "improved", text: "Messages from WhatsApp, Slack, SMS and email must have a valid signature. WhatsApp needs the app secret." },
+      { type: "improved", text: "Deleting a project or an account now permanently deletes its data." },
+      { type: "improved", text: "Outgoing requests to private network addresses are refused, unless ALLOW_PRIVATE_NETWORK is set." },
+      { type: "improved", text: "The create*Config() helpers of @syncagent/nextjs are deprecated: they sent your API key and connection string to the browser." },
+      { type: "fix", text: "Limits on operations, collections and tenants apply to every query, including joins, aggregations and raw queries." },
+      { type: "fix", text: "Text from the database or a customer can no longer run code in the chat window." },
+      { type: "fix", text: "Custom tools work again: the agent receives their result and carries on." },
+      { type: "fix", text: "The support agent no longer answers every message with an error." },
+      { type: "fix", text: "Replies keep their line breaks when the network splits them." },
+      { type: "fix", text: "Keyboard focus, screen reader labels and the rating retry button are back in the React support chat." },
+    ],
+  },
+  {
     version: "0.5.0",
     date: "June 2, 2026",
-    tag: "latest",
     summary: "Pre-built Customer Chat Widget for React, Next.js, Vue & Angular — drop-in support chat with WCAG AA theming, Pusher real-time, and guest identification",
     changes: [
       { type: "new", text: "<SyncAgentCustomerChat> pre-built widget available in @syncagent/react, @syncagent/nextjs, @syncagent/vue, and @syncagent/angular — zero custom UI required for a complete customer support experience." },

@@ -187,7 +187,8 @@ export async function POST(request: Request) {
       fireWebhook(project._id.toString(), "conversation.created", {
         conversationId: conversation._id.toString(),
         projectId: project._id.toString(),
-        customerId: externalUserId || null,
+        customerIdentifier: externalUserId || null,
+        customerId: externalUserId || null, // the old name
         channel: "widget",
         timestamp: new Date().toISOString(),
       }).catch(() => {});

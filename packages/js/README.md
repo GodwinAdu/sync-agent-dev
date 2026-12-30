@@ -46,6 +46,14 @@ await agent.chat(
 );
 ```
 
+### In the browser
+
+The example above is for server code. In a browser, use `endpoint` instead of the two secrets, and mount [`@syncagent/server`](https://www.npmjs.com/package/@syncagent/server) on that path:
+
+```typescript
+const agent = new SyncAgentClient({ endpoint: "/api/syncagent" });
+```
+
 ## Supported Databases
 
 | Database | Connection String Format |
@@ -65,10 +73,11 @@ new SyncAgentClient(config: SyncAgentConfig)
 
 | Option | Type | Required | Description |
 |--------|------|----------|-------------|
-| `apiKey` | `string` | ✅ | Your SyncAgent API key (`sa_...`) |
-| `connectionString` | `string` | ✅* | Your database URL — sent at runtime, never stored. *Optional when `toolsOnly: true`. |
+| `endpoint` | `string` | In browsers | Path of your `@syncagent/server` route. Replaces the next two |
+| `apiKey` | `string` | On servers | Your SyncAgent API key (`sa_...`) |
+| `connectionString` | `string` | On servers* | Your database URL. It is used for the request and not saved. *Optional with `toolsOnly` or for customer chat |
 | `tools` | `Record<string, ToolDefinition>` | — | Custom tools the agent can call client-side |
-| `baseUrl` | `string` | — | Override API URL (dev only) |
+| `baseUrl` | `string` | — | Where SyncAgent runs, if you host it yourself |
 | `filter` | `Record<string, any>` | — | Mandatory query filter for multi-tenancy |
 | `operations` | `("read"\|"create"\|"update"\|"delete")[]` | — | Restrict operations for this session |
 | `toolsOnly` | `boolean` | — | Disables all DB tools — agent only uses your custom `tools` |
@@ -851,10 +860,10 @@ import type { ThemeColors } from "@syncagent/js";
 
 ## Security
 
-- Your database connection string is **never stored** on SyncAgent servers
-- It's passed at runtime, used to process the request, and immediately discarded
-- API keys are hashed with bcrypt — raw keys are never stored
-- Rate limiting: max 5 concurrent requests per API key per 10 seconds
+- Use `endpoint` in browser code. A page that contains `apiKey` or `connectionString` shows them to every visitor
+- `filter`, `operations`, `confirmWrites` and `sensitiveFields` come from `authorize()` on your server when you use `endpoint`
+- SyncAgent doesn't save your connection string. It uses it for the request and then discards it
+- API keys are saved as bcrypt hashes
 
 ## Resources
 

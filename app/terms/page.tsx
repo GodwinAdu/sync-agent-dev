@@ -45,7 +45,7 @@ export default function TermsPage() {
             <h2 className="text-xl font-semibold mb-3">4. Your Database & Data</h2>
             <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl mb-4">
               <p className="text-sm text-emerald-800 dark:text-emerald-200 font-medium">
-                You retain full ownership of your data. SyncAgent does not store your database connection strings or the data within your databases.
+                You retain full ownership of your data. SyncAgent does not save your database connection strings or a copy of your databases. The privacy policy lists what is saved.
               </p>
             </div>
             <div className="space-y-3 text-sm text-[var(--muted-foreground)] leading-relaxed">
