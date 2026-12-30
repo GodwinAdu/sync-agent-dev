@@ -32,6 +32,7 @@ npm install @syncagent/server
 import { createSyncAgentHandler } from "@syncagent/server";
 
 export const POST = createSyncAgentHandler({
+  baseUrl: process.env.SYNCAGENT_URL!,
   apiKey: process.env.SYNCAGENT_KEY!,
   connectionString: process.env.DATABASE_URL!,
   async authorize(request) {

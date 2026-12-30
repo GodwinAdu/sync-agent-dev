@@ -4,6 +4,16 @@ Add an AI agent to your app that answers questions about your database, and chan
 
 SyncAgent runs on [Kernova](https://www.npmjs.com/package/@kernova/framework), so both agents work with OpenAI, Anthropic, Groq, local models and others.
 
+## Try it
+
+```bash
+npm ci
+echo "GROQ_API_KEY=your-key" >> .env.local   # or GEMINI_API_KEY, or OPENAI_API_KEY
+npm run example                              # http://localhost:3200
+```
+
+This opens a small shop with a SQLite database, an assistant for its team and a support chat. You need Node 22 or later, Docker for MongoDB, and a model key. Groq and Gemini give free ones. [The example](examples/sqlite-shop) shows how to add SyncAgent to your own app.
+
 ## Run it
 
 You need Node 22 or later and a MongoDB database, where SyncAgent keeps its projects and keys.
@@ -17,6 +27,17 @@ npm run dev            # http://localhost:3100
 This starts two programs: the web app, and the agent server, which runs the agents and talks to the model. The agent server only takes work from the web app, and should not be reachable from the internet.
 
 For production, use `npm run build` and `npm start`. The host must be able to keep both programs running, so a serverless host such as Vercel can't run it whole.
+
+## What the agent can do
+
+| | Tools |
+| --- | --- |
+| Read | Look up, count and combine records, search every collection, compare two groups, show samples and distinct values |
+| Check | Find duplicates and empty fields, show statistics and indexes, explain a slow query |
+| Change | Add, update and delete records, one or many, copy a collection, manage indexes |
+| Your own | Custom tools that run in your app |
+
+You choose the operations and collections for each project and API key. Your server sets a filter for each user, which SyncAgent adds to every query. By default the agent asks the user before it changes anything.
 
 ## Choose a model
 
@@ -49,6 +70,9 @@ npm run typecheck
 - `lib/agent/` has the agent's tools, limits and database connections
 - `app/` has the website, dashboard and API
 - `packages/` has the packages for your app
+- `examples/` has the example
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change, and [SECURITY.md](SECURITY.md) to report a security problem.
 
 ## License
 

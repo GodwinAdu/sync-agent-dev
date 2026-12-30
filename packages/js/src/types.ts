@@ -144,7 +144,7 @@ export interface SyncAgentConfig {
   /** Custom tools the AI agent can call — executed client-side in your app */
   tools?: Record<string, ToolDefinition>;
   /**
-   * Override the API base URL. Defaults to https://syncagent.dev
+   * Override the API base URL. Defaults to https://syncagentdev.vercel.app
    * Use this in development: baseUrl: "http://localhost:3100"
    */
   baseUrl?: string;

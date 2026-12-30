@@ -4,7 +4,7 @@
   "description": "SyncAgent for your backend: keeps your API key and database password out of the browser",
   "repository": {
     "type": "git",
-    "url": "https://github.com/syncagent/syncagent",
+    "url": "https://github.com/GodwinAdu/sync-agent-dev.git",
     "directory": "packages/server"
   },
   "main": "./dist/index.js",

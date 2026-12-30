@@ -22,6 +22,7 @@ The handler takes a web `Request` and returns a `Response`. Mount it on a catch-
 import { createSyncAgentHandler } from "@syncagent/server";
 
 export const POST = createSyncAgentHandler({
+  baseUrl: process.env.SYNCAGENT_URL!,
   apiKey: process.env.SYNCAGENT_KEY!,
   connectionString: process.env.DATABASE_URL!,
   async authorize(request) {
@@ -59,9 +60,9 @@ app.use("/api/syncagent", toNodeHandler(createSyncAgentHandler({ /* as above */ 
 
 | Option | Required | Description |
 |--------|----------|-------------|
+| `baseUrl` | yes | Where SyncAgent runs, such as `https://syncagent.example.com`. It receives your connection string |
 | `apiKey` | yes | Your SyncAgent API key |
 | `connectionString` | — | Your database. Leave it out if the agents only use custom tools or the knowledge base |
-| `baseUrl` | — | Where SyncAgent runs, if you host it yourself |
 | `authorize(request)` | yes | Decides what the person behind the request may do |
 
 ## `authorize()`

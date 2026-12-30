@@ -27,6 +27,7 @@ Create the API key in your SyncAgent [dashboard](https://syncagentdev.vercel.app
 import { createSyncAgentHandler } from "@syncagent/nextjs/server";
 
 export const POST = createSyncAgentHandler({
+  baseUrl: process.env.SYNCAGENT_URL!,
   apiKey: process.env.SYNCAGENT_KEY!,
   connectionString: process.env.DATABASE_URL!,
   async authorize(request) {

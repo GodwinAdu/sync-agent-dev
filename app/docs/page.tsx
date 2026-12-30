@@ -639,6 +639,7 @@ console.log(theme.userBubbleText);   // white or black (4.5:1 guaranteed)`}</Cod
 import { createSyncAgentHandler } from "@syncagent/nextjs/server";
 
 export const POST = createSyncAgentHandler({
+  baseUrl: process.env.SYNCAGENT_URL!,
   apiKey: process.env.SYNCAGENT_KEY!,
   connectionString: process.env.DATABASE_URL!,
   async authorize(request) {
@@ -654,6 +655,7 @@ export const POST = createSyncAgentHandler({
   },
 });`}</Code>
               <Code lang="bash">{`# .env.local (no NEXT_PUBLIC_ prefix: these stay on your server)
+SYNCAGENT_URL=https://syncagent.example.com   # where SyncAgent runs
 SYNCAGENT_KEY=sa_your_api_key
 DATABASE_URL=mongodb+srv://user:pass@cluster/db`}</Code>
             </Sub>
@@ -1517,22 +1519,14 @@ export default function App() {
 }`}</Code>
 
               <h4 className="font-semibold text-sm mt-6">Next.js — Full Dual Mode Setup</h4>
-              <p className="text-sm text-[var(--muted-foreground)]">In Next.js, create both clients in a Server Component (keeping secrets server-side) and pass configs to Client Components.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">In Next.js, both chats use the route from the Next.js section, which keeps the secrets on your server.</p>
               <Code lang="tsx">{`// app/dashboard/page.tsx — Server Component
-import { SyncAgentClient } from "@syncagent/js";
 import { getServerSession } from "next-auth";
 import { AdminPanel } from "./admin-panel";
 import { CustomerWidget } from "./customer-widget";
 
 export default async function DashboardPage() {
   const session = await getServerSession();
-
-  const { db, support } = SyncAgentClient.createDual({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    connectionString: process.env.DATABASE_URL!,
-    externalUserId: session.user.id,
-    filter: { organizationId: session.user.orgId },
-  });
 
   return (
     <div className="grid grid-cols-2 gap-4">
@@ -2954,7 +2948,7 @@ const result = await agent.chat([
 console.log(result.text);`}</Code>
             </Sub>
             <Sub title="REST API">
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/chat \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/chat \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3265,7 +3259,7 @@ return { database: { filter: { orgId: user.orgId }, sensitiveFields: ["ssn", "cr
           {/* Vanilla Widget */}
           <Section id="vanilla-widget" title="Vanilla JS Widget">
             <p className="text-sm text-[var(--muted-foreground)]">No npm required. Drop a script tag into any HTML page — works with plain HTML, PHP, Ruby on Rails, Django, or any server-rendered app.</p>
-            <Code lang="html">{`<script src="https://syncagentdev.vercel.app/api/v1/widget"></script>
+            <Code lang="html">{`<script src="https://syncagent.example.com/api/v1/widget"></script>
 <script>
   SyncAgent.init({
     endpoint: "/api/syncagent",
@@ -3309,7 +3303,7 @@ return { database: { filter: { orgId: user.orgId }, sensitiveFields: ["ssn", "cr
 
             <Sub title="POST /api/v1/chat — Send a message">
               <p className="text-sm text-[var(--muted-foreground)] mb-3">Returns a plain text streaming response. Read it line by line.</p>
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/chat \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/chat \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3323,7 +3317,7 @@ return { database: { filter: { orgId: user.orgId }, sensitiveFields: ["ssn", "cr
               <Code lang="python">{`import requests
 
 res = requests.post(
-    "https://syncagent.dev/api/v1/chat",
+    "https://syncagent.example.com/api/v1/chat",
     headers={"Authorization": "Bearer sa_your_key"},
     json={
         "connectionString": "mongodb+srv://user:pass@cluster/db",
@@ -3343,7 +3337,7 @@ for chunk in res.iter_content(decode_unicode=True):
         "parts": []map[string]string{{"type": "text", "text": "Show all active users"}},
     }},
 })
-req, _ := http.NewRequest("POST", "https://syncagent.dev/api/v1/chat", bytes.NewReader(body))
+req, _ := http.NewRequest("POST", "https://syncagent.example.com/api/v1/chat", bytes.NewReader(body))
 req.Header.Set("Authorization", "Bearer sa_your_key")
 req.Header.Set("Content-Type", "application/json")
 res, _ := http.DefaultClient.Do(req)
@@ -3368,7 +3362,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
             </Sub>
 
             <Sub title="POST /api/v1/schema — Discover schema">
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/schema \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/schema \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{ "connectionString": "mongodb+srv://user:pass@cluster/db" }'
@@ -3425,7 +3419,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
                 ["flowSession", "{ flowId, currentNodeId }?", "—", "Active flow session state"],
               ]} />
               <p className="text-sm font-medium mt-4 mb-2">curl example</p>
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/customer-chat \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/customer-chat \\
   -H "Authorization: Bearer sa_your_api_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3446,7 +3440,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
 #   "welcomeMessage": "Welcome to support! How can I help you today?"
 # }`}</Code>
               <p className="text-sm font-medium mt-4 mb-2">fetch example</p>
-              <Code lang="typescript">{`const response = await fetch("https://syncagent.dev/api/v1/customer-chat", {
+              <Code lang="typescript">{`const response = await fetch("https://syncagent.example.com/api/v1/customer-chat", {
   method: "POST",
   headers: {
     "Authorization": "Bearer sa_your_api_key",
@@ -3482,7 +3476,7 @@ const data = await response.json();
                 ["rating", "number", "—", "The submitted rating value"],
               ]} />
               <p className="text-sm font-medium mt-4 mb-2">curl example</p>
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/conversations/conv_abc123/rate \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/conversations/conv_abc123/rate \\
   -H "Authorization: Bearer sa_your_api_key" \\
   -H "Content-Type: application/json" \\
   -d '{ "rating": 5 }'
@@ -3493,7 +3487,7 @@ const data = await response.json();
               <Code lang="typescript">{`const conversationId = "conv_abc123";
 
 const response = await fetch(
-  \`https://syncagent.dev/api/v1/conversations/\${conversationId}/rate\`,
+  \`https://syncagent.example.com/api/v1/conversations/\${conversationId}/rate\`,
   {
     method: "POST",
     headers: {
@@ -3518,7 +3512,7 @@ const data = await response.json();
             </p>
 
             <Sub title="POST /api/v1/conversations — Save a conversation">
-              <Code lang="bash">{`curl -X POST https://syncagentdev.vercel.app/api/v1/conversations \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/conversations \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3536,7 +3530,7 @@ const data = await response.json();
             </Sub>
 
             <Sub title="GET /api/v1/conversations — List conversations">
-              <Code lang="bash">{`curl https://syncagentdev.vercel.app/api/v1/conversations?userId=user_123&limit=20 \\
+              <Code lang="bash">{`curl https://syncagent.example.com/api/v1/conversations?userId=user_123&limit=20 \\
   -H "Authorization: Bearer sa_your_key"
 
 # Response:
@@ -3544,7 +3538,7 @@ const data = await response.json();
             </Sub>
 
             <Sub title="GET /api/v1/conversations/:id — Get full conversation">
-              <Code lang="bash">{`curl https://syncagentdev.vercel.app/api/v1/conversations/conv_abc \\
+              <Code lang="bash">{`curl https://syncagent.example.com/api/v1/conversations/conv_abc \\
   -H "Authorization: Bearer sa_your_key"
 
 # Response:
@@ -3552,7 +3546,7 @@ const data = await response.json();
             </Sub>
 
             <Sub title="DELETE /api/v1/conversations — Delete a conversation">
-              <Code lang="bash">{`curl -X DELETE https://syncagentdev.vercel.app/api/v1/conversations \\
+              <Code lang="bash">{`curl -X DELETE https://syncagent.example.com/api/v1/conversations \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{ "id": "conv_abc" }'`}</Code>
@@ -3560,7 +3554,7 @@ const data = await response.json();
 
             <Sub title="Update an existing conversation">
               <p className="text-sm text-[var(--muted-foreground)]">Pass the <code className="text-xs px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">id</code> field in the POST body to update instead of create:</p>
-              <Code lang="bash">{`curl -X POST https://syncagentdev.vercel.app/api/v1/conversations \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/conversations \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3764,7 +3758,7 @@ app.post("/webhooks/syncagent", (req, res) => {
             <p className="text-sm text-[var(--muted-foreground)]">Configure your SyncAgent project from the dashboard before integrating the SDK.</p>
             <Sub title="Creating a Project">
               <ol className="list-decimal list-inside text-sm text-[var(--muted-foreground)] space-y-1">
-                <li>Sign up at <a href="https://syncagentdev.vercel.app" className="text-emerald-600 hover:underline">syncagentdev.vercel.app</a></li>
+                <li><a href="/auth/register" className="text-emerald-600 hover:underline">Make an account</a> on this SyncAgent</li>
                 <li>Click &quot;New Project&quot; from the dashboard</li>
                 <li>Choose your database type</li>
                 <li>Copy your API key (starts with <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">sa_</code>)</li>

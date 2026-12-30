@@ -41,12 +41,12 @@ export interface Access {
 }
 
 export interface SyncAgentHandlerOptions {
+  /** Where SyncAgent runs, such as `https://syncagent.example.com`. It receives your connection string. */
+  baseUrl: string;
   /** Your SyncAgent API key. */
   apiKey: string;
   /** Your database. Leave it out when the agents only use custom tools or the knowledge base. */
   connectionString?: string;
-  /** Where SyncAgent runs. Default: the hosted service. */
-  baseUrl?: string;
   /**
    * Decides what the person behind a request may do. Look them up from your own
    * session, never from the request body. Return null to refuse.
@@ -54,7 +54,6 @@ export interface SyncAgentHandlerOptions {
   authorize(request: Request): Access | null | Promise<Access | null>;
 }
 
-const DEFAULT_BASE_URL = "https://syncagentdev.vercel.app";
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const PASSED_HEADERS = ["content-type", "x-conversation-id", "x-escalated", "x-flow-active"];
 
@@ -110,6 +109,7 @@ function supportIdentity(access: SupportAccess, body: Record<string, unknown>): 
  * @example
  * // app/api/syncagent/[...path]/route.ts
  * export const POST = createSyncAgentHandler({
+ *   baseUrl: process.env.SYNCAGENT_URL!,
  *   apiKey: process.env.SYNCAGENT_KEY!,
  *   connectionString: process.env.DATABASE_URL!,
  *   async authorize(request) {
@@ -123,9 +123,10 @@ function supportIdentity(access: SupportAccess, body: Record<string, unknown>): 
  * });
  */
 export function createSyncAgentHandler(options: SyncAgentHandlerOptions): (request: Request) => Promise<Response> {
+  if (!options.baseUrl) throw new Error("@syncagent/server: baseUrl is required, the address where SyncAgent runs");
   if (!options.apiKey) throw new Error("@syncagent/server: apiKey is required");
   if (typeof options.authorize !== "function") throw new Error("@syncagent/server: authorize is required");
-  const baseUrl = (options.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "");
+  const baseUrl = options.baseUrl.replace(/\/$/, "");
   const secrets = options.connectionString ? { connectionString: options.connectionString } : {};
 
   async function forward(request: Request): Promise<Response> {

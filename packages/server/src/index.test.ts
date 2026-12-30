@@ -107,3 +107,7 @@ describe("createSyncAgentHandler", () => {
     }
   });
 });
+
+it("refuses to start without the address of SyncAgent, so the secrets can't go to another one", () => {
+  expect(() => createSyncAgentHandler({ apiKey: "sa_key", authorize: () => null } as any)).toThrow(/baseUrl is required/);
+});

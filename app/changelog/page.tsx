@@ -9,6 +9,7 @@ const CHANGELOG = [
     summary: "SyncAgent becomes open source, and secrets and limits move to your own server",
     changes: [
       { type: "new", text: "@syncagent/server — a route handler that adds your API key, connection string and each user's limits, so the browser never sees or changes them." },
+      { type: "new", text: "npm run example starts SyncAgent with a small SQLite shop, and a page with both chats." },
       { type: "new", text: "endpoint option in every SDK and in the script tag, in place of apiKey and connectionString." },
       { type: "new", text: "Both agents run on Kernova: use OpenAI, Anthropic, Groq, free models or a model on your own computer, set with SYNCAGENT_MODEL." },
       { type: "new", text: "SYNCAGENT_EMBEDDINGS picks the embedding model of the knowledge base." },

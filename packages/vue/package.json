@@ -5,7 +5,7 @@
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
     "type": "git",
-    "url": "https://github.com/syncagent/syncagent",
+    "url": "https://github.com/GodwinAdu/sync-agent-dev.git",
     "directory": "packages/vue"
   },
   "main": "./dist/index.cjs",
