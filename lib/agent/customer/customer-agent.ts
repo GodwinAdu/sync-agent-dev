@@ -7,7 +7,6 @@ import { HandoffEngine, IHandoffEngine, EscalationResult } from "./handoff-engin
 import { shouldAIRespond } from "./state-machine";
 import { checkBusinessHours, shouldAutoReply } from "./business-hours";
 import { buildCustomerAgentSystemPrompt, RAGChunk, buildAttachmentInstructions, AttachmentContext } from "@/lib/agent/system-prompt";
-import { AgentOrchestrator } from "@/lib/agent/orchestrator";
 import { customerDatabase, customerDatabaseTools, customerFilter } from "./customer-database";
 import { fireConversationDbOperation } from "@/lib/webhooks/dispatch";
 import type { CollectionSchema, DBConnector } from "@/lib/agent/connectors";
@@ -209,7 +208,6 @@ export function logDbOperation(
  * - Flow Engine: handles scripted conversation flows
  * - Knowledge Base: RAG-powered document search for context
  * - System Prompt Builder: constructs the AI system prompt with persona, tone, and context
- * - Orchestrator: self-healing wrapper for tool executions
  * - DB Tools: database query and mutation tools with mandatory filters
  * - Handoff Engine: escalation detection and human agent routing
  *

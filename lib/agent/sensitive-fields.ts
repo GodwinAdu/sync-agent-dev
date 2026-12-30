@@ -1,3 +1,5 @@
+import type { CollectionSchema } from "./connectors";
+
 export const DEFAULT_SENSITIVE_FIELDS = ["password", "token", "secret"];
 
 const MASK = "••••••••";
@@ -23,4 +25,18 @@ export function maskSensitive<T>(value: T, fields: string[] = DEFAULT_SENSITIVE_
     );
   };
   return names.length ? visit(value) : value;
+}
+
+/** Whether a field's own values are sensitive, going by its name ("user.password", "resetToken"). */
+export function isSensitive(field: unknown, fields: string[] = DEFAULT_SENSITIVE_FIELDS): boolean {
+  const name = normalise(String(field));
+  return fields.map(normalise).some((n) => n !== "" && name.includes(n));
+}
+
+/** The schema without example values of sensitive fields: the model sees those examples. */
+export function hideSensitiveSamples(schema: CollectionSchema[], fields: string[]): CollectionSchema[] {
+  return schema.map((collection) => ({
+    ...collection,
+    fields: collection.fields.map((f) => (isSensitive(f.name, fields) ? { name: f.name, type: f.type } : f)),
+  }));
 }

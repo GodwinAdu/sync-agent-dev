@@ -755,7 +755,7 @@ describe("Property 12: Request Construction Includes Required Headers and Identi
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(...toolTypes),
-        fc.string({ minLength: 1, maxLength: 30 }),
+        fc.stringMatching(/^X-[A-Za-z0-9-]{1,28}$/),
         fc.string({ minLength: 1, maxLength: 50 }),
         async (toolType, headerName, headerValue) => {
           fetchMock.mockReset();

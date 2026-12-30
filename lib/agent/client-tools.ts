@@ -1,4 +1,6 @@
-import { jsonSchema, tool, type ModelMessage } from "ai";
+import { jsonSchema, tool } from "ai";
+import { toJson } from "./loop";
+import type { ChatMessage } from "./model";
 
 /**
  * Custom tools run in the developer's app, not here. When the model calls one the
@@ -7,18 +9,17 @@ import { jsonSchema, tool, type ModelMessage } from "ai";
  */
 
 export const CLIENT_TOOL_PREFIX = "client_";
-export const TOOL_CALLS_PREFIX = "__sa_tool_calls:";
 
 export interface ClientToolCalls {
   turnId: string;
   calls: { id: string; name: string; args: any }[];
   /** This turn's assistant and tool messages. The client returns them unchanged. */
-  messages: ModelMessage[];
+  messages: ChatMessage[];
 }
 
 export interface Continuation {
   turnId: string;
-  messages: ModelMessage[];
+  messages: ChatMessage[];
   results: { id: string; name: string; result: unknown }[];
 }
 
@@ -46,7 +47,7 @@ function parameters(schema: any = {}): any {
 }
 
 /** The messages that continue a stopped turn, or null when the request doesn't continue one. */
-export function continuationMessages(value: unknown): { turnId: string; messages: ModelMessage[] } | null {
+export function continuationMessages(value: unknown): { turnId: string; messages: ChatMessage[] } | null {
   const given = value as Continuation | undefined;
   if (!given || typeof given.turnId !== "string" || !Array.isArray(given.messages) || !Array.isArray(given.results)) return null;
   // Only what a turn can contain: never a system message
@@ -56,15 +57,7 @@ export function continuationMessages(value: unknown): { turnId: string; messages
     turnId: given.turnId,
     messages: [
       ...given.messages,
-      {
-        role: "tool",
-        content: given.results.map((r) => ({
-          type: "tool-result" as const,
-          toolCallId: String(r.id),
-          toolName: `${CLIENT_TOOL_PREFIX}${r.name}`,
-          output: { type: "json" as const, value: (r.result ?? null) as any },
-        })),
-      },
+      ...given.results.map((r) => ({ role: "tool" as const, toolCallId: String(r.id), content: toJson(r.result ?? null) })),
     ],
   };
 }

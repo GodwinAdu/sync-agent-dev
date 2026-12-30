@@ -10,6 +10,10 @@ const CHANGELOG = [
     changes: [
       { type: "new", text: "@syncagent/server — a route handler that adds your API key, connection string and each user's limits, so the browser never sees or changes them." },
       { type: "new", text: "endpoint option in every SDK and in the script tag, in place of apiKey and connectionString." },
+      { type: "new", text: "The database agent runs on Kernova: use OpenAI, Anthropic, Groq, free models or a model on your own computer, set with SYNCAGENT_MODEL." },
+      { type: "improved", text: "SyncAgent now runs as a web app and an agent server. npm run dev and npm start run both, and a serverless host can't run it whole." },
+      { type: "improved", text: "One model setting for the whole server replaces the model saved with each project." },
+      { type: "improved", text: "The agent stops working when the person closes the page. The request log shows the tools and tokens each request really used." },
       { type: "improved", text: "Open source under the MIT license. Plans, trials, billing and request limits are gone." },
       { type: "improved", text: "The support agent only uses the database for identified customers, and a conversation can only be continued by its own customer." },
       { type: "improved", text: "Messages from WhatsApp, Slack, SMS and email must have a valid signature. WhatsApp needs the app secret." },
@@ -17,6 +21,7 @@ const CHANGELOG = [
       { type: "improved", text: "Outgoing requests to private network addresses are refused, unless ALLOW_PRIVATE_NETWORK is set." },
       { type: "improved", text: "The create*Config() helpers of @syncagent/nextjs are deprecated: they sent your API key and connection string to the browser." },
       { type: "fix", text: "Limits on operations, collections and tenants apply to every query, including joins, aggregations and raw queries." },
+      { type: "fix", text: "Example values and value lists of sensitive fields, such as passwords, are no longer sent to the model." },
       { type: "fix", text: "Text from the database or a customer can no longer run code in the chat window." },
       { type: "fix", text: "Custom tools work again: the agent receives their result and carries on." },
       { type: "fix", text: "The support agent no longer answers every message with an error." },

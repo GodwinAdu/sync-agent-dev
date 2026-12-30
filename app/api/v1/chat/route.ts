@@ -1,18 +1,9 @@
-import { openai } from "@ai-sdk/openai";
 import { randomUUID } from "node:crypto";
-import { generateText, streamText, convertToModelMessages, stepCountIs } from "ai";
 import { authenticateApiKey } from "@/lib/auth/api-key";
-import { createConnector } from "@/lib/agent/connectors";
-import { ScopedConnector } from "@/lib/agent/connectors/scoped";
-import { createAgentTools } from "@/lib/agent/tools/database";
-import { createAdvancedTools } from "@/lib/agent/tools/advanced";
-import { WRITE_TOOLS, requireConfirmation, writeScope } from "@/lib/agent/tools/confirm-writes";
-import { CLIENT_TOOL_PREFIX, TOOL_CALLS_PREFIX, clientToolSet, continuationMessages, type ClientToolCalls } from "@/lib/agent/client-tools";
-import { databaseKey, loadSchema } from "@/lib/agent/schema-cache";
-import { DEFAULT_SENSITIVE_FIELDS, maskSensitive } from "@/lib/agent/sensitive-fields";
-import { buildSystemPrompt } from "@/lib/agent/system-prompt";
-import { AgentOrchestrator } from "@/lib/agent/orchestrator";
-import type { CollectionSchema } from "@/lib/agent/connectors";
+import { askDatabaseAgent } from "@/lib/agent/ask-agent";
+import { continuationMessages } from "@/lib/agent/client-tools";
+import type { DatabaseJob } from "@/lib/agent/job";
+import { DEFAULT_SENSITIVE_FIELDS } from "@/lib/agent/sensitive-fields";
 
 export const maxDuration = 120;
 
@@ -44,102 +35,6 @@ function shouldRouteToCustomerAgent(project: any, body: any): boolean {
   return false;
 }
 
-// ── Token management ─────────────────────────────────────────────────────────
-// ~4 chars per token for English text is a reasonable estimate
-const CHARS_PER_TOKEN = 4;
-const TOKEN_WARN_THRESHOLD = 80_000;  // ~20k tokens — warn the user
-const TOKEN_AUTO_COMPACT   = 110_000; // ~27k tokens — auto-compact before sending
-const TOKEN_HARD_LIMIT     = 140_000; // ~35k tokens — force trim oldest messages
-
-function estimateTokenChars(messages: any[]): number {
-  return messages.reduce((sum: number, m: any) => {
-    if (typeof m.content === "string") return sum + m.content.length;
-    if (m.parts) return sum + m.parts.reduce((s: number, p: any) => s + (p.text?.length || JSON.stringify(p.result || "").length || 0), 0);
-    return sum;
-  }, 0);
-}
-
-/**
- * Summarize older messages into a single compact message.
- * Keeps the last `keepRecent` messages intact.
- */
-async function compactHistory(messages: any[], keepRecent = 6): Promise<{ messages: any[]; compacted: boolean }> {
-  if (messages.length <= keepRecent + 2) return { messages, compacted: false };
-
-  const old = messages.slice(0, -keepRecent);
-  const recent = messages.slice(-keepRecent);
-
-  // Build a text summary of old messages for the AI to compress
-  const oldText = old.map((m: any) => {
-    const role = m.role || "unknown";
-    const text = typeof m.content === "string" ? m.content
-      : m.parts?.map((p: any) => p.text || JSON.stringify(p.result || "").slice(0, 300)).join(" ") || "";
-    return `${role}: ${text.slice(0, 500)}`;
-  }).join("\n");
-
-  try {
-    const result = await generateText({
-      model: openai("gpt-4o-mini"),
-      prompt: `Summarize this conversation history in 2-3 concise sentences. Focus on what was discussed, what data was queried, and any important results. Be factual and brief:\n\n${oldText.slice(0, 4000)}`,
-      temperature: 0.1,
-      maxOutputTokens: 200,
-    });
-
-    const summaryMsg = {
-      id: "summary_" + Date.now(),
-      role: "assistant",
-      parts: [{ type: "text", text: `📋 **Conversation summary:** ${result.text}` }],
-    };
-
-    return { messages: [summaryMsg, ...recent], compacted: true };
-  } catch {
-    // If summarization fails, just trim old messages
-    return { messages: recent, compacted: true };
-  }
-}
-
-/**
- * Hard trim: just keep the most recent messages to stay under the limit.
- */
-function hardTrimMessages(messages: any[], targetChars: number): any[] {
-  let total = 0;
-  const result: any[] = [];
-  // Walk backwards, keep messages until we hit the budget
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    const size = typeof m.content === "string" ? m.content.length
-      : m.parts?.reduce((s: number, p: any) => s + (p.text?.length || JSON.stringify(p.result || "").length || 0), 0) || 0;
-    if (total + size > targetChars && result.length >= 2) break;
-    total += size;
-    result.unshift(m);
-  }
-  return result;
-}
-
-const connectorCache = new Map<string, { connector: any; expiresAt: number }>();
-const CACHE_TTL = 2 * 60 * 1000;
-const CACHE_MAX_SIZE = 50;
-
-// Periodically prune expired entries to prevent unbounded growth
-function pruneConnectorCache() {
-  const now = Date.now();
-  for (const [key, entry] of connectorCache) {
-    if (entry.expiresAt < now) {
-      try { entry.connector.disconnect?.(); } catch {}
-      connectorCache.delete(key);
-    }
-  }
-  // Hard cap: if still too large, evict oldest entries
-  if (connectorCache.size > CACHE_MAX_SIZE) {
-    const entries = [...connectorCache.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt);
-    const toRemove = entries.slice(0, connectorCache.size - CACHE_MAX_SIZE);
-    for (const [key, entry] of toRemove) {
-      try { entry.connector.disconnect?.(); } catch {}
-      connectorCache.delete(key);
-    }
-  }
-}
-
 // Per-key rate limiter: max 5 concurrent requests per API key prefix
 const rateLimiter = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMIT_WINDOW = 10_000; // 10 seconds
@@ -160,80 +55,6 @@ function checkRateLimit(prefix: string): boolean {
 function releaseRateLimit(prefix: string) {
   const entry = rateLimiter.get(prefix);
   if (entry) entry.count = Math.max(0, entry.count - 1);
-}
-
-async function getConnector(cacheKey: string, dbType: string, connectionString: string) {
-  pruneConnectorCache();
-  const cached = connectorCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.connector;
-
-  const connector = createConnector(dbType, connectionString);
-  await connector.connect();
-  connectorCache.set(cacheKey, { connector, expiresAt: Date.now() + CACHE_TTL });
-  return connector;
-}
-
-const STATUS_PREFIX = "__sa_status:";
-function statusLine(step: string, label: string): string {
-  return `\n${STATUS_PREFIX}${JSON.stringify({ step, label })}\n`;
-}
-
-/**
- * Compress a tool result to fit within a token budget.
- * - Arrays: cap at 10 records, trim each record's fields
- * - Objects: trim long string values
- * - Total JSON size capped at 3000 chars (~750 tokens)
- * This lets the agent chain 30+ tools without blowing up context.
- */
-const MAX_RESULT_CHARS = 3000;
-const MAX_RESULT_ROWS = 10;
-
-function compressToolResult(result: any, toolName: string): any {
-  if (!result || typeof result !== "object") return result;
-
-  // If it has a data array (query results), compress it
-  if (result.data && Array.isArray(result.data)) {
-    const totalRows = result.data.length;
-    // Keep only first N rows
-    if (totalRows > MAX_RESULT_ROWS) {
-      result.data = result.data.slice(0, MAX_RESULT_ROWS);
-      result.truncated = true;
-      result.totalCount = result.count || totalRows;
-      result.count = MAX_RESULT_ROWS;
-      result.note = `Showing ${MAX_RESULT_ROWS} of ${totalRows}. Ask for more or refine your query.`;
-    }
-    // Trim long field values within each record
-    result.data = result.data.map((row: any) => trimRecord(row));
-  }
-
-  // Final safety: if the entire result JSON is still too large, summarize it
-  const json = JSON.stringify(result);
-  if (json.length > MAX_RESULT_CHARS) {
-    // For query results, reduce further
-    if (result.data && Array.isArray(result.data)) {
-      const keep = Math.max(3, Math.floor(MAX_RESULT_CHARS / (json.length / result.data.length)));
-      result.data = result.data.slice(0, keep);
-      result.truncated = true;
-      result.note = `Result too large. Showing ${keep} records. Use count_documents for totals or refine your query.`;
-    }
-  }
-
-  return result;
-}
-
-function trimRecord(record: any): any {
-  if (!record || typeof record !== "object") return record;
-  const trimmed: any = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (typeof value === "string" && value.length > 150) {
-      trimmed[key] = value.slice(0, 150) + "...";
-    } else if (Array.isArray(value) && value.length > 5) {
-      trimmed[key] = value.slice(0, 5);
-    } else {
-      trimmed[key] = value;
-    }
-  }
-  return trimmed;
 }
 
 export async function POST(request: Request) {
@@ -300,10 +121,6 @@ export async function POST(request: Request) {
     ? keyOperations.filter((op) => operations.includes(op))
     : keyOperations;
 
-  // Determine which AI model to use
-  const ALLOWED_MODELS = ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo"];
-  const effectiveModel = project.aiModel && ALLOWED_MODELS.includes(project.aiModel) ? project.aiModel : "gpt-4o-mini";
-
   if (!messages || !Array.isArray(messages)) {
     logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "messages array is required" });
     return Response.json({ error: "messages array is required" }, { status: 400, headers: CORS_HEADERS });
@@ -320,243 +137,66 @@ export async function POST(request: Request) {
     return Response.json({ error: "connectionString is required — pass it via the SDK config, or use toolsOnly with custom tools" }, { status: 400, headers: CORS_HEADERS });
   }
 
-  try {
-    const cacheKey = connectionString ? databaseKey(project._id, connectionString) : `${project._id}_toolsonly`;
-    const encoder = new TextEncoder();
-
-    // Rate limit: max 5 requests per 10s per API key
-    if (!checkRateLimit(keyPrefix)) {
-      logRequest({ status: 429, latencyMs: Date.now() - startTime, error: "Rate limit exceeded" });
-      return Response.json({ error: "Too many requests. Please wait a moment before sending another message." }, { status: 429, headers: CORS_HEADERS });
-    }
-
-    // Run the agent work and stream status + response
-    const requestTimeout = AbortSignal.timeout(90_000);
-    const responseStream = new ReadableStream({
-      async start(controller) {
-        try {
-          // When toolsOnly is true, skip DB connection and schema entirely
-          const useToolsOnly = toolsOnly === true && clientTools && Object.keys(clientTools).length > 0;
-
-          let connector: any = null;
-          let schema: CollectionSchema[] = [];
-
-          if (!useToolsOnly) {
-            connector = await getConnector(cacheKey, project.dbType, connectionString);
-            controller.enqueue(encoder.encode(statusLine("connecting", "Connecting to database...")));
-            schema = await loadSchema(project, connector, connectionString);
-          }
-
-          let allDatabaseTools: Record<string, any> = {};
-          if (!useToolsOnly && connector) {
-            const defaultLimit = (typeof maxResults === "number" && maxResults > 0) ? maxResults : 50;
-            // Tools only ever get the scoped connector, which enforces every limit
-            const scoped = new ScopedConnector(connector, {
-              schema,
-              operations: effectiveOps,
-              allowedCollections: project.allowedCollections,
-              blockedCollections: project.blockedCollections,
-              mandatoryFilter,
-            });
-            schema = scoped.schema;
-            allDatabaseTools = { ...createAgentTools(scoped, defaultLimit), ...createAdvancedTools(scoped) };
-            if (confirmWrites) {
-              allDatabaseTools = requireConfirmation(allDatabaseTools, {
-                projectId: project._id.toString(),
-                scope: writeScope("chat", keyPrefix, cacheKey, mandatoryFilter),
-                requestId: turnId,
-              });
-            }
-          }
-
-          const systemPrompt = useToolsOnly
-            ? buildToolsOnlyPrompt(project.name, clientTools, context, systemInstruction, language)
-            : buildSystemPrompt(project.name, project.dbType, schema, effectiveOps, mandatoryFilter, context, systemInstruction, confirmWrites, language, sensitiveFields);
-
-          // Set up the orchestrator for self-healing tool execution
-          const orchestrator = new AgentOrchestrator();
-          orchestrator.setEventCallback((event) => {
-            controller.enqueue(encoder.encode(statusLine(event.type, event.message)));
-          });
-          // A missing table or column can mean the schema changed: read it again for the next turn
-          if (!useToolsOnly && connector) {
-            orchestrator.setSchemaRefresher(() => {
-              controller.enqueue(encoder.encode(statusLine("schema", "Refreshing schema...")));
-              return loadSchema(project, connector, connectionString, { refresh: true });
-            });
-          }
-
-          const clientSide = clientToolSet(clientTools);
-          let wrote = false;
-
-          // Wrap tools with: status emission + orchestrator self-healing
-          const instrumentedTools: Record<string, any> = { ...clientSide };
-          for (const [name, toolDef] of Object.entries(allDatabaseTools)) {
-            // Wrap the raw execute with orchestrator recovery
-            const selfHealingExecute = orchestrator.wrapToolExecute(name, toolDef.execute, schema);
-
-            instrumentedTools[name] = {
-              ...toolDef,
-              execute: async (args: any) => {
-                const label = name === "query_documents"     ? `Querying ${args.collection}...`
-                            : name === "count_documents"     ? `Counting ${args.collection}...`
-                            : name === "aggregate_documents" ? `Aggregating ${args.collection}...`
-                            : name === "create_document"     ? `Creating record in ${args.collection}...`
-                            : name === "update_document"     ? `Updating ${args.collection}...`
-                            : name === "delete_document"     ? `Deleting from ${args.collection}...`
-                            : name === "get_schema"          ? "Reading schema..."
-                            : `Running ${name}...`;
-                controller.enqueue(encoder.encode(statusLine("querying", label)));
-                // Self-healing execute: retries on throw, returns structured error on failure
-                if (WRITE_TOOLS.includes(name) || name === "confirm_write") wrote = true;
-                const result = maskSensitive(await selfHealingExecute(args), sensitiveFields);
-                // Emit structured data for read tools
-                if (result?.success && result?.data && ["query_documents","aggregate_documents"].includes(name)) {
-                  const dataLine = `\n__sa_data:${JSON.stringify({ tool: name, collection: args.collection, data: result.data, count: result.count })}\n`;
-                  controller.enqueue(encoder.encode(dataLine));
-                }
-                // Compress tool results to prevent context overflow during multi-step tasks
-                return compressToolResult(result, name);
-              },
-            };
-          }
-
-          controller.enqueue(encoder.encode(statusLine("thinking", "Thinking...")));
-
-          // ── Token management: estimate, warn, compact, trim ──────────────
-          let processedMessages = messages;
-          const charEstimate = estimateTokenChars(messages) + systemPrompt.length;
-          console.log(`[SyncAgent] Message chars: ${estimateTokenChars(messages)}, System prompt chars: ${systemPrompt.length}, Total: ${charEstimate}, Messages count: ${messages.length}`);
-
-          if (charEstimate > TOKEN_HARD_LIMIT) {
-            controller.enqueue(encoder.encode(statusLine("context_warning", "⚠️ Context too large — trimming old messages to continue.")));
-            processedMessages = hardTrimMessages(messages, TOKEN_HARD_LIMIT - systemPrompt.length);
-            console.log(`[SyncAgent] Hard trimmed: ${messages.length} → ${processedMessages.length} messages`);
-          } else if (charEstimate > TOKEN_AUTO_COMPACT) {
-            controller.enqueue(encoder.encode(statusLine("compacting", "Compacting conversation history...")));
-            const { messages: compacted } = await compactHistory(messages);
-            processedMessages = compacted;
-            controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "context_compacted", originalSize: messages.length, newSize: compacted.length })}\n`));
-            console.log(`[SyncAgent] Auto-compacted: ${messages.length} → ${compacted.length} messages`);
-          } else if (charEstimate > TOKEN_WARN_THRESHOLD) {
-            controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "context_warning", charEstimate, threshold: TOKEN_AUTO_COMPACT })}\n`));
-          }
-
-          let streamError: any;
-          const result = streamText({
-            model: openai(effectiveModel),
-            system: systemPrompt,
-            messages: [...(await convertToModelMessages(processedMessages)), ...(continuation?.messages ?? [])],
-            tools: instrumentedTools,
-            maxOutputTokens: 8192,
-            temperature: 0.3,
-            stopWhen: stepCountIs(80),
-            onError: ({ error }) => { streamError = error; },
-            abortSignal: requestTimeout,
-          });
-
-          let textLength = 0;
-          for await (const text of result.textStream) {
-            textLength += text.trim().length;
-            controller.enqueue(encoder.encode(text));
-          }
-          if (streamError) throw streamError;
-
-          // The model asked for custom tools: hand them to the client, which continues the turn
-          const calls = (await result.toolCalls).filter((call) => call.toolName in clientSide);
-          if (calls.length > 0) {
-            const pending: ClientToolCalls = {
-              turnId,
-              calls: calls.map((c) => ({ id: c.toolCallId, name: c.toolName.slice(CLIENT_TOOL_PREFIX.length), args: c.input })),
-              messages: [
-                ...(continuation?.messages ?? []),
-                ...(await result.response).messages,
-              ],
-            };
-            controller.enqueue(encoder.encode(`\n${TOOL_CALLS_PREFIX}${JSON.stringify(pending)}\n`));
-          } else if (textLength === 0 && (wrote || continuation)) {
-            // Starting over could repeat a change that was already made
-            controller.enqueue(encoder.encode("The actions above finished, but the AI returned no summary. Please ask for the result."));
-          } else if (textLength === 0) {
-            // Too much context, or the model got confused: try once more with less
-            console.log(`[SyncAgent] Empty response detected. Retrying with trimmed context...`);
-            try {
-              const retryMessages = processedMessages.slice(-2);
-              const retryResult = streamText({
-                model: openai("gpt-4o-mini"),
-                system: "You are SyncAgent, an AI database assistant. Answer the user's question. If you need data, use the available tools.",
-                messages: await convertToModelMessages(retryMessages),
-                tools: Object.fromEntries(Object.entries(instrumentedTools).filter(([name]) => !(name in clientSide))),
-                maxOutputTokens: 8192,
-                temperature: 0.3,
-                stopWhen: stepCountIs(20),
-                abortSignal: requestTimeout,
-              });
-              let retryHasText = false;
-              for await (const text of retryResult.textStream) {
-                if (text.trim()) retryHasText = true;
-                controller.enqueue(encoder.encode(text));
-              }
-              if (!retryHasText) {
-                controller.enqueue(encoder.encode(
-                  "\n⚠️ The AI returned an empty response. " +
-                  "Please start a **New Conversation** to continue.\n"
-                ));
-                controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "force_compact" })}\n`));
-              }
-            } catch (retryErr: any) {
-              console.log(`[SyncAgent] Retry also failed: ${retryErr.message}`);
-              controller.enqueue(encoder.encode(`\nError: ${retryErr.message}\n`));
-            }
-          }
-
-          controller.enqueue(encoder.encode(statusLine("done", "Done")));
-          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(instrumentedTools), userMessage: userMessageText?.slice(0, 500), keyPrefix });
-        } catch (e: any) {
-          const isTimeout = e.name === "TimeoutError" || e.message?.includes("timeout");
-          const msg = isTimeout ? "Request timed out — the database or AI took too long to respond. Please try again." : e.message;
-          controller.enqueue(encoder.encode(`\nError: ${msg}\n`));
-          logRequest({ status: isTimeout ? 504 : 500, latencyMs: Date.now() - startTime, error: msg });
-        } finally {
-          releaseRateLimit(keyPrefix);
-          controller.close();
-        }
-      },
-    });
-
-    return new Response(responseStream, {
-      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", ...CORS_HEADERS },
-    });
-  } catch (e: any) {
-    logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
-    return Response.json({ error: `Agent error: ${e.message}` }, { status: 500, headers: CORS_HEADERS });
+  // Rate limit: max 5 requests per 10s per API key
+  if (!checkRateLimit(keyPrefix)) {
+    logRequest({ status: 429, latencyMs: Date.now() - startTime, error: "Rate limit exceeded" });
+    return Response.json({ error: "Too many requests. Please wait a moment before sending another message." }, { status: 429, headers: CORS_HEADERS });
   }
-}
 
-function buildToolsOnlyPrompt(projectName: string, clientTools: Record<string, any>, context?: Record<string, any>, systemInstruction?: string, language?: string): string {
-  const toolList = Object.entries(clientTools)
-    .map(([name, def]: [string, any]) => `- client_${name}: ${def.description || name}`)
-    .join("\n");
+  const job: DatabaseJob = {
+    projectId: String(project._id),
+    operations: effectiveOps,
+    keyPrefix,
+    connectionString,
+    messages,
+    turnId,
+    earlier: continuation?.messages,
+    clientTools,
+    toolsOnly: toolsOnly === true && Boolean(hasClientTools),
+    filter: mandatoryFilter,
+    context,
+    systemInstruction,
+    confirmWrites: Boolean(confirmWrites),
+    language,
+    maxResults,
+    sensitiveFields,
+  };
 
-  const contextBlock = context && Object.keys(context).length > 0
-    ? `\nUSER CONTEXT\n${Object.entries(context).map(([k, v]) => `- ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n")}\nUse this context to understand what the user is looking at and personalize responses. Reference it when relevant.\n`
-    : "";
+  // The agent stops by itself after 90 seconds; this is for an agent server that hangs
+  const gone = new AbortController();
+  const signal = AbortSignal.any([gone.signal, request.signal, AbortSignal.timeout(110_000)]);
+  const encoder = new TextEncoder();
+  const reply = new ReadableStream({
+    async start(controller) {
+      const send = (text: string) => { if (!signal.aborted) controller.enqueue(encoder.encode(text)); };
+      const log = { userMessage: typeof userMessageText === "string" ? userMessageText.slice(0, 500) : null, keyPrefix };
+      try {
+        // Kernova drops the newline a reply starts with, and the SDKs need it before a status line
+        send("\n");
+        const pieces = askDatabaseAgent(job, signal);
+        let next = await pieces.next();
+        for (; !next.done; next = await pieces.next()) send(next.value);
+        logRequest({ status: 200, ...next.value, latencyMs: Date.now() - startTime, ...log });
+      } catch (e: any) {
+        if (gone.signal.aborted || request.signal.aborted) {
+          logRequest({ status: 499, latencyMs: Date.now() - startTime, error: "The client left before the reply was finished", ...log });
+          return;
+        }
+        const timedOut = e.name === "TimeoutError";
+        const error = timedOut ? "Request timed out — the database or AI took too long to respond. Please try again." : e.message;
+        controller.enqueue(encoder.encode(`\nError: ${error}\n`));
+        logRequest({ status: timedOut ? 504 : 500, latencyMs: Date.now() - startTime, error, ...log });
+      } finally {
+        releaseRateLimit(keyPrefix);
+        if (!gone.signal.aborted) controller.close();
+      }
+    },
+    cancel() {
+      gone.abort();
+    },
+  });
 
-  const instructionBlock = systemInstruction
-    ? `\nCUSTOM INSTRUCTIONS\n${systemInstruction}\n`
-    : "";
-
-  return `You are SyncAgent — AI assistant for "${projectName}".
-${instructionBlock}
-You ONLY have access to the custom tools provided below. Do NOT attempt any database operations.
-Use these tools to fulfill the user's requests. If a request cannot be handled by the available tools, explain what tools are available and suggest how the user can rephrase their request.
-${contextBlock}
-AVAILABLE TOOLS
-${toolList}
-
-RULES
-- ONLY call the tools listed above. You have no other capabilities.
-- Be direct and concise. Use markdown for formatting.
-- If a tool fails, explain the error in plain English and suggest alternatives.
-- Chain multiple tool calls when needed to complete complex tasks.${language ? `\n- ALWAYS respond in ${language}. Every word of your response must be in ${language}.` : ""}`;
+  return new Response(reply, {
+    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", ...CORS_HEADERS },
+  });
 }

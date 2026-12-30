@@ -59,8 +59,6 @@ export interface IProject extends Document {
   /** Hash of the database the cached schema belongs to */
   schemaCacheKey: string | null;
   schemaCachedAt: Date | null;
-  /** AI model to use for this project */
-  aiModel: string;
   apiKeys: {
     key: string;
     prefix: string;
@@ -99,7 +97,6 @@ const ProjectSchema = new Schema<IProject>(
     schemaCache: { type: Schema.Types.Mixed, default: {} },
     schemaCacheKey: { type: String, default: null },
     schemaCachedAt: { type: Date, default: null },
-    aiModel: { type: String, default: "gpt-4o-mini" },
     apiKeys: [
       {
         key: String,
