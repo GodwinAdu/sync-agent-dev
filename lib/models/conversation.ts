@@ -12,7 +12,7 @@ export interface IConversationMessage {
   content: string;
   timestamp: Date;
   channel?: string;
-  attachments?: { type: string; url: string; placeholder: string }[];
+  attachments?: { type: string; url: string; placeholder: string; size?: number }[];
 }
 
 export interface IConversation extends Document {
@@ -55,6 +55,7 @@ const ConversationSchema = new Schema<IConversation>(
             type: { type: String, required: true },
             url: { type: String, required: true },
             placeholder: { type: String, required: true },
+            size: { type: Number },
           },
         ],
       },

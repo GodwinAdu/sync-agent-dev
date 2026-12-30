@@ -6,12 +6,32 @@ import { IKnowledgeBaseService, KnowledgeBaseService } from "./knowledge-base";
 import { HandoffEngine, IHandoffEngine, EscalationResult } from "./handoff-engine";
 import { shouldAIRespond } from "./state-machine";
 import { checkBusinessHours, shouldAutoReply } from "./business-hours";
-import { buildCustomerAgentSystemPrompt, RAGChunk } from "@/lib/agent/system-prompt";
+import { buildCustomerAgentSystemPrompt, RAGChunk, buildAttachmentInstructions, AttachmentContext } from "@/lib/agent/system-prompt";
 import { AgentOrchestrator } from "@/lib/agent/orchestrator";
 import { createAgentTools } from "@/lib/agent/tools/database";
 import { fireConversationDbOperation } from "@/lib/webhooks/dispatch";
 import type { CollectionSchema, DBConnector } from "@/lib/agent/connectors";
 import { IConversationFlow } from "@/lib/models/conversation-flow";
+import ActionConfiguration from "@/lib/models/action-configuration";
+import { createActionTools } from "@/lib/agent/tools/actions";
+import { loadMemoriesForPrompt } from "@/lib/agent/memory-loader";
+import { createMemoryTools } from "@/lib/agent/tools/memory";
+import { createPlanningTools } from "@/lib/agent/tools/planning";
+import { createExternalApiTools } from "@/lib/agent/tools/external-api";
+import { loadSuggestionsForPrompt } from "@/lib/agent/suggestions/loader";
+import {
+  validateAttachments,
+  extractText,
+  buildCurrentMessageContent,
+  reconstructContentFromMetadata,
+} from "@/lib/agent/attachments";
+import type {
+  RawAttachment,
+  ClassifiedAttachment,
+  MessageContent,
+  MultiPartMessage,
+  ExtractionResult,
+} from "@/lib/agent/attachments";
 
 /**
  * Result of processing a customer message through the Customer Agent pipeline.
@@ -30,6 +50,7 @@ export interface CustomerAgentResponse {
     ragSources?: { documentTitle: string; documentId: string }[];
     dbOperations?: IDbOperationLog[];
     flowSession?: FlowSession | null;
+    suggestionChips?: { text: string; priority: number }[];
   };
 }
 
@@ -53,7 +74,7 @@ export interface CustomerAgentConfig {
  */
 export type AIResponseGenerator = (
   systemPrompt: string,
-  messages: { role: string; content: string }[],
+  messages: MultiPartMessage[],
   tools: Record<string, any>
 ) => Promise<{ text: string; toolResults?: ToolCallResult[] }>;
 
@@ -234,8 +255,23 @@ export class CustomerAgent {
   async processMessage(
     conversation: IConversation,
     customerMessage: string,
-    isNewConversation: boolean = false
+    isNewConversation: boolean = false,
+    attachments?: RawAttachment[]
   ): Promise<CustomerAgentResponse> {
+    // Step 0: Validate attachments early
+    if (attachments && attachments.length > 0) {
+      const validationResult = validateAttachments(attachments);
+      if (!validationResult.valid) {
+        return {
+          content: validationResult.error!,
+          escalated: false,
+          autoReply: false,
+          flowActive: false,
+          metadata: {},
+        };
+      }
+    }
+
     // Step 1: Check if AI should respond (state machine guard)
     if (!shouldAIRespond(conversation)) {
       return this.buildPendingHandoffResponse(conversation);
@@ -284,7 +320,7 @@ export class CustomerAgent {
 
     // Step 6: Generate AI response with DB tools
     try {
-      const response = await this.generateResponse(conversation, customerMessage, ragChunks);
+      const response = await this.generateResponse(conversation, customerMessage, ragChunks, attachments);
       return response;
     } catch (error) {
       // Step 8 (error path): Present generic error and offer escalation
@@ -448,7 +484,8 @@ export class CustomerAgent {
   private async generateResponse(
     conversation: IConversation,
     customerMessage: string,
-    ragChunks: RAGChunk[]
+    ragChunks: RAGChunk[],
+    attachments?: RawAttachment[]
   ): Promise<CustomerAgentResponse> {
     const persona = this.project.customerAgent?.persona ?? {
       name: "Support Agent",
@@ -469,6 +506,68 @@ export class CustomerAgent {
     // Build the mandatory filter for multi-tenant scoping
     const mandatoryFilter = this.getMandatoryFilter(conversation);
 
+    // Load action tool configuration for this project
+    let actionConfig: any = null;
+    let enabledActionTools: string[] = [];
+    try {
+      actionConfig = await ActionConfiguration.findOne({ projectId: this.project._id }).lean();
+      enabledActionTools = actionConfig?.tools?.filter((t: any) => t.enabled).map((t: any) => t.toolType) || [];
+    } catch {
+      // If loading action config fails, skip action tools entirely (fail-open)
+    }
+
+    // Load memories for prompt injection
+    const memories = await loadMemoriesForPrompt(
+      this.project._id.toString(),
+      conversation.externalUserId,
+      this.project.customerAgent?.memoryTtlDays ?? 90
+    );
+
+    // Load proactive suggestions for conversation start
+    const loadedSuggestions = await loadSuggestionsForPrompt({
+      projectId: this.project._id.toString(),
+      externalUserId: conversation.externalUserId,
+      connector: this.connector,
+      mandatoryFilter,
+    });
+    const suggestionTexts = loadedSuggestions.suggestions.map((s) => s.text);
+
+    // Create memory tools
+    const memoryTools = createMemoryTools({
+      projectId: this.project._id.toString(),
+      externalUserId: conversation.externalUserId,
+      ttlDays: this.project.customerAgent?.memoryTtlDays ?? 90,
+    });
+
+    // Create planning tools
+    const planningTools = createPlanningTools({ conversation });
+
+    // Process attachments if present
+    let images: ClassifiedAttachment[] = [];
+    let documentResults: ExtractionResult[] = [];
+    let attachmentContext: AttachmentContext | undefined;
+
+    if (attachments && attachments.length > 0) {
+      const validationResult = validateAttachments(attachments);
+      if (validationResult.valid && validationResult.classified) {
+        images = validationResult.classified.filter((a) => a.category === "image");
+        const documents = validationResult.classified.filter((a) => a.category === "document");
+
+        // Extract text from documents
+        documentResults = await Promise.all(
+          documents.map((doc) => extractText(doc.url, doc.type, doc.filename))
+        );
+
+        // Build attachment context for system prompt
+        attachmentContext = {
+          hasImages: images.length > 0,
+          hasDocuments: documents.length > 0,
+          imageCount: images.length,
+          documentFilenames: documents.map((d) => d.filename),
+        };
+      }
+    }
+
     // Build the system prompt
     const systemPrompt = buildCustomerAgentSystemPrompt({
       persona,
@@ -480,6 +579,13 @@ export class CustomerAgent {
       allowedOps: effectiveOps,
       mandatoryFilter,
       confirmWrites,
+      actionToolsEnabled: enabledActionTools.length > 0 ? enabledActionTools : undefined,
+      memories,
+      memoryToolsEnabled: Object.keys(memoryTools).length > 0,
+      planningToolsEnabled: true,
+      externalApiToolsEnabled: enabledExternalApiNames.length > 0 ? enabledExternalApiNames : undefined,
+      suggestions: suggestionTexts.length > 0 ? suggestionTexts : undefined,
+      attachmentContext,
     });
 
     // Create DB tools with the orchestrator wrapper
@@ -496,11 +602,44 @@ export class CustomerAgent {
     const dbOperations: IDbOperationLog[] = [];
     const instrumentedTools = this.instrumentTools(dbTools, conversation, dbOperations);
 
+    // Create action tools if configured
+    let allTools: Record<string, any> = { ...instrumentedTools };
+    if (actionConfig && enabledActionTools.length > 0) {
+      const actionTools = createActionTools({
+        projectId: this.project._id.toString(),
+        conversationId: conversation._id.toString(),
+        conversation,
+        config: actionConfig as any,
+      });
+      allTools = { ...allTools, ...actionTools };
+    }
+
+    // Merge memory tools into allTools
+    allTools = { ...allTools, ...memoryTools };
+
+    // Merge planning tools into allTools
+    allTools = { ...allTools, ...planningTools };
+
+    // Load external API tools for this project
+    let enabledExternalApiNames: string[] = [];
+    try {
+      const externalApiTools = await createExternalApiTools({
+        projectId: this.project._id.toString(),
+        conversationId: conversation._id.toString(),
+      });
+      if (Object.keys(externalApiTools).length > 0) {
+        enabledExternalApiNames = Object.keys(externalApiTools);
+        allTools = { ...allTools, ...externalApiTools };
+      }
+    } catch {
+      // If loading external API tools fails, skip them (fail-open)
+    }
+
     // Build conversation history for the AI
-    const messages = this.buildMessageHistory(conversation, customerMessage);
+    const messages = this.buildMessageHistory(conversation, customerMessage, images, documentResults);
 
     // Generate AI response
-    const aiResult = await this.generateAI(systemPrompt, messages, instrumentedTools);
+    const aiResult = await this.generateAI(systemPrompt, messages, allTools);
 
     // Fire webhook for any DB operations that occurred
     for (const op of dbOperations) {
@@ -526,6 +665,9 @@ export class CustomerAgent {
       metadata: {
         ragSources,
         dbOperations: dbOperations.length > 0 ? dbOperations : undefined,
+        suggestionChips: loadedSuggestions.suggestions.length > 0
+          ? loadedSuggestions.suggestions.map((s) => ({ text: s.text, priority: s.priority }))
+          : undefined,
       },
     };
   }
@@ -650,15 +792,25 @@ export class CustomerAgent {
    */
   private buildMessageHistory(
     conversation: IConversation,
-    currentMessage: string
-  ): { role: string; content: string }[] {
-    const messages: { role: string; content: string }[] = [];
+    currentMessage: string,
+    images: ClassifiedAttachment[] = [],
+    documentResults: ExtractionResult[] = []
+  ): MultiPartMessage[] {
+    const messages: MultiPartMessage[] = [];
 
     // Include recent conversation history (last 20 messages max)
     const recentMessages = conversation.messages.slice(-20);
     for (const msg of recentMessages) {
       if (msg.role === "user") {
-        messages.push({ role: "user", content: msg.content });
+        // Reconstruct multi-part content if historical message has attachments
+        if (msg.attachments && msg.attachments.length > 0) {
+          messages.push({
+            role: "user",
+            content: reconstructContentFromMetadata(msg.content, msg.attachments),
+          });
+        } else {
+          messages.push({ role: "user", content: msg.content });
+        }
       } else if (msg.role === "assistant") {
         messages.push({ role: "assistant", content: msg.content });
       } else if (msg.role === "human_agent") {
@@ -667,8 +819,9 @@ export class CustomerAgent {
       // Skip system messages in the AI context
     }
 
-    // Add the current message
-    messages.push({ role: "user", content: currentMessage });
+    // Add the current message (with attachments if present)
+    const currentContent = buildCurrentMessageContent(currentMessage, images, documentResults);
+    messages.push({ role: "user", content: currentContent });
 
     return messages;
   }
@@ -751,7 +904,7 @@ export class CustomerAgent {
  */
 async function defaultAIResponseGenerator(
   systemPrompt: string,
-  messages: { role: string; content: string }[],
+  messages: MultiPartMessage[],
   tools: Record<string, any>
 ): Promise<{ text: string; toolResults?: ToolCallResult[] }> {
   const { generateText } = await import("ai");

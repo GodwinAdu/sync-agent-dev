@@ -45,6 +45,7 @@ export interface IProjectCustomerAgent {
   channels: IChannelConfig[];
   confirmWrites: boolean;
   knowledgeBaseId: mongoose.Types.ObjectId | null;
+  memoryTtlDays: number;
 }
 
 export interface IProject extends Document {
@@ -196,6 +197,7 @@ const ProjectSchema = new Schema<IProject>(
       ],
       confirmWrites: { type: Boolean, default: true },
       knowledgeBaseId: { type: Schema.Types.ObjectId, ref: "KnowledgeBase", default: null },
+      memoryTtlDays: { type: Number, default: 90, min: 1, max: 365 },
     },
   },
   { timestamps: true }
