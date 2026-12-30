@@ -106,11 +106,11 @@ describe("MemoryService", () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data.category).toBe("past_issue");
-      expect(result.data.summary).toBe("Could not log in");
-      expect(result.data.resolution).toBe("Reset password via email");
-      expect(result.data.projectId).toBe(scope.projectId);
-      expect(result.data.externalUserId).toBe(scope.externalUserId);
+      expect(result.data!.category).toBe("past_issue");
+      expect(result.data!.summary).toBe("Could not log in");
+      expect(result.data!.resolution).toBe("Reset password via email");
+      expect(result.data!.projectId).toBe(scope.projectId);
+      expect(result.data!.externalUserId).toBe(scope.externalUserId);
     });
 
     it("creates a new document for interaction_note", async () => {
@@ -121,10 +121,10 @@ describe("MemoryService", () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data.category).toBe("interaction_note");
-      expect(result.data.content).toBe("Customer is very technical");
-      expect(result.data.projectId).toBe(scope.projectId);
-      expect(result.data.externalUserId).toBe(scope.externalUserId);
+      expect(result.data!.category).toBe("interaction_note");
+      expect(result.data!.content).toBe("Customer is very technical");
+      expect(result.data!.projectId).toBe(scope.projectId);
+      expect(result.data!.externalUserId).toBe(scope.externalUserId);
     });
 
     it("returns error when save throws", async () => {

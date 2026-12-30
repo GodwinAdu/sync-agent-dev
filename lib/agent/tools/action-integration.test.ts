@@ -87,7 +87,7 @@ describe("Property 3: Action Confirmation Always in System Prompt", () => {
   it("system prompt contains ACTION TOOLS section when actionToolsEnabled has items, regardless of confirmWrites", () => {
     fc.assert(
       fc.property(arbOptionsWithActions, (options) => {
-        const prompt = buildCustomerAgentSystemPrompt(options as CustomerAgentPromptOptions);
+        const prompt = buildCustomerAgentSystemPrompt(options as unknown as CustomerAgentPromptOptions);
 
         // The prompt MUST contain the action tools section
         expect(prompt).toContain("ACTION TOOLS");
@@ -103,7 +103,7 @@ describe("Property 3: Action Confirmation Always in System Prompt", () => {
   it("system prompt does NOT contain ACTION TOOLS section when actionToolsEnabled is empty or undefined", () => {
     fc.assert(
       fc.property(arbOptionsWithoutActions, (options) => {
-        const prompt = buildCustomerAgentSystemPrompt(options as CustomerAgentPromptOptions);
+        const prompt = buildCustomerAgentSystemPrompt(options as unknown as CustomerAgentPromptOptions);
 
         // The prompt must NOT contain the action tools section
         expect(prompt).not.toContain("ACTION TOOLS");

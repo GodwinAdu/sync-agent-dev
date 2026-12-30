@@ -568,6 +568,18 @@ export class CustomerAgent {
       }
     }
 
+    // Load external API tools for this project (before the prompt, which lists them)
+    let externalApiTools: Record<string, any> = {};
+    try {
+      externalApiTools = await createExternalApiTools({
+        projectId: this.project._id.toString(),
+        conversationId: conversation._id.toString(),
+      });
+    } catch {
+      // If loading external API tools fails, skip them (fail-open)
+    }
+    const enabledExternalApiNames = Object.keys(externalApiTools);
+
     // Build the system prompt
     const systemPrompt = buildCustomerAgentSystemPrompt({
       persona,
@@ -620,20 +632,8 @@ export class CustomerAgent {
     // Merge planning tools into allTools
     allTools = { ...allTools, ...planningTools };
 
-    // Load external API tools for this project
-    let enabledExternalApiNames: string[] = [];
-    try {
-      const externalApiTools = await createExternalApiTools({
-        projectId: this.project._id.toString(),
-        conversationId: conversation._id.toString(),
-      });
-      if (Object.keys(externalApiTools).length > 0) {
-        enabledExternalApiNames = Object.keys(externalApiTools);
-        allTools = { ...allTools, ...externalApiTools };
-      }
-    } catch {
-      // If loading external API tools fails, skip them (fail-open)
-    }
+    // Merge external API tools into allTools
+    allTools = { ...allTools, ...externalApiTools };
 
     // Build conversation history for the AI
     const messages = this.buildMessageHistory(conversation, customerMessage, images, documentResults);

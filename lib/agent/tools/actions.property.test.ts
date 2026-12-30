@@ -91,7 +91,7 @@ describe("Property 2: Tool Assembly Reflects Enabled State", () => {
 
   it("empty configuration produces empty tool set", () => {
     fc.assert(
-      fc.property(fc.constant([]), (enabledTools: ActionToolType[]) => {
+      fc.property(fc.constant<ActionToolType[]>([]), (_enabledTools) => {
         const context = makeContext([]);
         const result = createActionTools(context);
         expect(Object.keys(result)).toHaveLength(0);

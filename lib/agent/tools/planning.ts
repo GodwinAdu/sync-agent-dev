@@ -22,7 +22,7 @@ export interface PlanningToolContext {
   conversation: {
     metadata?: Record<string, any>;
     markModified: (path: string) => void;
-    save: () => Promise<void>;
+    save: () => Promise<unknown>;
   };
 }
 

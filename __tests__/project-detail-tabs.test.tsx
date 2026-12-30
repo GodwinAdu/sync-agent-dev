@@ -125,7 +125,7 @@ describe("ProjectDetail - Tab Navigation", () => {
     vi.clearAllMocks();
   });
 
-  it("renders all 14 tabs in the correct order", () => {
+  it("renders all 13 tabs in the correct order", () => {
     render(<ProjectDetail user={mockUser} project={mockProject} />);
 
     const tabButtons = screen.getAllByRole("button").filter((btn) => {
@@ -133,7 +133,7 @@ describe("ProjectDetail - Tab Navigation", () => {
       return EXPECTED_TAB_ORDER.some((t) => btn.textContent?.includes(t.label));
     });
 
-    expect(tabButtons).toHaveLength(14);
+    expect(tabButtons).toHaveLength(13);
 
     // Verify order
     EXPECTED_TAB_ORDER.forEach((expected, index) => {
