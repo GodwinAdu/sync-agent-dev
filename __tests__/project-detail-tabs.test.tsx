@@ -88,21 +88,16 @@ const mockProject = {
   name: "Test Project",
   dbType: "mongodb",
   allowedOperations: ["read"],
-  plan: "free",
   requestsThisMonth: 50,
   keys: [{ id: "key-1", prefix: "sa_test12345", name: "Default", createdAt: "2024-01-01", lastUsedAt: null }],
   lastSchemaSync: null,
   createdAt: "2024-01-01",
   isOwner: true,
   memberCount: 1,
-  subscriptionStatus: "active",
-  hasSubscription: false,
   allowedCollections: [],
   blockedCollections: [],
   knownCollections: ["users", "orders"],
   schemaCache: {},
-  trialEndsAt: null,
-  isOnTrial: false,
 };
 
 // ─── Expected Tab Order ─────────────────────────────────────────────────────
@@ -119,7 +114,6 @@ const EXPECTED_TAB_ORDER = [
   { id: "knowledge-base", label: "Knowledge Base" },
   { id: "flows", label: "Flows" },
   { id: "channels", label: "Channels" },
-  { id: "billing", label: "Billing" },
   { id: "setup", label: "Setup Guide" },
   { id: "settings", label: "Settings" },
 ];
@@ -131,7 +125,7 @@ describe("ProjectDetail - Tab Navigation", () => {
     vi.clearAllMocks();
   });
 
-  it("renders all 14 tabs in the correct order", () => {
+  it("renders all 13 tabs in the correct order", () => {
     render(<ProjectDetail user={mockUser} project={mockProject} />);
 
     const tabButtons = screen.getAllByRole("button").filter((btn) => {
@@ -139,7 +133,7 @@ describe("ProjectDetail - Tab Navigation", () => {
       return EXPECTED_TAB_ORDER.some((t) => btn.textContent?.includes(t.label));
     });
 
-    expect(tabButtons).toHaveLength(14);
+    expect(tabButtons).toHaveLength(13);
 
     // Verify order
     EXPECTED_TAB_ORDER.forEach((expected, index) => {
@@ -147,7 +141,7 @@ describe("ProjectDetail - Tab Navigation", () => {
     });
   });
 
-  it("places the four new tabs after 'Webhooks' and before 'Billing'", () => {
+  it("places the four new tabs after 'Webhooks' and before 'Setup Guide'", () => {
     render(<ProjectDetail user={mockUser} project={mockProject} />);
 
     const tabButtons = screen.getAllByRole("button").filter((btn) =>
@@ -157,14 +151,14 @@ describe("ProjectDetail - Tab Navigation", () => {
     const labels = tabButtons.map((btn) => btn.textContent);
 
     const webhooksIndex = labels.findIndex((l) => l?.includes("Webhooks"));
-    const billingIndex = labels.findIndex((l) => l?.includes("Billing"));
+    const setupIndex = labels.findIndex((l) => l?.includes("Setup Guide"));
 
-    // The four new tabs should be between webhooks and billing
+    // The four new tabs should be between webhooks and the setup guide
     expect(labels[webhooksIndex + 1]).toContain("Customer Agent");
     expect(labels[webhooksIndex + 2]).toContain("Knowledge Base");
     expect(labels[webhooksIndex + 3]).toContain("Flows");
     expect(labels[webhooksIndex + 4]).toContain("Channels");
-    expect(billingIndex).toBe(webhooksIndex + 5);
+    expect(setupIndex).toBe(webhooksIndex + 5);
   });
 
   it("defaults to the 'overview' tab on initial load", () => {

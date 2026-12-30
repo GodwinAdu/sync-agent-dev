@@ -17,6 +17,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { CrawlerService } from "@/lib/services/crawler/crawler-service";
 import { RobotsRules } from "@/lib/services/crawler/robots-parser";
 
+vi.mock("@/lib/db/platform", () => ({ connectPlatformDB: vi.fn() }));
+
+vi.mock("@/lib/services/crawler/document-ingestion", () => ({
+  ingestCrawledPage: vi.fn(async () => ({ documentId: "doc-1", chunkCount: 1 })),
+}));
+
 // Mock mongoose/CrawlJob model
 vi.mock("@/lib/models/crawl-job", () => {
   return {

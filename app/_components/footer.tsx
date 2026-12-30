@@ -12,7 +12,7 @@ export function Footer() {
               <span className="font-bold text-lg">SyncAgent</span>
             </Link>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed max-w-xs">
-              AI-powered database agent for any app. Your connection strings never touch our servers — privacy by design.
+              AI-powered database agent for any app. Open source, and your database password is never saved.
             </p>
             <div className="flex gap-3 mt-5">
               <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="w-9 h-9 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--foreground)]/20 transition">
@@ -29,7 +29,6 @@ export function Footer() {
             <h4 className="font-semibold text-sm mb-4">Product</h4>
             <ul className="space-y-2.5 text-sm text-[var(--muted-foreground)]">
               <li><Link href="/auth/register" className="hover:text-[var(--foreground)] transition">Get Started</Link></li>
-              <li><Link href="/pricing" className="hover:text-[var(--foreground)] transition">Pricing</Link></li>
               <li><Link href="/docs" className="hover:text-[var(--foreground)] transition">Documentation</Link></li>
               <li><Link href="/dashboard" className="hover:text-[var(--foreground)] transition">Dashboard</Link></li>
               <li><Link href="/changelog" className="hover:text-[var(--foreground)] transition flex items-center gap-1.5">Changelog <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500 text-white">v0.4.0</span></Link></li>
@@ -71,7 +70,7 @@ export function Footer() {
             </div>
           </div>
           <p className="text-xs text-[var(--muted-foreground)]">
-            &copy; {new Date().getFullYear()} SyncAgent. All rights reserved.
+            &copy; {new Date().getFullYear()} SyncAgent contributors. MIT License.
           </p>
         </div>
       </div>

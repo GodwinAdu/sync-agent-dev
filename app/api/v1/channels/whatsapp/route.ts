@@ -1,9 +1,10 @@
-import { NextRequest } from "next/server";
-import crypto from "crypto";
+import { after, NextRequest } from "next/server";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
 import { processChannelMessage } from "@/lib/agent/customer/channel-pipeline";
+import { channelCredentials, signedBy, validMetaSignature } from "@/lib/agent/customer/webhook-signatures";
+import { parseJson } from "@/lib/net/parse-json";
 
 /**
  * WhatsApp Business API webhook handler.
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   // Verify token matches our configured verify token
   const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
 
-  if (mode === "subscribe" && token === verifyToken) {
+  if (verifyToken && mode === "subscribe" && token === verifyToken) {
     return new Response(challenge || "", { status: 200 });
   }
 
@@ -47,15 +48,10 @@ export async function POST(request: NextRequest) {
   const body = await request.text();
   const signature = request.headers.get("x-hub-signature-256") || "";
 
-  // Validate webhook signature
-  if (!verifyWhatsAppSignature(body, signature)) {
-    return Response.json({ error: "Invalid signature" }, { status: 401 });
-  }
-
-  const payload = JSON.parse(body);
+  const payload = parseJson(body);
 
   // WhatsApp sends status updates and messages — only process messages
-  const entry = payload.entry?.[0];
+  const entry = payload?.entry?.[0];
   const changes = entry?.changes?.[0];
   const value = changes?.value;
 
@@ -79,7 +75,7 @@ export async function POST(request: NextRequest) {
       $elemMatch: {
         type: "whatsapp",
         status: "connected",
-        "credentials.phoneNumberId": phoneNumberId,
+        "credentials.phoneNumberId": String(phoneNumberId),
       },
     },
   });
@@ -88,41 +84,28 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "No project found for this phone number" }, { status: 404 });
   }
 
-  // Normalize the message and process through the full Customer Agent pipeline
-  const router = new ChannelRouter();
-  const message = router.normalize("whatsapp", payload);
+  const secrets = [channelCredentials(project, "whatsapp").appSecret, process.env.WHATSAPP_APP_SECRET];
+  if (!signedBy(secrets, (secret) => validMetaSignature(secret, body, signature))) {
+    return Response.json({ error: "Invalid signature" }, { status: 401 });
+  }
 
-  // Process through Customer Agent pipeline (includes sentiment analysis,
-  // escalation detection, AI response, and outbound delivery)
-  processChannelMessage(project, message, router).catch((err) => {
-    console.error("[WhatsApp Channel] Pipeline error:", err.message);
+  // One notification can carry several messages
+  const router = new ChannelRouter();
+  const messages = payload.entry
+    .flatMap((e: any) => e?.changes ?? [])
+    .map((change: any) => change?.value)
+    .filter((v: any) => String(v?.metadata?.phone_number_id) === String(phoneNumberId))
+    .flatMap((v: any) => (v.messages ?? []).map((m: any) => ({ ...v, messages: [m] })))
+    // Reactions and notices aren't something to answer
+    .filter((v: any) => !["reaction", "system", "unsupported"].includes(v.messages[0]?.type))
+    .map((v: any) => router.normalize("whatsapp", { entry: [{ changes: [{ value: v }] }] }));
+
+  // Meta waits for this response, so the answers are written afterwards
+  after(async () => {
+    for (const message of messages) {
+      await processChannelMessage(project, message).catch((err) => console.error("[WhatsApp Channel] No answer:", err.message));
+    }
   });
 
-  // Acknowledge receipt immediately (WhatsApp requires fast response)
   return Response.json({ received: true });
-}
-
-/**
- * Verify the WhatsApp webhook signature using HMAC-SHA256.
- * Meta signs payloads with the app secret.
- */
-function verifyWhatsAppSignature(body: string, signature: string): boolean {
-  const appSecret = process.env.WHATSAPP_APP_SECRET;
-  if (!appSecret) {
-    // If no secret is configured, skip verification (development mode)
-    return true;
-  }
-
-  if (!signature) {
-    return false;
-  }
-
-  const expectedSignature =
-    "sha256=" +
-    crypto.createHmac("sha256", appSecret).update(body).digest("hex");
-
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expectedSignature)
-  );
 }

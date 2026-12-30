@@ -27,7 +27,15 @@ interface InboxConversation {
   createdAt: string;
   updatedAt: string;
   deliveryFailed?: boolean;
+  deliveryError?: string | null;
 }
+
+interface ThreadMessage extends ConversationPreviewMessage {
+  id: string;
+}
+
+/** How often to ask for news. With Pusher, news is also fetched the moment it happens. */
+const REFRESH_MS = 5000;
 
 interface LiveInboxProps {
   projectId: string;
@@ -41,7 +49,6 @@ const CHANNEL_ICONS: Record<string, string> = {
   email: "📧",
   sms: "📲",
   slack: "💼",
-  discord: "🎮",
 };
 
 // Status badge colors
@@ -68,6 +75,9 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
   const [conversations, setConversations] = useState<InboxConversation[]>([]);
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("online");
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
+  const [thread, setThread] = useState<ThreadMessage[]>([]);
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
+  const knownIdsRef = useRef<Set<string> | null>(null);
   const [replyContent, setReplyContent] = useState("");
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -76,7 +86,6 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
   const [notification, setNotification] = useState<string | null>(null);
   const [otherAgents, setOtherAgents] = useState<Record<string, AgentStatus>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Show error with auto-dismiss
   const showError = useCallback((msg: string) => {
@@ -90,6 +99,17 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
     setTimeout(() => setNotification(null), 4000);
   }, []);
 
+  const playNotificationSound = useCallback(() => {
+    try {
+      if (!audioRef.current) {
+        audioRef.current = new Audio(
+          "data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdH2Mj4yCdHB8goqNjIJ8eH6Dh4mIhYJ/fYGEhoaFg4GAgIKEhYWEg4KBgIGCg4OEg4OCgYGBgoKDg4KCgoGBgYKCgoKCgoGBgYGCgoKCgoKBgYGBgoKCgoKCgYGBgYKCgoKCgoGBgQ=="
+        );
+      }
+      audioRef.current.play().catch(() => {});
+    } catch {}
+  }, []);
+
   // Fetch conversations from API
   const fetchConversations = useCallback(async () => {
     try {
@@ -97,14 +117,55 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
       if (!res.ok) throw new Error("Failed to fetch conversations");
       const data = await res.json();
       if (data.success) {
-        setConversations(data.conversations);
+        const list: InboxConversation[] = data.conversations;
+        const known = knownIdsRef.current;
+        const fresh = known ? list.filter((c) => c.status === "pending_handoff" && !known.has(c.id)) : [];
+        if (fresh.length > 0) {
+          playNotificationSound();
+          showNotification(`New escalation from ${fresh[0].externalUserId || "customer"}`);
+        }
+        knownIdsRef.current = new Set(list.map((c) => c.id));
+        setConversations(list);
+        setConnected(true);
       }
-    } catch (err) {
-      showError("Failed to load conversations");
+    } catch {
+      setConnected(false); // the next try is a few seconds away
     } finally {
       setLoading(false);
     }
-  }, [projectId, showError]);
+  }, [projectId, playNotificationSound, showNotification]);
+
+  const fetchThread = useCallback(async (conversationId: string) => {
+    try {
+      const res = await fetch(`/api/v1/inbox/message?conversationId=${conversationId}`);
+      const data = await res.json();
+      return data.success ? (data.messages as ThreadMessage[]) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // The open conversation in full, and what the customer adds to it
+  const openUpdatedAt = conversations.find((c) => c.id === selectedConversation)?.updatedAt;
+  useEffect(() => {
+    if (!selectedConversation) return;
+    let current = true;
+    fetchThread(selectedConversation).then((messages) => {
+      if (current && messages) setThread(messages);
+    });
+    return () => {
+      current = false;
+    };
+  }, [selectedConversation, openUpdatedAt, fetchThread]);
+
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView({ block: "nearest" });
+  }, [thread.length]);
+
+  const selectConversation = useCallback((id: string | null) => {
+    setThread([]);
+    setSelectedConversation(id);
+  }, []);
 
   // Set agent status
   const updateAgentStatus = useCallback(async (status: AgentStatus) => {
@@ -142,13 +203,13 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
             : c
         )
       );
-      setSelectedConversation(conversationId);
+      if (selectedConversation !== conversationId) selectConversation(conversationId);
     } catch {
       showError("Failed to accept conversation");
     } finally {
       setActionLoading(null);
     }
-  }, [user.id, showError]);
+  }, [user.id, selectedConversation, selectConversation, showError]);
 
   // Send a message
   const handleSendMessage = useCallback(async () => {
@@ -168,21 +229,7 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
         showError(data.error || "Failed to send message");
         return;
       }
-      // Update the conversation preview with the new message
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedConversation
-            ? {
-                ...c,
-                preview: [
-                  ...(c.preview.length >= 2 ? c.preview.slice(-1) : c.preview),
-                  { role: "human_agent", content: replyContent.trim(), timestamp: new Date().toISOString() },
-                ],
-                deliveryFailed: data.delivery && !data.delivery.success,
-              }
-            : c
-        )
-      );
+      fetchConversations(); // brings the message into the thread too
       setReplyContent("");
       if (data.delivery && !data.delivery.success) {
         showError(`Delivery failed: ${data.delivery.error || "Unknown error"}`);
@@ -192,7 +239,7 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
     } finally {
       setActionLoading(null);
     }
-  }, [selectedConversation, replyContent, showError]);
+  }, [selectedConversation, replyContent, fetchConversations, showError]);
 
   // Resolve a conversation
   const handleResolve = useCallback(async (conversationId: string) => {
@@ -210,7 +257,7 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
       }
       setConversations((prev) => prev.filter((c) => c.id !== conversationId));
       if (selectedConversation === conversationId) {
-        setSelectedConversation(null);
+        selectConversation(null);
       }
       showNotification("Conversation resolved");
     } catch {
@@ -218,7 +265,7 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
     } finally {
       setActionLoading(null);
     }
-  }, [selectedConversation, showError, showNotification]);
+  }, [selectedConversation, selectConversation, showError, showNotification]);
 
   // Retry delivery for a failed message
   const handleRetryDelivery = useCallback(async (conversationId: string) => {
@@ -229,39 +276,22 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           conversationId,
-          content: conversations.find((c) => c.id === conversationId)
-            ?.preview.slice(-1)[0]?.content || "",
+          retry: true,
         }),
       });
       const data = await res.json();
       if (res.ok && (!data.delivery || data.delivery.success)) {
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === conversationId ? { ...c, deliveryFailed: false } : c
-          )
-        );
+        fetchConversations();
         showNotification("Message re-delivered successfully");
       } else {
-        showError("Retry failed — message could not be delivered");
+        showError(`Retry failed: ${data.delivery?.error || data.error || "the message could not be delivered"}`);
       }
     } catch {
       showError("Retry failed");
     } finally {
       setActionLoading(null);
     }
-  }, [conversations, showError, showNotification]);
-
-  // Play notification sound
-  const playNotificationSound = useCallback(() => {
-    try {
-      if (!audioRef.current) {
-        audioRef.current = new Audio(
-          "data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdH2Mj4yCdHB8goqNjIJ8eH6Dh4mIhYJ/fYGEhoaFg4GAgIKEhYWEg4KBgIGCg4OEg4OCgYGBgoKDg4KCgoGBgYKCgoKCgoGBgYGCgoKCgoKBgYGBgoKCgoKCgYGBgYKCgoKCgoGBgQ=="
-        );
-      }
-      audioRef.current.play().catch(() => {});
-    } catch {}
-  }, []);
+  }, [fetchConversations, showError, showNotification]);
 
   // Pusher setup and event handling
   useEffect(() => {
@@ -270,71 +300,21 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
     // Fetch initial conversations
     fetchConversations();
 
+    const refresh = setInterval(fetchConversations, REFRESH_MS);
+
     const pusher = getPusherClient();
+    if (pusher) {
+      const projectChannel = pusher.subscribe(`private-project-${projectId}`);
+      projectChannel.bind("notification:escalation", () => fetchConversations());
+      projectChannel.bind("conversation:updated", () => fetchConversations());
 
-    // Monitor connection state
-    pusher.connection.bind("connected", () => {
-      setConnected(true);
-      // Sync state on reconnect
-      fetchConversations();
-    });
-
-    pusher.connection.bind("disconnected", () => {
-      setConnected(false);
-    });
-
-    pusher.connection.bind("error", () => {
-      setConnected(false);
-    });
-
-    // Subscribe to project channel for conversation updates
-    const projectChannel = pusher.subscribe(`private-project-${projectId}`);
-
-    projectChannel.bind("conversation:new", (data: any) => {
-      // New escalation — show notification
-      setConversations((prev) => {
-        if (prev.find((c) => c.id === data.conversationId)) return prev;
-        return [
-          {
-            id: data.conversationId,
-            externalUserId: data.externalUserId || "Unknown",
-            title: data.title || "",
-            channel: data.channel || "widget",
-            status: data.status || "pending_handoff",
-            assignedTo: null,
-            escalationReason: data.escalationReason || null,
-            elapsedSeconds: 0,
-            lastCustomerMessageAt: new Date().toISOString(),
-            preview: data.preview || [],
-            messageCount: data.messageCount || 0,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          },
-          ...prev,
-        ];
+      const presenceChannel = pusher.subscribe(`presence-inbox-${projectId}`);
+      presenceChannel.bind("agent:status_changed", (data: any) => {
+        if (data.agentId !== user.id) {
+          setOtherAgents((prev) => ({ ...prev, [data.agentId]: data.status }));
+        }
       });
-      playNotificationSound();
-      showNotification(`New escalation from ${data.externalUserId || "customer"}`);
-    });
-
-    projectChannel.bind("conversation:updated", (data: any) => {
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === data.conversationId
-            ? { ...c, status: data.status || c.status, assignedTo: data.assignedTo || c.assignedTo }
-            : c
-        ).filter((c) => c.status !== "resolved" && c.status !== "closed")
-      );
-    });
-
-    // Subscribe to presence channel for agent status
-    const presenceChannel = pusher.subscribe(`presence-inbox-${projectId}`);
-
-    presenceChannel.bind("agent:status_changed", (data: any) => {
-      if (data.agentId !== user.id) {
-        setOtherAgents((prev) => ({ ...prev, [data.agentId]: data.status }));
-      }
-    });
+    }
 
     // Elapsed time ticker — update every 30 seconds
     const ticker = setInterval(() => {
@@ -350,12 +330,12 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
 
     return () => {
       clearInterval(ticker);
-      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
-      pusher.unsubscribe(`private-project-${projectId}`);
-      pusher.unsubscribe(`presence-inbox-${projectId}`);
+      clearInterval(refresh);
+      pusher?.unsubscribe(`private-project-${projectId}`);
+      pusher?.unsubscribe(`presence-inbox-${projectId}`);
       disconnectPusher();
     };
-  }, [projectId, user.id, fetchConversations, updateAgentStatus, playNotificationSound, showNotification]);
+  }, [projectId, user.id, fetchConversations, updateAgentStatus]);
 
   const selectedConv = conversations.find((c) => c.id === selectedConversation);
 
@@ -447,7 +427,7 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
                 conversations.map((conv) => (
                   <button
                     key={conv.id}
-                    onClick={() => setSelectedConversation(conv.id)}
+                    onClick={() => conv.id !== selectedConversation && selectConversation(conv.id)}
                     className={`w-full text-left px-4 py-3 border-b border-[var(--border)] hover:bg-[var(--muted)]/50 transition ${
                       selectedConversation === conv.id ? "bg-emerald-500/5 border-l-2 border-l-emerald-500" : ""
                     }`}
@@ -545,17 +525,17 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
                   </div>
                 </div>
 
-                {/* Message preview area */}
+                {/* The conversation */}
                 <div className="flex-1 overflow-y-auto px-5 py-4">
-                  {selectedConv.preview.length === 0 ? (
+                  {thread.length === 0 ? (
                     <p className="text-sm text-[var(--muted-foreground)] text-center py-8">
-                      No messages to preview
+                      Loading messages...
                     </p>
                   ) : (
                     <div className="space-y-3">
-                      {selectedConv.preview.map((msg, i) => (
+                      {thread.map((msg) => (
                         <div
-                          key={i}
+                          key={msg.id}
                           className={`flex ${msg.role === "user" ? "justify-start" : "justify-end"}`}
                         >
                           <div
@@ -566,15 +546,16 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
                             }`}
                           >
                             <p className="text-[10px] font-medium mb-0.5 opacity-70">
-                              {msg.role === "user" ? "Customer" : msg.role === "assistant" ? "AI Agent" : "You"}
+                              {msg.role === "user" ? "Customer" : msg.role === "assistant" ? "AI Agent" : msg.role === "system" ? "System" : "Your team"}
                             </p>
-                            <p>{msg.content}</p>
+                            <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                             <p className="text-[10px] opacity-50 mt-1">
                               {new Date(msg.timestamp).toLocaleTimeString()}
                             </p>
                           </div>
                         </div>
                       ))}
+                      <div ref={threadEndRef} />
                     </div>
                   )}
 
@@ -584,7 +565,7 @@ export function LiveInbox({ projectId, user }: LiveInboxProps) {
                       <div className="flex items-center gap-2">
                         <span className="text-red-500">⚠️</span>
                         <span className="text-xs text-red-700 dark:text-red-300">
-                          Message delivery failed
+                          The last message did not arrive{selectedConv.deliveryError && `: ${selectedConv.deliveryError}`}
                         </span>
                       </div>
                       <button

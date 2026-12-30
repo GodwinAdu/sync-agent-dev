@@ -6,12 +6,32 @@ import { IKnowledgeBaseService, KnowledgeBaseService } from "./knowledge-base";
 import { HandoffEngine, IHandoffEngine, EscalationResult } from "./handoff-engine";
 import { shouldAIRespond } from "./state-machine";
 import { checkBusinessHours, shouldAutoReply } from "./business-hours";
-import { buildCustomerAgentSystemPrompt, RAGChunk } from "@/lib/agent/system-prompt";
-import { AgentOrchestrator } from "@/lib/agent/orchestrator";
-import { createAgentTools } from "@/lib/agent/tools/database";
+import { buildCustomerAgentSystemPrompt, RAGChunk, buildAttachmentInstructions, AttachmentContext } from "@/lib/agent/system-prompt";
+import { writeReply } from "./reply";
+import { customerDatabase, customerDatabaseTools, customerFilter } from "./customer-database";
 import { fireConversationDbOperation } from "@/lib/webhooks/dispatch";
 import type { CollectionSchema, DBConnector } from "@/lib/agent/connectors";
 import { IConversationFlow } from "@/lib/models/conversation-flow";
+import ActionConfiguration from "@/lib/models/action-configuration";
+import { createActionTools } from "@/lib/agent/tools/actions";
+import { loadMemoriesForPrompt } from "@/lib/agent/memory-loader";
+import { createMemoryTools } from "@/lib/agent/tools/memory";
+import { createPlanningTools } from "@/lib/agent/tools/planning";
+import { createExternalApiTools } from "@/lib/agent/tools/external-api";
+import { loadSuggestionsForPrompt } from "@/lib/agent/suggestions/loader";
+import {
+  validateAttachments,
+  extractText,
+  buildCurrentMessageContent,
+  reconstructContentFromMetadata,
+} from "@/lib/agent/attachments";
+import type {
+  RawAttachment,
+  ClassifiedAttachment,
+  MessageContent,
+  MultiPartMessage,
+  ExtractionResult,
+} from "@/lib/agent/attachments";
 
 /**
  * Result of processing a customer message through the Customer Agent pipeline.
@@ -30,6 +50,7 @@ export interface CustomerAgentResponse {
     ragSources?: { documentTitle: string; documentId: string }[];
     dbOperations?: IDbOperationLog[];
     flowSession?: FlowSession | null;
+    suggestionChips?: { text: string; priority: number }[];
   };
 }
 
@@ -38,7 +59,10 @@ export interface CustomerAgentResponse {
  */
 export interface CustomerAgentConfig {
   project: IProject;
-  connector: DBConnector;
+  /** Null when there is no database to look things up in */
+  connector: DBConnector | null;
+  /** Operations the API key allows, when the request came with one */
+  operations?: string[];
   schema: CollectionSchema[];
   knowledgeBaseService?: IKnowledgeBaseService;
   handoffEngine?: IHandoffEngine;
@@ -53,18 +77,9 @@ export interface CustomerAgentConfig {
  */
 export type AIResponseGenerator = (
   systemPrompt: string,
-  messages: { role: string; content: string }[],
+  messages: MultiPartMessage[],
   tools: Record<string, any>
-) => Promise<{ text: string; toolResults?: ToolCallResult[] }>;
-
-/**
- * Result from a tool call during AI response generation.
- */
-export interface ToolCallResult {
-  toolName: string;
-  args: Record<string, any>;
-  result: any;
-}
+) => Promise<{ text: string }>;
 
 /**
  * Determines the effective allowed operations for the customer agent.
@@ -74,8 +89,8 @@ export interface ToolCallResult {
  *
  * Requirements: 1.3, 1.4, 1.5
  */
-export function getEffectiveOperations(project: IProject): string[] {
-  const projectOps = [...project.allowedOperations];
+export function getEffectiveOperations(project: IProject, keyOperations?: string[]): string[] {
+  const projectOps = project.allowedOperations.filter((op) => !keyOperations || keyOperations.includes(op));
   const confirmWrites = project.customerAgent?.confirmWrites ?? true;
 
   if (!confirmWrites) {
@@ -186,7 +201,6 @@ export function logDbOperation(
  * - Flow Engine: handles scripted conversation flows
  * - Knowledge Base: RAG-powered document search for context
  * - System Prompt Builder: constructs the AI system prompt with persona, tone, and context
- * - Orchestrator: self-healing wrapper for tool executions
  * - DB Tools: database query and mutation tools with mandatory filters
  * - Handoff Engine: escalation detection and human agent routing
  *
@@ -194,7 +208,8 @@ export function logDbOperation(
  */
 export class CustomerAgent {
   private project: IProject;
-  private connector: DBConnector;
+  private connector: DBConnector | null;
+  private operations?: string[];
   private schema: CollectionSchema[];
   private knowledgeBaseService: IKnowledgeBaseService;
   private handoffEngine: IHandoffEngine;
@@ -205,12 +220,13 @@ export class CustomerAgent {
   constructor(config: CustomerAgentConfig) {
     this.project = config.project;
     this.connector = config.connector;
+    this.operations = config.operations;
     this.schema = config.schema;
     this.knowledgeBaseService = config.knowledgeBaseService ?? new KnowledgeBaseService();
     this.handoffEngine = config.handoffEngine ?? new HandoffEngine();
     this.channelRouter = config.channelRouter ?? new ChannelRouter();
     this.flows = config.flows ?? [];
-    this.generateAI = config.generateAIResponse ?? defaultAIResponseGenerator;
+    this.generateAI = config.generateAIResponse ?? ((system, messages, tools) => writeReply({ system, messages, tools }));
   }
 
   /**
@@ -234,8 +250,23 @@ export class CustomerAgent {
   async processMessage(
     conversation: IConversation,
     customerMessage: string,
-    isNewConversation: boolean = false
+    isNewConversation: boolean = false,
+    attachments?: RawAttachment[]
   ): Promise<CustomerAgentResponse> {
+    // Step 0: Validate attachments early
+    if (attachments && attachments.length > 0) {
+      const validationResult = validateAttachments(attachments);
+      if (!validationResult.valid) {
+        return {
+          content: validationResult.error!,
+          escalated: false,
+          autoReply: false,
+          flowActive: false,
+          metadata: {},
+        };
+      }
+    }
+
     // Step 1: Check if AI should respond (state machine guard)
     if (!shouldAIRespond(conversation)) {
       return this.buildPendingHandoffResponse(conversation);
@@ -259,6 +290,7 @@ export class CustomerAgent {
     // Step 3: Check conversation flows
     const flowResult = await this.handleFlows(conversation, customerMessage);
     if (flowResult) {
+      if (flowResult.escalated) await this.handoffEngine.escalate(conversation, "A conversation flow asked for a person", "flow");
       return flowResult;
     }
 
@@ -284,9 +316,10 @@ export class CustomerAgent {
 
     // Step 6: Generate AI response with DB tools
     try {
-      const response = await this.generateResponse(conversation, customerMessage, ragChunks);
+      const response = await this.generateResponse(conversation, customerMessage, ragChunks, attachments);
       return response;
     } catch (error) {
+      console.error("[customer-agent] no reply:", error instanceof Error ? error.message : error);
       // Step 8 (error path): Present generic error and offer escalation
       return this.buildErrorResponse();
     }
@@ -413,15 +446,15 @@ export class CustomerAgent {
     const knowledgeBaseId = this.project.customerAgent?.knowledgeBaseId;
     const projectId = this.project._id.toString();
 
-    // If no KB is configured AND no KB exists for this project, skip search
-    if (!knowledgeBaseId) {
-      // Check if a KB exists for this project (auto-created by crawler or document upload)
-      const { default: KnowledgeBase } = await import("@/lib/models/knowledge-base");
-      const kb = await KnowledgeBase.findOne({ projectId: this.project._id }).lean();
-      if (!kb || !(kb as any).documents?.length) return [];
-    }
-
     try {
+      // If no KB is configured AND no KB exists for this project, skip search
+      if (!knowledgeBaseId) {
+        // Check if a KB exists for this project (auto-created by crawler or document upload)
+        const { default: KnowledgeBase } = await import("@/lib/models/knowledge-base");
+        const kb = await KnowledgeBase.findOne({ projectId: this.project._id }).lean();
+        if (!kb || !(kb as any).documents?.length) return [];
+      }
+
       const results = await this.knowledgeBaseService.search(
         projectId,
         query,
@@ -448,7 +481,8 @@ export class CustomerAgent {
   private async generateResponse(
     conversation: IConversation,
     customerMessage: string,
-    ragChunks: RAGChunk[]
+    ragChunks: RAGChunk[],
+    attachments?: RawAttachment[]
   ): Promise<CustomerAgentResponse> {
     const persona = this.project.customerAgent?.persona ?? {
       name: "Support Agent",
@@ -459,15 +493,99 @@ export class CustomerAgent {
     };
 
     const confirmWrites = this.project.customerAgent?.confirmWrites ?? true;
-    const effectiveOps = getEffectiveOperations(this.project);
-    const filteredSchema = filterSchema(
-      this.schema,
-      this.project.allowedCollections || [],
-      this.project.blockedCollections || []
+    const effectiveOps = getEffectiveOperations(this.project, this.operations);
+    // What this customer may see of the database
+    const mandatoryFilter = customerFilter(conversation);
+    const database = customerDatabase({
+      project: this.project,
+      connector: this.connector,
+      schema: this.schema,
+      conversation,
+      operations: effectiveOps,
+    });
+
+    // Load action tool configuration for this project
+    let actionConfig: any = null;
+    let enabledActionTools: string[] = [];
+    try {
+      actionConfig = await ActionConfiguration.findOne({ projectId: this.project._id }).lean();
+      enabledActionTools = actionConfig?.tools?.filter((t: any) => t.enabled).map((t: any) => t.toolType) || [];
+    } catch {
+      // If loading action config fails, skip action tools entirely (fail-open)
+    }
+
+    // Memories and suggestions are extras: without them the customer still gets a reply
+    const optional = <T,>(load: Promise<T>, fallback: T) =>
+      load.catch((error): T => {
+        console.error("[customer-agent] replying without optional context:", error);
+        return fallback;
+      });
+
+    // Load memories for prompt injection
+    const memories = await optional(
+      loadMemoriesForPrompt(
+        this.project._id.toString(),
+        conversation.externalUserId,
+        this.project.customerAgent?.memoryTtlDays ?? 90
+      ),
+      { preferences: [], pastIssues: [] }
     );
 
-    // Build the mandatory filter for multi-tenant scoping
-    const mandatoryFilter = this.getMandatoryFilter(conversation);
+    // Load proactive suggestions for conversation start
+    const loadedSuggestions = await optional(loadSuggestionsForPrompt({
+      projectId: this.project._id.toString(),
+      externalUserId: conversation.externalUserId,
+      connector: database ?? { query: async () => ({ success: true, data: [] }) },
+    }), { suggestions: [] });
+    const suggestionTexts = loadedSuggestions.suggestions.map((s) => s.text);
+
+    // Create memory tools
+    const memoryTools = createMemoryTools({
+      projectId: this.project._id.toString(),
+      externalUserId: conversation.externalUserId,
+      ttlDays: this.project.customerAgent?.memoryTtlDays ?? 90,
+    });
+
+    // Create planning tools
+    const planningTools = createPlanningTools({ conversation });
+
+    // Process attachments if present
+    let images: ClassifiedAttachment[] = [];
+    let documentResults: ExtractionResult[] = [];
+    let attachmentContext: AttachmentContext | undefined;
+
+    if (attachments && attachments.length > 0) {
+      const validationResult = validateAttachments(attachments);
+      if (validationResult.valid && validationResult.classified) {
+        images = validationResult.classified.filter((a) => a.category === "image");
+        const documents = validationResult.classified.filter((a) => a.category === "document");
+
+        // Extract text from documents
+        documentResults = await Promise.all(
+          documents.map((doc) => extractText(doc.url, doc.type, doc.filename))
+        );
+
+        // Build attachment context for system prompt
+        attachmentContext = {
+          hasImages: images.length > 0,
+          hasDocuments: documents.length > 0,
+          imageCount: images.length,
+          documentFilenames: documents.map((d) => d.filename),
+        };
+      }
+    }
+
+    // Load external API tools for this project (before the prompt, which lists them)
+    let externalApiTools: Record<string, any> = {};
+    try {
+      externalApiTools = await createExternalApiTools({
+        projectId: this.project._id.toString(),
+        conversationId: conversation._id.toString(),
+      });
+    } catch {
+      // If loading external API tools fails, skip them (fail-open)
+    }
+    const enabledExternalApiNames = Object.keys(externalApiTools);
 
     // Build the system prompt
     const systemPrompt = buildCustomerAgentSystemPrompt({
@@ -476,31 +594,52 @@ export class CustomerAgent {
       ragChunks,
       projectName: this.project.name,
       dbType: this.project.dbType,
-      schema: filteredSchema,
-      allowedOps: effectiveOps,
+      schema: database?.schema ?? [],
+      allowedOps: database ? effectiveOps : [],
       mandatoryFilter,
       confirmWrites,
+      actionToolsEnabled: enabledActionTools.length > 0 ? enabledActionTools : undefined,
+      memories,
+      memoryToolsEnabled: Object.keys(memoryTools).length > 0,
+      planningToolsEnabled: true,
+      externalApiToolsEnabled: enabledExternalApiNames.length > 0 ? enabledExternalApiNames : undefined,
+      suggestions: suggestionTexts.length > 0 ? suggestionTexts : undefined,
+      attachmentContext,
     });
 
-    // Create DB tools with the orchestrator wrapper
-    const dbTools = createAgentTools(
-      this.connector,
-      filteredSchema,
-      effectiveOps,
-      this.project.allowedCollections || [],
-      this.project.blockedCollections || [],
-      mandatoryFilter
-    );
+    // Create DB tools: writes wait for the customer to confirm
+    const dbTools = customerDatabaseTools(database, this.project._id.toString(), conversation._id.toString());
 
     // Wrap tools with operation logging
     const dbOperations: IDbOperationLog[] = [];
     const instrumentedTools = this.instrumentTools(dbTools, conversation, dbOperations);
 
+    // Create action tools if configured
+    let allTools: Record<string, any> = { ...instrumentedTools };
+    if (actionConfig && enabledActionTools.length > 0) {
+      const actionTools = createActionTools({
+        projectId: this.project._id.toString(),
+        conversationId: conversation._id.toString(),
+        conversation,
+        config: actionConfig as any,
+      });
+      allTools = { ...allTools, ...actionTools };
+    }
+
+    // Merge memory tools into allTools
+    allTools = { ...allTools, ...memoryTools };
+
+    // Merge planning tools into allTools
+    allTools = { ...allTools, ...planningTools };
+
+    // Merge external API tools into allTools
+    allTools = { ...allTools, ...externalApiTools };
+
     // Build conversation history for the AI
-    const messages = this.buildMessageHistory(conversation, customerMessage);
+    const messages = this.buildMessageHistory(conversation, customerMessage, images, documentResults);
 
     // Generate AI response
-    const aiResult = await this.generateAI(systemPrompt, messages, instrumentedTools);
+    const aiResult = await this.generateAI(systemPrompt, messages, allTools);
 
     // Fire webhook for any DB operations that occurred
     for (const op of dbOperations) {
@@ -526,6 +665,9 @@ export class CustomerAgent {
       metadata: {
         ragSources,
         dbOperations: dbOperations.length > 0 ? dbOperations : undefined,
+        suggestionChips: loadedSuggestions.suggestions.length > 0
+          ? loadedSuggestions.suggestions.map((s) => ({ text: s.text, priority: s.priority }))
+          : undefined,
       },
     };
   }
@@ -622,43 +764,33 @@ export class CustomerAgent {
   }
 
   /**
-   * Get the mandatory filter for multi-tenant data scoping.
-   * Uses the conversation's externalUserId to scope queries to the customer's data.
-   *
-   * Requirements: 1.2
-   */
-  private getMandatoryFilter(conversation: IConversation): Record<string, any> {
-    const filter: Record<string, any> = {};
-
-    // If the conversation has an external user ID, use it as a tenant filter
-    if (conversation.externalUserId) {
-      filter.userId = conversation.externalUserId;
-    }
-
-    // Merge with any project-level mandatory filter from metadata
-    const projectFilter = conversation.metadata?.mandatoryFilter;
-    if (projectFilter && typeof projectFilter === "object") {
-      Object.assign(filter, projectFilter);
-    }
-
-    return filter;
-  }
-
-  /**
    * Build the message history for the AI from the conversation.
    * Converts IConversationMessage[] to the format expected by the AI.
    */
   private buildMessageHistory(
     conversation: IConversation,
-    currentMessage: string
-  ): { role: string; content: string }[] {
-    const messages: { role: string; content: string }[] = [];
+    currentMessage: string,
+    images: ClassifiedAttachment[] = [],
+    documentResults: ExtractionResult[] = []
+  ): MultiPartMessage[] {
+    const messages: MultiPartMessage[] = [];
 
     // Include recent conversation history (last 20 messages max)
     const recentMessages = conversation.messages.slice(-20);
+    // The current message is usually saved already, and is added below with its attachments
+    const saved = recentMessages.findLastIndex((m) => m.role === "user");
+    if (saved >= 0 && recentMessages[saved].content === currentMessage) recentMessages.splice(saved, 1);
     for (const msg of recentMessages) {
       if (msg.role === "user") {
-        messages.push({ role: "user", content: msg.content });
+        // Reconstruct multi-part content if historical message has attachments
+        if (msg.attachments && msg.attachments.length > 0) {
+          messages.push({
+            role: "user",
+            content: reconstructContentFromMetadata(msg.content, msg.attachments),
+          });
+        } else {
+          messages.push({ role: "user", content: msg.content });
+        }
       } else if (msg.role === "assistant") {
         messages.push({ role: "assistant", content: msg.content });
       } else if (msg.role === "human_agent") {
@@ -667,8 +799,9 @@ export class CustomerAgent {
       // Skip system messages in the AI context
     }
 
-    // Add the current message
-    messages.push({ role: "user", content: currentMessage });
+    // Add the current message (with attachments if present)
+    const currentContent = buildCurrentMessageContent(currentMessage, images, documentResults);
+    messages.push({ role: "user", content: currentContent });
 
     return messages;
   }
@@ -743,34 +876,6 @@ export class CustomerAgent {
       "I'm sorry, I couldn't find an answer to your question. Let me connect you with a human agent."
     );
   }
-}
-
-/**
- * Default AI response generator using OpenAI via the Vercel AI SDK.
- * This is the production implementation; tests can inject a mock.
- */
-async function defaultAIResponseGenerator(
-  systemPrompt: string,
-  messages: { role: string; content: string }[],
-  tools: Record<string, any>
-): Promise<{ text: string; toolResults?: ToolCallResult[] }> {
-  const { generateText } = await import("ai");
-  const { openai } = await import("@ai-sdk/openai");
-
-  const result = await generateText({
-    model: openai("gpt-4o-mini"),
-    system: systemPrompt,
-    messages: messages.map((m) => ({
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    })),
-    tools,
-    maxOutputTokens: 4096,
-    temperature: 0.3,
-    maxSteps: 10,
-  } as any);
-
-  return { text: result.text };
 }
 
 /**

@@ -1,9 +1,10 @@
-import { NextRequest } from "next/server";
-import crypto from "crypto";
+import { after, NextRequest } from "next/server";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
 import { processChannelMessage } from "@/lib/agent/customer/channel-pipeline";
+import { signedBy, validEmailSignature } from "@/lib/agent/customer/webhook-signatures";
+import { parseJson } from "@/lib/net/parse-json";
 
 /**
  * Inbound email webhook handler.
@@ -22,15 +23,16 @@ export async function POST(request: NextRequest) {
   const timestamp = request.headers.get("x-webhook-timestamp") || "";
 
   // Validate webhook signature
-  if (!verifyEmailWebhookSignature(body, signature, timestamp)) {
+  if (!signedBy([process.env.EMAIL_WEBHOOK_SECRET], (secret) => validEmailSignature(secret, body, timestamp, signature))) {
     return Response.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  const payload = JSON.parse(body);
+  const payload = parseJson(body);
 
-  // Extract the recipient address to identify the project
-  const toAddress = extractInboundAddress(payload);
-  if (!toAddress) {
+  if (isAutomatic(payload)) return Response.json({ received: true });
+
+  const recipients = inboundAddresses(payload);
+  if (recipients.length === 0) {
     return Response.json({ error: "Missing recipient address" }, { status: 400 });
   }
 
@@ -43,7 +45,7 @@ export async function POST(request: NextRequest) {
       $elemMatch: {
         type: "email",
         status: "connected",
-        "credentials.inboundAddress": toAddress,
+        "credentials.inboundAddress": { $in: recipients },
       },
     },
   });
@@ -56,82 +58,24 @@ export async function POST(request: NextRequest) {
   const router = new ChannelRouter();
   const message = router.normalize("email", payload);
 
-  // Process through Customer Agent pipeline (includes sentiment analysis,
-  // escalation detection, AI response, and outbound delivery)
-  processChannelMessage(project, message, router).catch((err) => {
-    console.error("[Email Channel] Pipeline error:", err.message);
-  });
+  // The provider waits for this response, so the answer is written afterwards
+  after(() =>
+    processChannelMessage(project, message).catch((err) => console.error("[Email Channel] No answer:", err.message))
+  );
 
   return Response.json({ received: true });
 }
 
-/**
- * Extract the inbound email address from the payload.
- * Supports multiple email provider payload formats.
- */
-function extractInboundAddress(payload: any): string | null {
-  // Direct "to" field
-  if (payload.to) {
-    // Could be "Name <email>" format or just "email"
-    const match = payload.to.match(/<([^>]+)>/) || [null, payload.to];
-    return match[1] || payload.to;
-  }
-
-  // Envelope recipient
-  if (payload.envelope?.to) {
-    const recipients = Array.isArray(payload.envelope.to)
-      ? payload.envelope.to
-      : [payload.envelope.to];
-    // Find the inbound.syncagent.io address
-    return recipients.find((r: string) => r.includes("inbound.syncagent.io")) || recipients[0];
-  }
-
-  // Recipient field (some providers)
-  if (payload.recipient) {
-    return payload.recipient;
-  }
-
-  return null;
+/** Every address the mail was sent to, in the formats of the usual providers. */
+function inboundAddresses(payload: any): string[] {
+  const found = [payload?.to, payload?.envelope?.to, payload?.recipient].flat().filter((v) => typeof v === "string");
+  return found.flatMap((text: string) => text.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) ?? []).map((a: string) => a.toLowerCase());
 }
 
-/**
- * Verify the email webhook signature using HMAC-SHA256.
- * The signature is computed over the timestamp + body.
- */
-function verifyEmailWebhookSignature(
-  body: string,
-  signature: string,
-  timestamp: string
-): boolean {
-  const webhookSecret = process.env.EMAIL_WEBHOOK_SECRET;
-  if (!webhookSecret) {
-    // If no secret is configured, skip verification (development mode)
-    return true;
-  }
-
-  if (!signature || !timestamp) {
-    return false;
-  }
-
-  // Reject requests older than 5 minutes to prevent replay attacks
-  const timestampMs = parseInt(timestamp, 10) * 1000;
-  const now = Date.now();
-  if (Math.abs(now - timestampMs) > 5 * 60 * 1000) {
-    return false;
-  }
-
-  const signedPayload = `${timestamp}.${body}`;
-  const expectedSignature = crypto
-    .createHmac("sha256", webhookSecret)
-    .update(signedPayload)
-    .digest("hex");
-
-  try {
-    return crypto.timingSafeEqual(
-      Buffer.from(signature),
-      Buffer.from(expectedSignature)
-    );
-  } catch {
-    return false;
-  }
+/** Bounces and out-of-office notes. Answering them could start two programs writing to each other forever. */
+function isAutomatic(payload: any): boolean {
+  const sender = String(payload?.from || payload?.sender || payload?.fromEmail || "");
+  if (!sender || /(^|<|\s)(mailer-daemon|postmaster|no-?reply|do-?not-?reply)@/i.test(sender)) return true;
+  const headers = typeof payload?.headers === "string" ? payload.headers : JSON.stringify(payload?.headers ?? "");
+  return /auto-submitted["\s:,]+(?!no\b)[a-z]/i.test(headers) || /precedence["\s:,]+(bulk|junk|list|auto_reply)/i.test(headers);
 }

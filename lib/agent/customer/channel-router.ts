@@ -1,12 +1,15 @@
 import Conversation, { IConversation, IConversationMessage } from "@/lib/models/conversation";
 import { fireConversationCreated } from "@/lib/webhooks/dispatch";
+import { decryptSecret } from "@/lib/crypto/secrets";
+import { channelSenders, type OutboundChannel } from "./channel-senders";
+import { channelCredentials } from "./webhook-signatures";
 
 /**
  * Normalized channel message — the unified format for all inbound messages
  * regardless of originating channel.
  */
 export interface ChannelMessage {
-  channel: "whatsapp" | "email" | "sms" | "slack" | "discord";
+  channel: OutboundChannel;
   senderId: string;
   content: string;
   timestamp: Date;
@@ -20,11 +23,13 @@ export interface ChannelMessage {
 export interface DeliveryResult {
   success: boolean;
   error?: string;
+  /** Trying again won't help. */
+  permanent?: boolean;
 }
 
 /**
  * Interface for channel-specific delivery adapters.
- * Each channel (WhatsApp, Email, SMS, Slack, Discord) implements this
+ * Each channel (WhatsApp, Email, SMS, Slack) implements this
  * to handle outbound message delivery.
  */
 export interface IChannelAdapter {
@@ -36,7 +41,7 @@ export interface IChannelAdapter {
  */
 export interface IChannelRouter {
   normalize(channel: string, rawPayload: any): ChannelMessage;
-  routeInbound(projectId: string, message: ChannelMessage): Promise<IConversation>;
+  routeInbound(projectId: string, message: ChannelMessage): Promise<IConversation | null>;
   deliverOutbound(conversation: IConversation, content: string): Promise<DeliveryResult>;
   retryDelivery(conversation: IConversation, content: string, attempt: number): Promise<DeliveryResult>;
 }
@@ -44,7 +49,7 @@ export interface IChannelRouter {
 /**
  * Supported channel types for validation.
  */
-const SUPPORTED_CHANNELS = ["whatsapp", "email", "sms", "slack", "discord"] as const;
+const SUPPORTED_CHANNELS = ["whatsapp", "email", "sms", "slack"] as const;
 type SupportedChannel = (typeof SUPPORTED_CHANNELS)[number];
 
 /**
@@ -59,7 +64,7 @@ const MAX_RETRY_ATTEMPTS = 3;
  * Channel Router — unified ingestion layer for all communication channels.
  *
  * Normalizes inbound messages from external channels (WhatsApp, Email, SMS,
- * Slack, Discord) into the Conversation message format, routes them to the
+ * Slack) into the Conversation message format, routes them to the
  * correct conversation (create-or-append), and handles outbound delivery
  * with retry logic.
  */
@@ -75,6 +80,22 @@ export class ChannelRouter implements IChannelRouter {
         }
       }
     }
+  }
+
+  /** A router that sends through the project's connected channels. */
+  static forProject(project: any): ChannelRouter {
+    const router = new ChannelRouter();
+    for (const channel of SUPPORTED_CHANNELS) {
+      const saved = Object.entries(channelCredentials(project, channel));
+      if (saved.length === 0) continue;
+      router.registerAdapter(channel, {
+        send: (to, content, metadata) => {
+          const credentials = Object.fromEntries(saved.map(([name, value]) => [name, decryptSecret(value)]));
+          return channelSenders[channel].send(credentials, to, content, metadata);
+        },
+      });
+    }
+    return router;
   }
 
   /**
@@ -107,8 +128,6 @@ export class ChannelRouter implements IChannelRouter {
         return this.normalizeSms(rawPayload);
       case "slack":
         return this.normalizeSlack(rawPayload);
-      case "discord":
-        return this.normalizeDiscord(rawPayload);
     }
   }
 
@@ -123,15 +142,22 @@ export class ChannelRouter implements IChannelRouter {
    *
    * @param projectId - The project ID to scope the conversation lookup
    * @param message - The normalized inbound message
-   * @returns The conversation (existing or newly created)
+   * @returns The conversation (existing or newly created), or null when the
+   *   provider sent a message again that was already handled
    */
-  async routeInbound(projectId: string, message: ChannelMessage): Promise<IConversation> {
+  async routeInbound(projectId: string, message: ChannelMessage): Promise<IConversation | null> {
+    const externalId: string | undefined = message.metadata.messageId || undefined;
+    if (externalId && (await Conversation.exists({ projectId, externalUserId: message.senderId, "messages.externalId": externalId }))) {
+      return null;
+    }
+
     // Build the conversation message from the normalized channel message
     const conversationMessage: IConversationMessage = {
       role: "user",
       content: message.content,
       timestamp: message.timestamp,
       channel: message.channel,
+      ...(externalId && { externalId }),
     };
 
     // Add attachment info to the message if present
@@ -147,6 +173,8 @@ export class ChannelRouter implements IChannelRouter {
     const existingConversation = await Conversation.findOne({
       projectId,
       externalUserId: message.senderId,
+      // Someone in the web chat can call themselves anything, a phone number too
+      channel: message.channel,
       status: { $in: ["open", "pending_handoff", "human_assigned"] },
     })
       .sort({ updatedAt: -1 })
@@ -232,6 +260,24 @@ export class ChannelRouter implements IChannelRouter {
         error: err.message || "Unknown delivery error",
       };
     }
+  }
+
+  /** Deliver a message, trying again when the provider can't be reached, and remember how it went. */
+  async deliver(conversation: IConversation, content: string): Promise<DeliveryResult> {
+    let result = await this.deliverOutbound(conversation, content);
+    for (let attempt = 1; !result.success && !result.permanent && attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
+      result = await this.retryDelivery(conversation, content, attempt);
+    }
+    await this.recordDelivery(conversation, result);
+    return result;
+  }
+
+  /** Save the outcome, so the inbox can show a message that didn't arrive. */
+  async recordDelivery(conversation: IConversation, result: DeliveryResult): Promise<void> {
+    if (!result.success) return this.markDeliveryFailed(conversation, result.error || "Delivery failed");
+    conversation.deliveryStatus = "ok";
+    conversation.deliveryError = null;
+    await conversation.save();
   }
 
   /**
@@ -347,11 +393,13 @@ export class ChannelRouter implements IChannelRouter {
         url: mediaObj?.id || mediaObj?.link || "",
       });
       content = `[Attachment: ${message.type}]`;
-      if (message.caption) {
-        content = `${message.caption}\n${content}`;
+      const caption = mediaObj?.caption || message.caption;
+      if (caption) {
+        content = `${caption}\n${content}`;
       }
     } else {
-      content = message?.text?.body || rawPayload.text || rawPayload.content || "";
+      const chosen = message?.interactive?.button_reply || message?.interactive?.list_reply;
+      content = message?.text?.body || message?.button?.text || chosen?.title || rawPayload.text || rawPayload.content || "";
     }
 
     return {
@@ -372,7 +420,10 @@ export class ChannelRouter implements IChannelRouter {
    * Normalize an inbound email webhook payload.
    */
   private normalizeEmail(rawPayload: any): ChannelMessage {
-    const senderId = rawPayload.from || rawPayload.sender || rawPayload.fromEmail || "";
+    // "Ama Mensah <ama@example.com>": the address alone tells who it is
+    const from = String(rawPayload.from || rawPayload.sender || rawPayload.fromEmail || "");
+    const [, name, address] = from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/) ?? [, "", from];
+    const senderId = (address ?? "").trim().toLowerCase();
     const timestamp = rawPayload.timestamp
       ? new Date(rawPayload.timestamp)
       : rawPayload.date
@@ -403,6 +454,7 @@ export class ChannelRouter implements IChannelRouter {
         threadId: rawPayload.threadId || rawPayload.inReplyTo,
         messageId: rawPayload.messageId,
         cc: rawPayload.cc,
+        ...(name && { contactName: name }),
       },
       attachments: attachments.length > 0 ? attachments : undefined,
     };
@@ -435,7 +487,7 @@ export class ChannelRouter implements IChannelRouter {
       content: content || "[Empty message]",
       timestamp,
       metadata: {
-        messageSid: rawPayload.MessageSid || rawPayload.SmsSid,
+        messageId: rawPayload.MessageSid || rawPayload.SmsSid,
         accountSid: rawPayload.AccountSid,
         toNumber: rawPayload.To || rawPayload.to,
       },
@@ -474,47 +526,10 @@ export class ChannelRouter implements IChannelRouter {
       timestamp,
       metadata: {
         channelId: event.channel || rawPayload.channel,
+        messageId: event.ts,
         threadTs: event.thread_ts,
         teamId: rawPayload.team_id || rawPayload.team,
         eventType: event.type,
-      },
-      attachments: attachments.length > 0 ? attachments : undefined,
-    };
-  }
-
-  /**
-   * Normalize a Discord webhook payload.
-   */
-  private normalizeDiscord(rawPayload: any): ChannelMessage {
-    const senderId = rawPayload.author?.id || rawPayload.userId || rawPayload.user_id || "";
-    const timestamp = rawPayload.timestamp
-      ? new Date(rawPayload.timestamp)
-      : new Date();
-
-    let content = rawPayload.content || "";
-    const attachments: { type: string; url: string }[] = [];
-
-    // Handle Discord attachments
-    if (rawPayload.attachments && Array.isArray(rawPayload.attachments)) {
-      for (const att of rawPayload.attachments) {
-        attachments.push({
-          type: att.content_type || "file",
-          url: att.url || att.proxy_url || "",
-        });
-        content += `\n[Attachment: ${att.filename || att.content_type || "file"}]`;
-      }
-    }
-
-    return {
-      channel: "discord",
-      senderId,
-      content: content || "[Empty message]",
-      timestamp,
-      metadata: {
-        channelId: rawPayload.channel_id,
-        guildId: rawPayload.guild_id,
-        messageId: rawPayload.id,
-        username: rawPayload.author?.username,
       },
       attachments: attachments.length > 0 ? attachments : undefined,
     };

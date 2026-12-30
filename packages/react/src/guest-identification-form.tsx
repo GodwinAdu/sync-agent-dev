@@ -26,9 +26,9 @@ export function GuestIdentificationForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [focused, setFocused] = useState<string | null>(null);
 
-  const title = config?.title ?? "Welcome 👋";
-  const subtitle = config?.subtitle ?? "Tell us a bit about yourself to get started";
-  const submitButtonText = config?.submitButtonText ?? "Start Conversation";
+  const title = config?.title ?? "Welcome";
+  const subtitle = config?.subtitle ?? "Please introduce yourself to get started";
+  const submitButtonText = config?.submitButtonText ?? "Start Chat";
   const namePlaceholder = config?.namePlaceholder ?? "Your name";
   const emailPlaceholder = config?.emailPlaceholder ?? "your@email.com";
   const phonePlaceholder = config?.phonePlaceholder ?? "Phone number (optional)";
@@ -102,7 +102,7 @@ export function GuestIdentificationForm({
     background: "linear-gradient(135deg, #6366f1, #4f46e5)",
     boxShadow: "0 4px 14px rgba(99, 102, 241, 0.35), 0 1px 3px rgba(0,0,0,0.08)",
     transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
-    outline: "none", marginTop: "4px",
+    marginTop: "4px",
   };
 
   return (

@@ -314,7 +314,7 @@ describe("KnowledgeBaseService", () => {
       ];
       (KBChunk.aggregate as any).mockResolvedValue(mockResults);
 
-      const results = await service.search("project1", "How do I reset my password?");
+      const results = await service.search("65f000000000000000000001", "How do I reset my password?");
 
       expect(mockEmbedding.generateEmbedding).toHaveBeenCalledWith(
         "How do I reset my password?"
@@ -333,7 +333,7 @@ describe("KnowledgeBaseService", () => {
       const KBChunk = (await import("@/lib/models/kb-chunk")).default;
       (KBChunk.aggregate as any).mockResolvedValue([]);
 
-      await service.search("project1", "test query");
+      await service.search("65f000000000000000000001", "test query");
 
       const aggregateCall = (KBChunk.aggregate as any).mock.calls[0][0];
       expect(aggregateCall[0].$vectorSearch.limit).toBe(5);
@@ -343,7 +343,7 @@ describe("KnowledgeBaseService", () => {
       const KBChunk = (await import("@/lib/models/kb-chunk")).default;
       (KBChunk.aggregate as any).mockResolvedValue([]);
 
-      await service.search("project1", "test query", 3);
+      await service.search("65f000000000000000000001", "test query", 3);
 
       const aggregateCall = (KBChunk.aggregate as any).mock.calls[0][0];
       expect(aggregateCall[0].$vectorSearch.limit).toBe(3);

@@ -5,7 +5,7 @@ import { getProjectAnalytics } from "@/lib/actions/analytics.action";
 
 interface DailyData { date: string; count: number; errors: number; avgLatency: number }
 interface ErrorEntry { id: string; timestamp: string; status: number; latencyMs: number; error: string | null; toolsUsed: string[] }
-interface Summary { totalRequests: number; totalErrors: number; avgLatency: number; requestsThisMonth: number; monthlyLimit: number | null; plan: string }
+interface Summary { totalRequests: number; totalErrors: number; avgLatency: number; requestsThisMonth: number }
 
 interface CustomerAnalytics {
   resolutionRate: number;
@@ -85,7 +85,6 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
   if (!summary) return <p className="text-sm text-[var(--muted-foreground)] py-6 text-center">No data yet.</p>;
 
   const maxCount = Math.max(...daily.map((d) => d.count), 1);
-  const usagePct = summary.monthlyLimit ? Math.min((summary.requestsThisMonth / summary.monthlyLimit) * 100, 100) : 0;
 
   return (
     <div className="space-y-4">
@@ -95,7 +94,7 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
           { label: "Requests (30d)", value: summary.totalRequests.toLocaleString() },
           { label: "Errors (30d)", value: summary.totalErrors.toLocaleString() },
           { label: "Avg Latency", value: `${summary.avgLatency}ms` },
-          { label: "This Month", value: summary.monthlyLimit ? `${summary.requestsThisMonth} / ${summary.monthlyLimit.toLocaleString()}` : `${summary.requestsThisMonth}` },
+          { label: "This Month", value: summary.requestsThisMonth.toLocaleString() },
         ].map((c) => (
           <div key={c.label} className="p-3 bg-[var(--background)] border border-[var(--border)] rounded-lg">
             <p className="text-xs text-[var(--muted-foreground)]">{c.label}</p>
@@ -124,22 +123,6 @@ export function AnalyticsPanel({ projectId }: { projectId: string }) {
           >
             ⬇ Export CSV
           </button>
-        </div>
-      )}
-
-      {/* Usage bar */}
-      {summary.monthlyLimit && (
-        <div>
-          <div className="flex justify-between text-xs text-[var(--muted-foreground)] mb-1">
-            <span>Monthly usage</span>
-            <span>{Math.round(usagePct)}%</span>
-          </div>
-          <div className="h-2 bg-[var(--muted)] rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${usagePct >= 90 ? "bg-red-500" : usagePct >= 70 ? "bg-amber-500" : "bg-emerald-500"}`}
-              style={{ width: `${usagePct}%` }}
-            />
-          </div>
         </div>
       )}
 

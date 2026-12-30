@@ -1,0 +1,12 @@
+# The database SyncAgent keeps its own projects and keys in. Only this computer can reach it.
+services:
+  mongodb:
+    image: mongo:8
+    ports: ["127.0.0.1:27018:27017"]
+    volumes: ["data:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 2s
+      retries: 30
+volumes:
+  data:

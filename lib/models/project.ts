@@ -45,6 +45,7 @@ export interface IProjectCustomerAgent {
   channels: IChannelConfig[];
   confirmWrites: boolean;
   knowledgeBaseId: mongoose.Types.ObjectId | null;
+  memoryTtlDays: number;
 }
 
 export interface IProject extends Document {
@@ -55,9 +56,9 @@ export interface IProject extends Document {
   allowedCollections: string[];
   blockedCollections: string[];
   schemaCache: Record<string, any>;
+  /** Hash of the database the cached schema belongs to */
+  schemaCacheKey: string | null;
   schemaCachedAt: Date | null;
-  /** AI model to use for this project. Enterprise plans can choose. */
-  aiModel: string;
   apiKeys: {
     key: string;
     prefix: string;
@@ -68,15 +69,10 @@ export interface IProject extends Document {
     lastUsedAt: Date | null;
   }[];
   members: IProjectMember[];
-  paystackCustomerCode: string | null;
-  subscriptionCode: string | null;
-  subscriptionEmailToken: string | null;
-  subscriptionStatus: "active" | "cancelled" | "none";
   usage: {
     requestsThisMonth: number;
     periodStart: Date;
   };
-  plan: "free" | "starter" | "pro" | "enterprise";
   /** Whether to send weekly usage digest emails */
   weeklyDigest: boolean;
   isActive: boolean;
@@ -99,8 +95,8 @@ const ProjectSchema = new Schema<IProject>(
     allowedCollections: { type: [String], default: [] },
     blockedCollections: { type: [String], default: [] },
     schemaCache: { type: Schema.Types.Mixed, default: {} },
+    schemaCacheKey: { type: String, default: null },
     schemaCachedAt: { type: Date, default: null },
-    aiModel: { type: String, default: "gpt-4o-mini" },
     apiKeys: [
       {
         key: String,
@@ -118,15 +114,10 @@ const ProjectSchema = new Schema<IProject>(
         joinedAt: { type: Date, default: Date.now },
       },
     ],
-    paystackCustomerCode: { type: String, default: null },
-    subscriptionCode: { type: String, default: null },
-    subscriptionEmailToken: { type: String, default: null },
-    subscriptionStatus: { type: String, enum: ["active", "cancelled", "none"], default: "none" },
     usage: {
       requestsThisMonth: { type: Number, default: 0 },
       periodStart: { type: Date, default: Date.now },
     },
-    plan: { type: String, enum: ["free", "starter", "pro", "enterprise"], default: "free" },
     weeklyDigest: { type: Boolean, default: true },
     isActive: { type: Boolean, default: true },
     customerAgent: {
@@ -196,6 +187,7 @@ const ProjectSchema = new Schema<IProject>(
       ],
       confirmWrites: { type: Boolean, default: true },
       knowledgeBaseId: { type: Schema.Types.ObjectId, ref: "KnowledgeBase", default: null },
+      memoryTtlDays: { type: Number, default: 90, min: 1, max: 365 },
     },
   },
   { timestamps: true }

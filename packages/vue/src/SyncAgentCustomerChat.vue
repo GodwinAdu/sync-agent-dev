@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted, nextTick } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
 import {
   SyncAgentClient,
   computeTheme,
@@ -11,13 +11,19 @@ import {
   type Message,
 } from "@syncagent/js";
 import { useCustomerChat } from "./customer-chat";
-import { usePusherMessages, type PusherMessage } from "./use-pusher-messages";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 export interface SyncAgentCustomerChatProps {
+  /**
+   * The path where your server mounts createSyncAgentHandler() from @syncagent/server,
+   * for example "/api/syncagent". The API key and connection string stay on your server.
+   */
+  endpoint?: string;
   config?: SyncAgentConfig;
+  /** Everyone who opens the page can read this: prefer `endpoint`. */
   apiKey?: string;
+  /** Everyone who opens the page can read this: use `endpoint`. */
   connectionString?: string;
   externalUserId?: string;
   mode?: "floating" | "inline";
@@ -31,7 +37,9 @@ export interface SyncAgentCustomerChatProps {
   darkMode?: boolean;
   className?: string;
   guestForm?: GuestFormConfig;
+  /** @deprecated Not needed any more: your team's messages arrive without Pusher. */
   pusherKey?: string;
+  /** @deprecated Not needed any more. */
   pusherCluster?: string;
   metadata?: Record<string, any>;
 }
@@ -61,30 +69,32 @@ function resolveConfig(): SyncAgentConfig {
     return props.config;
   }
 
+  if (props.endpoint) {
+    return { endpoint: props.endpoint, customerMode: true, externalUserId: props.externalUserId };
+  }
+
   if (props.apiKey !== undefined || props.connectionString !== undefined) {
     if (!props.apiKey || props.apiKey.trim() === "") {
       throw new Error(
         "SyncAgentCustomerChat: apiKey is required and cannot be empty"
       );
     }
-    if (!props.connectionString || props.connectionString.trim() === "") {
-      throw new Error(
-        "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-      );
-    }
 
     return {
       apiKey: props.apiKey,
-      connectionString: props.connectionString,
+      connectionString: props.connectionString || undefined,
       customerMode: true,
       externalUserId: props.externalUserId,
     };
   }
 
   throw new Error(
-    "SyncAgentCustomerChat: Either provide a `config` prop or both `apiKey` and `connectionString` props"
+    "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`"
   );
 }
+
+// Double quotes can't be used inside the template's attributes
+const FONT_FAMILY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 
 const resolvedConfig = resolveConfig();
 const client = new SyncAgentClient(resolvedConfig);
@@ -146,7 +156,7 @@ const {
   },
 });
 
-// ─── Pusher Real-Time Integration ─────────────────────────────────────────────
+// ─── Shown Messages ───────────────────────────────────────────────────────────
 
 interface DisplayMessage {
   id: string;
@@ -155,48 +165,6 @@ interface DisplayMessage {
   timestamp: Date;
   systemType?: "escalation" | "resolution" | "info";
 }
-
-const pusherMessages = ref<DisplayMessage[]>([]);
-const pusherConnected = ref(false);
-
-const existingMessageIds = computed(() => {
-  const ids = new Set<string>();
-  messages.value.forEach((_msg: Message, idx: number) => ids.add(`msg-${idx}`));
-  pusherMessages.value.forEach((msg: DisplayMessage) => ids.add(msg.id));
-  return ids;
-});
-
-const pusherEnabled = computed(() => isEscalated.value && !!props.pusherKey);
-
-const { isConnected: pusherIsConnected, disconnect: disconnectPusher } =
-  usePusherMessages({
-    enabled: pusherEnabled,
-    pusherKey: props.pusherKey || "",
-    pusherCluster: props.pusherCluster || "us2",
-    conversationId,
-    existingMessageIds,
-    onMessage: (message: PusherMessage) => {
-      const displayMsg: DisplayMessage = {
-        id: message.id,
-        role: "assistant",
-        content: message.content,
-        timestamp: message.timestamp
-          ? new Date(message.timestamp)
-          : new Date(),
-      };
-      pusherMessages.value = [...pusherMessages.value, displayMsg];
-    },
-    onConnectionChange: (connected: boolean) => {
-      pusherConnected.value = connected;
-    },
-  });
-
-watch(isResolved, (resolved) => {
-  if (resolved) {
-    disconnectPusher();
-    pusherMessages.value = [];
-  }
-});
 
 // ─── Effective Welcome Message ────────────────────────────────────────────────
 
@@ -215,8 +183,6 @@ const displayMessages = computed<DisplayMessage[]>(() => {
       timestamp: new Date(),
     })
   );
-
-  msgs.push(...pusherMessages.value);
 
   if (error.value) {
     msgs.push({
@@ -388,10 +354,6 @@ const handleStarKeydown = handleRatingKeydown;
 const canSend = computed(() => messageInput.value.trim().length > 0 && !isLoading.value);
 
 // ─── Cleanup ──────────────────────────────────────────────────────────────────
-
-onUnmounted(() => {
-  disconnectPusher();
-});
 </script>
 
 <template>
@@ -410,7 +372,7 @@ onUnmounted(() => {
       border: `1px solid ${theme.border}`,
       overflow: 'hidden',
       background: theme.background,
-      fontFamily: '-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif',
+      fontFamily: FONT_FAMILY,
       '--syncagent-focus-color': theme.accent,
     }"
     role="region"
@@ -787,7 +749,7 @@ onUnmounted(() => {
         overflow: 'hidden',
         background: theme.background,
         zIndex: 9998,
-        fontFamily: '-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif',
+        fontFamily: FONT_FAMILY,
         '--syncagent-focus-color': theme.accent,
       }"
       role="region"

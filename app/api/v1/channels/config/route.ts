@@ -1,3 +1,4 @@
+import { encryptCredentials } from "@/lib/crypto/secrets";
 import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { connectPlatformDB } from "@/lib/db/platform";
@@ -81,6 +82,8 @@ export async function GET(request: NextRequest) {
     // Only return credential keys, not values (for security)
     credentialKeys: Object.keys(ch.credentials || {}),
     hasCredentials: Object.keys(ch.credentials || {}).length > 0,
+    // Where customers write to, which may have been made up here
+    inboundAddress: ch.credentials?.inboundAddress,
   }));
 
   return Response.json(
@@ -101,7 +104,7 @@ export async function GET(request: NextRequest) {
  *
  * Body:
  *   - projectId (required): The project ID
- *   - channelType (required): "whatsapp" | "email" | "sms" | "slack" | "discord"
+ *   - channelType (required): "whatsapp" | "email" | "sms" | "slack"
  *   - credentials (required): Channel-specific credential object
  *
  * Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.8
@@ -126,7 +129,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const validTypes = ["whatsapp", "email", "sms", "slack", "discord"];
+  const validTypes = ["whatsapp", "email", "sms", "slack"];
   if (!validTypes.includes(channelType)) {
     return Response.json(
       { error: `channelType must be one of: ${validTypes.join(", ")}` },
@@ -156,6 +159,7 @@ export async function POST(request: NextRequest) {
   // Validate and activate using the Channel Manager
   const channelManager = new ChannelManager();
   const updatedConfig = await channelManager.validateAndActivate(channelConfig);
+  updatedConfig.credentials = encryptCredentials(updatedConfig.credentials);
 
   // Update the project's channels array
   const existingChannels: IChannelConfig[] = project.customerAgent?.channels || [];
@@ -193,6 +197,7 @@ export async function POST(request: NextRequest) {
         status: updatedConfig.status,
         activatedAt: updatedConfig.activatedAt,
         lastError: updatedConfig.lastError,
+        inboundAddress: updatedConfig.credentials.inboundAddress,
       },
     },
     {
@@ -233,7 +238,7 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  const validTypes = ["whatsapp", "email", "sms", "slack", "discord"];
+  const validTypes = ["whatsapp", "email", "sms", "slack"];
   if (!validTypes.includes(channelType)) {
     return Response.json(
       { error: `channelType must be one of: ${validTypes.join(", ")}` },

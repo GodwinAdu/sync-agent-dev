@@ -95,19 +95,14 @@ export class TitleExtractor implements ITitleExtractor {
   private titleFromUrl(url: string): string {
     try {
       const parsed = new URL(url);
-      const path = parsed.pathname;
-
-      if (path === "/" || path === "") {
-        return parsed.hostname;
-      }
 
       // Split path, remove empty segments, capitalize each
-      const segments = path.split("/").filter(Boolean);
+      const segments = parsed.pathname.split("/").filter(Boolean);
       const readable = segments.map(seg =>
         seg.replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase())
       );
 
-      return readable.join(" - ");
+      return readable.join(" - ").trim() || parsed.hostname;
     } catch {
       return url;
     }

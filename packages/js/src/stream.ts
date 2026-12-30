@@ -13,69 +13,118 @@ export interface ActionEvent {
   newSize?: number;
 }
 
-export interface ParsedChunk {
-  tokens: string[];
-  status?: StatusEvent;
-  data?: ToolData;
-  action?: ActionEvent;
+/** Custom tools the model wants to run, and what is needed to go on afterwards. */
+export interface ToolCallsEvent {
+  turnId: string;
+  calls: { id: string; name: string; args: Record<string, any> }[];
+  messages: unknown[];
 }
 
-const STATUS_PREFIX = "__sa_status:";
-const DATA_PREFIX   = "__sa_data:";
-const ACTION_PREFIX = "__sa_action:";
-
-export function parseDataStreamChunk(chunk: string): string[] {
-  return parseChunk(chunk).tokens;
+export interface StreamHandlers {
+  onText?: (text: string) => void;
+  onStatus?: (event: StatusEvent) => void;
+  onData?: (event: ToolData) => void;
+  onAction?: (event: ActionEvent) => void;
+  onToolCalls?: (event: ToolCallsEvent) => void;
 }
 
-export function parseChunkFull(chunk: string): ParsedChunk {
-  return parseChunk(chunk);
-}
+const MARKER = "\n__sa_";
 
-function parseChunk(chunk: string): ParsedChunk {
-  if (!chunk) return { tokens: [] };
+/**
+ * Splits a reply into its text and its events. Text is passed on exactly as sent.
+ * An event is a line of its own, "__sa_<name>:<json>". Network chunks can end
+ * anywhere, so a line that might still become an event is held back until it's clear.
+ */
+export class StreamParser {
+  // The leading newline lets an event on the very first line be found like any other
+  private buffer = "\n";
+  private started = false;
 
-  const tokens: string[] = [];
-  let status: StatusEvent | undefined;
-  let data: ToolData | undefined;
-  let action: ActionEvent | undefined;
-  const lines = chunk.split("\n");
+  constructor(private handlers: StreamHandlers) {}
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
-    if (trimmed.startsWith(STATUS_PREFIX)) {
-      try { status = JSON.parse(trimmed.slice(STATUS_PREFIX.length)); } catch {}
-      continue;
-    }
-
-    if (trimmed.startsWith(DATA_PREFIX)) {
-      try { data = JSON.parse(trimmed.slice(DATA_PREFIX.length)); } catch {}
-      continue;
-    }
-
-    if (trimmed.startsWith(ACTION_PREFIX)) {
-      try { action = JSON.parse(trimmed.slice(ACTION_PREFIX.length)); } catch {}
-      continue;
-    }
-
-    if (trimmed.startsWith("data:") || trimmed.startsWith("event:") || trimmed.startsWith("id:") || trimmed === "") {
-      continue;
-    }
-
-    if (/^\d+:/.test(trimmed)) {
-      if (trimmed.startsWith("0:")) {
-        try {
-          const parsed = JSON.parse(trimmed.substring(2));
-          if (typeof parsed === "string") tokens.push(parsed);
-        } catch {}
+  push(chunk: string): void {
+    this.buffer += chunk;
+    for (;;) {
+      const start = this.buffer.indexOf(MARKER);
+      if (start === -1) {
+        const keep = this.partialMarker();
+        this.text(this.buffer.slice(0, this.buffer.length - keep));
+        this.buffer = this.buffer.slice(this.buffer.length - keep);
+        return;
       }
-      continue;
+      const end = this.buffer.indexOf("\n", start + 1);
+      if (end === -1) {
+        this.text(this.buffer.slice(0, start));
+        this.buffer = this.buffer.slice(start);
+        return;
+      }
+      this.text(this.buffer.slice(0, start));
+      this.event(this.buffer.slice(start + 1, end));
+      // The newline that ends one event can begin the next
+      const rest = this.buffer.slice(end);
+      this.buffer = MARKER.startsWith(rest.slice(0, MARKER.length)) || rest.startsWith(MARKER) ? rest : rest.slice(1);
+      if (this.buffer === rest) this.eventNewline = true;
     }
-
-    tokens.push(line + (i < lines.length - 1 ? "\n" : ""));
   }
 
-  return { tokens, status, data, action };
+  /** Call when the stream ends. */
+  end(): void {
+    if (this.buffer.startsWith(MARKER)) this.event(this.buffer.slice(1));
+    else this.text(this.buffer);
+    this.buffer = "";
+  }
+
+  private eventNewline = false;
+
+  /** How many characters at the end could be the start of a marker. */
+  private partialMarker(): number {
+    for (let n = Math.min(MARKER.length - 1, this.buffer.length); n > 0; n--) {
+      if (this.buffer.endsWith(MARKER.slice(0, n))) return n;
+    }
+    return 0;
+  }
+
+  private text(text: string): void {
+    if (!text) return;
+    // Drop a newline that only belongs to the framing
+    if (!this.started || this.eventNewline) {
+      this.started = true;
+      this.eventNewline = false;
+      if (text.startsWith("\n")) text = text.slice(1);
+    }
+    if (text) this.handlers.onText?.(text);
+  }
+
+  private event(line: string): void {
+    this.started = true;
+    this.eventNewline = false;
+    const colon = line.indexOf(":");
+    let body: any;
+    try {
+      body = JSON.parse(line.slice(colon + 1));
+    } catch {
+      return;
+    }
+    switch (line.slice(0, colon)) {
+      case "__sa_status": return this.handlers.onStatus?.(body);
+      case "__sa_data": return this.handlers.onData?.(body);
+      case "__sa_action": return this.handlers.onAction?.(body);
+      case "__sa_tool_calls": return this.handlers.onToolCalls?.(body);
+    }
+  }
+}
+
+/** Read a whole response body through a StreamParser. */
+export async function readStream(response: Response, handlers: StreamHandlers): Promise<void> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("No response body");
+  const decoder = new TextDecoder();
+  const parser = new StreamParser(handlers);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parser.push(decoder.decode(value, { stream: true }));
+  }
+  parser.push(decoder.decode());
+  parser.end();
 }

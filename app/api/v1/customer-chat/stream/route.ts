@@ -1,29 +1,32 @@
-import { openai } from "@ai-sdk/openai";
-import { streamText, stepCountIs } from "ai";
+import { fireConversationCreated } from "@/lib/webhooks/dispatch";
+import { writeReply } from "@/lib/agent/customer/reply";
 import { authenticateApiKey } from "@/lib/auth/api-key";
 import { connectPlatformDB } from "@/lib/db/platform";
 import { createConnector } from "@/lib/agent/connectors";
 import { isOutsideBusinessHours } from "@/lib/agent/customer/business-hours";
 import { buildCustomerAgentSystemPrompt, RAGChunk } from "@/lib/agent/system-prompt";
-import { createAgentTools } from "@/lib/agent/tools/database";
-import { getEffectiveOperations, filterSchema } from "@/lib/agent/customer/customer-agent";
+import { announceUpdate } from "@/lib/realtime/announce";
+import { loadSchema } from "@/lib/agent/schema-cache";
+import { getEffectiveOperations } from "@/lib/agent/customer/customer-agent";
+import { customerDatabase, customerDatabaseTools, customerFilter } from "@/lib/agent/customer/customer-database";
+import { findOrCreateConversation } from "@/lib/agent/customer/find-conversation";
 import { KnowledgeBaseService } from "@/lib/agent/customer/knowledge-base";
 import { HandoffEngine } from "@/lib/agent/customer/handoff-engine";
 import { matchTrigger, startFlow, advanceFlow } from "@/lib/agent/customer/flow-engine";
 import { shouldAIRespond } from "@/lib/agent/customer/state-machine";
 import { shouldAutoReply } from "@/lib/agent/customer/business-hours";
-import Conversation from "@/lib/models/conversation";
 import ConversationFlow from "@/lib/models/conversation-flow";
-import type { IConversation } from "@/lib/models/conversation";
 import type { CollectionSchema } from "@/lib/agent/connectors";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400",
+  // Without this a page on another site can't read them
+  "Access-Control-Expose-Headers": "X-Conversation-Id, X-Escalated, X-Flow-Active",
 };
 
 export async function OPTIONS() {
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
     return new Response(auth.body, { status: auth.status, headers });
   }
 
-  const { project, logRequest } = auth;
+  const { project, operations, logRequest } = auth;
   const startTime = Date.now();
 
   try {
@@ -75,9 +78,18 @@ export async function POST(request: Request) {
     await connectPlatformDB();
 
     // Find or create conversation
-    const { conversation, isNew } = await findOrCreateConversation(
-      project._id.toString(), conversationId, externalUserId || null, filter, metadata
-    );
+    const { conversation, isNew } = await findOrCreateConversation({
+      projectId: project._id.toString(), conversationId, externalUserId, filter, metadata,
+    });
+
+    if (isNew) {
+      fireConversationCreated({
+        projectId: project._id.toString(),
+        conversationId: conversation._id.toString(),
+        customerIdentifier: externalUserId || "",
+        channel: "widget",
+      }).catch(() => {});
+    }
 
     // Append user message
     conversation.messages.push({
@@ -90,8 +102,12 @@ export async function POST(request: Request) {
         ? "Thank you for your message. A human agent will be with you shortly."
         : "";
       await conversation.save();
+      await announceUpdate(conversation);
       return new Response(pendingMsg, {
-        headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS },
+        headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS,
+          "X-Conversation-Id": conversation._id.toString(),
+          "X-Escalated": "true",
+        },
       });
     }
 
@@ -105,7 +121,7 @@ export async function POST(request: Request) {
         });
         await conversation.save();
         return new Response(autoReplyResult.message, {
-          headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS },
+          headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS, "X-Conversation-Id": conversation._id.toString() },
         });
       }
     }
@@ -127,6 +143,9 @@ export async function POST(request: Request) {
           conversation.metadata = { ...conversation.metadata, flowSession: stepResult.session ?? null };
           if (content) {
             conversation.messages.push({ role: "assistant", content, timestamp: new Date(), channel: "widget" });
+          }
+          if (stepResult.type === "escalate") {
+            await new HandoffEngine().escalate(conversation, "A conversation flow asked for a person", "flow");
           }
           await conversation.save();
           return new Response(content, {
@@ -153,11 +172,15 @@ export async function POST(request: Request) {
           if (content) {
             conversation.messages.push({ role: "assistant", content, timestamp: new Date(), channel: "widget" });
           }
+          if (stepResult.type === "escalate") {
+            await new HandoffEngine().escalate(conversation, "A conversation flow asked for a person", "flow");
+          }
           await conversation.save();
           return new Response(content, {
             headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS,
               "X-Conversation-Id": conversation._id.toString(),
               "X-Flow-Active": "true",
+              "X-Escalated": stepResult.type === "escalate" ? "true" : "false",
             },
           });
         }
@@ -199,18 +222,7 @@ export async function POST(request: Request) {
       try {
         connector = createConnector(project.dbType, connectionString);
         await connector.connect();
-        const cacheAge = project.schemaCachedAt ? Date.now() - new Date(project.schemaCachedAt).getTime() : Infinity;
-        const hasFreshCache = cacheAge < 5 * 60 * 1000 && project.schemaCache && Object.keys(project.schemaCache).length > 0;
-        if (hasFreshCache) {
-          schema = Object.values(project.schemaCache) as CollectionSchema[];
-        } else {
-          schema = await connector.discoverSchema();
-          if (schema.length > 0) {
-            project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
-            project.schemaCachedAt = new Date();
-            await project.save();
-          }
-        }
+        schema = await loadSchema(project, connector, connectionString);
       } catch { /* DB connection failure — continue without DB tools */ }
     }
 
@@ -220,28 +232,16 @@ export async function POST(request: Request) {
       toneDirective: "", fallbackMessage: "I'm sorry, I couldn't find an answer to your question.",
     };
     const confirmWrites = project.customerAgent?.confirmWrites ?? true;
-    const effectiveOps = getEffectiveOperations(project);
-    const filteredSchema = filterSchema(schema, project.allowedCollections || [], project.blockedCollections || []);
-    const mandatoryFilter: Record<string, any> = {};
-    if (conversation.externalUserId) mandatoryFilter.userId = conversation.externalUserId;
-    const projectFilter = conversation.metadata?.mandatoryFilter;
-    if (projectFilter && typeof projectFilter === "object") Object.assign(mandatoryFilter, projectFilter);
+    const effectiveOps = getEffectiveOperations(project, operations);
+    const database = customerDatabase({ project, connector, schema, conversation, operations: effectiveOps });
 
     const systemPrompt = buildCustomerAgentSystemPrompt({
       persona, toneDirective: persona.toneDirective || "", ragChunks,
-      projectName: project.name, dbType: project.dbType, schema: filteredSchema,
-      allowedOps: effectiveOps, mandatoryFilter, confirmWrites,
+      projectName: project.name, dbType: project.dbType, schema: database?.schema ?? [],
+      allowedOps: database ? effectiveOps : [], mandatoryFilter: customerFilter(conversation), confirmWrites,
     });
 
-    // Build DB tools (if connected)
-    let tools: Record<string, any> = {};
-    if (connector && filteredSchema.length > 0) {
-      tools = createAgentTools(
-        connector, filteredSchema, effectiveOps,
-        project.allowedCollections || [], project.blockedCollections || [],
-        mandatoryFilter
-      );
-    }
+    const tools = customerDatabaseTools(database, project._id.toString(), conversation._id.toString());
 
     // Build message history for context
     const aiMessages: { role: "user" | "assistant"; content: string }[] = [];
@@ -253,7 +253,8 @@ export async function POST(request: Request) {
         }
       }
     } else {
-      const recentMessages = conversation.messages.slice(-16);
+      // Without the last one: the current message is added below
+      const recentMessages = conversation.messages.slice(-17, -1);
       for (const msg of recentMessages) {
         if (msg.role === "user") aiMessages.push({ role: "user", content: msg.content });
         else if (msg.role === "assistant") aiMessages.push({ role: "assistant", content: msg.content });
@@ -267,60 +268,32 @@ export async function POST(request: Request) {
     const encoder = new TextEncoder();
     const responseStream = new ReadableStream({
       async start(controller) {
+        // The reply is finished and saved even when the customer has closed the page
+        const send = (text: string) => {
+          try {
+            controller.enqueue(encoder.encode(text));
+          } catch { /* the page is gone */ }
+        };
         try {
-          const result = streamText({
-            model: openai("gpt-4o-mini"),
-            system: systemPrompt,
-            messages: aiMessages,
-            tools: Object.keys(tools).length > 0 ? tools : undefined,
-            maxOutputTokens: 4096,
-            temperature: 0.4,
-            stopWhen: stepCountIs(8),
-          });
-
-          let fullText = "";
-          const reader = result.toTextStreamResponse().body?.getReader();
-          const decoder = new TextDecoder();
-
-          if (reader) {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              controller.enqueue(value);
-              const chunk = decoder.decode(value, { stream: true });
-              // Extract actual text tokens (format: "0:\"text\"")
-              for (const line of chunk.split("\n")) {
-                const trimmed = line.trim();
-                if (trimmed.startsWith("0:")) {
-                  try {
-                    const parsed = JSON.parse(trimmed.substring(2));
-                    if (typeof parsed === "string") fullText += parsed;
-                  } catch {}
-                }
-              }
-            }
-          }
+          const { text: fullText, toolsUsed, tokens } = await writeReply({ system: systemPrompt, messages: aiMessages, tools, onText: send });
 
           // Save the full response to conversation
-          if (fullText) {
-            conversation.messages.push({
-              role: "assistant", content: fullText, timestamp: new Date(), channel: "widget",
-            });
-          }
+          conversation.messages.push({
+            role: "assistant", content: fullText, timestamp: new Date(), channel: "widget",
+          });
           await conversation.save();
 
-          // Disconnect DB
-          if (connector) {
-            try { await connector.disconnect(); } catch {}
-          }
-
-          logRequest({ status: 200, latencyMs: Date.now() - startTime, userMessage: message.trim().slice(0, 500) });
+          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed, tokensUsed: tokens, userMessage: message.trim().slice(0, 500) });
         } catch (e: any) {
           const errorMsg = "I'm sorry, I encountered an issue. Would you like me to connect you with a human agent?";
-          controller.enqueue(encoder.encode(errorMsg));
+          send(errorMsg);
+          await conversation.save().catch(() => {}); // keep the customer's message
           logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
         } finally {
-          controller.close();
+          await connector?.disconnect().catch(() => {});
+          try {
+            controller.close();
+          } catch { /* the page is gone */ }
         }
       },
     });
@@ -340,26 +313,4 @@ export async function POST(request: Request) {
       { status: 500, headers: CORS_HEADERS }
     );
   }
-}
-
-async function findOrCreateConversation(
-  projectId: string, conversationId: string | undefined,
-  externalUserId: string | null, filter?: Record<string, any>, metadata?: Record<string, any>
-): Promise<{ conversation: IConversation; isNew: boolean }> {
-  if (conversationId) {
-    const existing = await Conversation.findOne({ _id: conversationId, projectId });
-    if (existing) return { conversation: existing, isNew: false };
-  }
-  if (externalUserId) {
-    const existing = await Conversation.findOne({
-      projectId, externalUserId, status: { $in: ["open", "pending_handoff", "human_assigned"] },
-    }).sort({ updatedAt: -1 });
-    if (existing) return { conversation: existing, isNew: false };
-  }
-  const conversation = await Conversation.create({
-    projectId, externalUserId, title: "Customer conversation",
-    messages: [], status: "open", channel: "widget",
-    metadata: { ...(metadata || {}), ...(filter ? { mandatoryFilter: filter } : {}) },
-  });
-  return { conversation, isNew: true };
 }

@@ -95,9 +95,9 @@ const NAV = [
   { id: "persistence",    label: "Persistence" },
   { id: "vanilla-widget", label: "Vanilla Widget" },
   { id: "rest-api",       label: "REST API" },
+  { id: "channels",       label: "Channels & Inbox" },
   { id: "webhooks",       label: "Webhooks" },
   { id: "security",       label: "Security" },
-  { id: "plans",          label: "Plans & Limits" },
   { id: "dashboard-setup", label: "Dashboard Setup" },
   { id: "error-handling", label: "Error Handling" },
   { id: "migration",      label: "Migration Guide" },
@@ -238,13 +238,12 @@ export default function App() {
   return (
     <SyncAgentChat
       config={{
-        apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY,
-        connectionString: process.env.DATABASE_URL,
+        endpoint: "/api/syncagent",
       }}
     />
   );
 }`}</Code>
-              <Note type="security">Never expose your database connection string in client-side code. In Next.js, use a server action or API route to pass it securely. See the Security section below.</Note>
+              <Note type="security">The browser only needs the path of a route on your server. See <a href="#nextjs-sdk" className="underline">Add a route</a> for the few lines it takes, also with Express.</Note>
             </Sub>
             <Sub title="Step 4 — That's it">
               <p className="text-sm text-[var(--muted-foreground)]">
@@ -283,8 +282,7 @@ export default function App() {
 
 <SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
+    endpoint: "/api/syncagent",
   }}
   // Appearance
   mode="floating"           // "floating" | "inline"
@@ -308,7 +306,7 @@ export default function App() {
               <Code lang="tsx">{`// Embed inside a fixed-height container
 <div style={{ height: 600 }}>
   <SyncAgentChat
-    config={{ apiKey: "...", connectionString: "..." }}
+    config={{ endpoint: "/api/syncagent" }}
     mode="inline"
   />
 </div>`}</Code>
@@ -322,8 +320,7 @@ export default function App() {
   return (
     <SyncAgentProvider
       config={{
-        apiKey: "sa_your_key",
-        connectionString: process.env.DATABASE_URL,
+        endpoint: "/api/syncagent",
       }}
     >
       <MyChat />
@@ -361,7 +358,7 @@ function MyChat() {
             </Sub>
             <Sub title="All SyncAgentChat props">
               <PropTable rows={[
-                ["config", "SyncAgentConfig", "required*", "API key, connection string, tools, filter, operations, toolsOnly"],
+                ["config", "SyncAgentConfig", "required*", "endpoint, tools, toolsOnly and other SDK options"],
                 ["mode", '"floating" | "inline"', '"floating"', "Floating FAB or embedded panel"],
                 ["position", '"bottom-right" | "bottom-left"', '"bottom-right"', "FAB position (floating only)"],
                 ["defaultOpen", "boolean", "false", "Start with panel open"],
@@ -378,15 +375,14 @@ function MyChat() {
             </Sub>
 
             <Sub title="Customer Chat — Pre-built Widget">
-              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget with zero custom UI. Handles guest identification, AI messaging, escalation to human agents, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget with zero custom UI. Handles guest identification, AI messaging, escalation to human agents, your team's messages, satisfaction rating, and WCAG AA theming.</p>
               <Code lang="tsx">{`import { SyncAgentCustomerChat } from "@syncagent/react";
 
 // Minimal setup — floating widget in bottom-right corner
 export default function App() {
   return (
     <SyncAgentCustomerChat
-      apiKey="sa_your_api_key"
-      connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+      endpoint="/api/syncagent"
     />
   );
 }`}</Code>
@@ -397,8 +393,7 @@ import type { GuestIdentity } from "@syncagent/react";
 export function SupportWidget() {
   return (
     <SyncAgentCustomerChat
-      apiKey="sa_your_api_key"
-      connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+      endpoint="/api/syncagent"
       // Display
       mode="floating"
       position="bottom-right"
@@ -419,9 +414,6 @@ export function SupportWidget() {
         emailPlaceholder: "you@company.com",
         phonePlaceholder: "+1 (555) 000-0000",
       }}
-      // Real-time human agent messages
-      pusherKey={process.env.NEXT_PUBLIC_PUSHER_KEY}
-      pusherCluster="us2"
       // Events
       onEscalated={() => console.log("Escalated to human agent")}
       onResolved={(id) => console.log("Resolved:", id)}
@@ -438,8 +430,7 @@ export function SupportWidget() {
               <p className="text-sm text-[var(--muted-foreground)] mt-3">Inline mode — embed inside your layout instead of a floating button:</p>
               <Code lang="tsx">{`<div style={{ height: 600, width: 400 }}>
   <SyncAgentCustomerChat
-    apiKey="sa_your_api_key"
-    connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+    endpoint="/api/syncagent"
     mode="inline"
     darkMode
     accentColor="#8b5cf6"
@@ -640,195 +631,64 @@ console.log(theme.userBubbleText);   // white or black (4.5:1 guaranteed)`}</Cod
 
           {/* Next.js SDK */}
           <Section id="nextjs-sdk" title="Next.js SDK — @syncagent/nextjs">
-            <p className="text-sm text-[var(--muted-foreground)]">
-              The Next.js SDK provides server-side helpers that let you safely pass your database connection string from Server Components — it never reaches the browser bundle. All config options from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/js</code> are supported.
-            </p>
+            <p className="text-sm text-[var(--muted-foreground)]">Everything in <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/react</code>, plus a route handler that keeps your API key and connection string on your server.</p>
             <Note type="tip">Install: <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">npm install @syncagent/nextjs @syncagent/js @syncagent/react</code></Note>
-            <Sub title="Server Component — the recommended pattern">
-              <Code lang="tsx">{`// app/dashboard/page.tsx — Server Component (no "use client")
-import { createServerConfig } from "@syncagent/nextjs/server";
-import { SyncAgentChat } from "@syncagent/nextjs";
-import { getServerSession } from "next-auth";
+            <Sub title="1. Add a route">
+              <p className="text-sm text-[var(--muted-foreground)]">The route holds the secrets and decides what each user may do. Look the user up from your own session.</p>
+              <Code lang="tsx">{`// app/api/syncagent/[...path]/route.ts
+import { createSyncAgentHandler } from "@syncagent/nextjs/server";
 
-export default async function DashboardPage() {
-  const session = await getServerSession();
-
-  const config = createServerConfig({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    connectionString: process.env.DATABASE_URL!,
-    filter: { organizationId: session.user.orgId },
-    operations: session.user.isAdmin
-      ? ["read", "create", "update", "delete"]
-      : ["read"],
-    // All new options work here too:
-    systemInstruction: "You are a helpful assistant for our platform.",
-    language: "English",
-    confirmWrites: true,
-    maxResults: 25,
-    sensitiveFields: ["ssn", "salary"],
-  });
-
-  return (
-    <SyncAgentChat
-      config={config}
-      persistKey={session.user.id}
-      accentColor="#6366f1"
-      context={{ userId: session.user.id, page: "dashboard" }}
-    />
-  );
-}`}</Code>
-            </Sub>
-            <Sub title="From environment variables">
-              <Code lang="tsx">{`import { createServerConfigFromEnv } from "@syncagent/nextjs/server";
-
-// Reads SYNCAGENT_KEY and DATABASE_URL automatically
-const config = createServerConfigFromEnv({
-  filter: { orgId: session.user.orgId },
-  language: "French",
+export const POST = createSyncAgentHandler({
+  baseUrl: process.env.SYNCAGENT_URL!,
+  apiKey: process.env.SYNCAGENT_KEY!,
+  connectionString: process.env.DATABASE_URL!,
+  async authorize(request) {
+    const user = await getUser(request); // your own session
+    if (!user) return null;
+    return {
+      database: {
+        filter: { organizationId: user.orgId },
+        operations: user.isAdmin ? ["read", "create", "update", "delete"] : ["read"],
+      },
+      support: { externalUserId: user.id },
+    };
+  },
 });`}</Code>
-              <Code lang="bash">{`# .env.local
+              <Code lang="bash">{`# .env.local (no NEXT_PUBLIC_ prefix: these stay on your server)
+SYNCAGENT_URL=https://syncagent.example.com   # where SyncAgent runs
 SYNCAGENT_KEY=sa_your_api_key
 DATABASE_URL=mongodb+srv://user:pass@cluster/db`}</Code>
             </Sub>
-            <Sub title="Tools-only mode in Next.js">
-              <p className="text-sm text-[var(--muted-foreground)]">Create the config on the server, but define tool execute functions on the client (functions can&apos;t be serialized across the server/client boundary).</p>
-              <Code lang="tsx">{`// app/dashboard/page.tsx — Server Component
-import { createServerConfig } from "@syncagent/nextjs/server";
-import { ChatWithTools } from "./chat-with-tools";
+            <Sub title="2. Add the chat">
+              <Code lang="tsx">{`import { SyncAgentChat, SyncAgentCustomerChat } from "@syncagent/nextjs";
 
-export default async function Page() {
-  const config = createServerConfig({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    toolsOnly: true,
-    systemInstruction: "You are a product search assistant.",
-  });
-  return <ChatWithTools serverConfig={config} />;
-}`}</Code>
-              <Code lang="tsx">{`// app/dashboard/chat-with-tools.tsx — "use client"
-import { SyncAgentChat } from "@syncagent/nextjs";
+// For your team: ask questions about the database
+<SyncAgentChat config={{ endpoint: "/api/syncagent" }} />
 
-export function ChatWithTools({ serverConfig }) {
-  return (
-    <SyncAgentChat
-      config={{
-        ...serverConfig,
-        tools: {
-          searchProducts: {
-            description: "Search products",
-            inputSchema: { query: { type: "string" } },
-            execute: async ({ query }) => {
-              const res = await fetch(\`/api/products?q=\${query}\`);
-              return res.json();
-            },
-          },
-        },
-      }}
-    />
-  );
-}`}</Code>
+// For your customers: support chat
+<SyncAgentCustomerChat endpoint="/api/syncagent" externalUserId={user?.id} />`}</Code>
+              <Note type="info">Visitors who aren&apos;t signed in need <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">authorize()</code> to return <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{"{ support: {} }"}</code> instead of <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">null</code>.</Note>
             </Sub>
-            <Sub title="Middleware hooks (client-side only)">
-              <p className="text-sm text-[var(--muted-foreground)]">Functions like <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">onBeforeToolCall</code> can&apos;t be serialized from Server Components. Define them in a Client Component and spread the server config:</p>
-              <Code lang="tsx">{`// app/components/chat.tsx — "use client"
-import { SyncAgentChat } from "@syncagent/nextjs";
-
-export function Chat({ serverConfig }) {
-  return (
-    <SyncAgentChat
-      config={{
-        ...serverConfig,
-        onBeforeToolCall: (name, args) => {
-          console.log(\`[Audit] \${name}\`, args);
-          return true;
-        },
-      }}
-    />
-  );
-}`}</Code>
-            </Sub>
-            <Sub title="API Reference">
+            <Sub title="What authorize() returns">
               <PropTable rows={[
-                ["createServerConfig(options)", "SyncAgentConfig", "server only", "Create config — accepts all SyncAgentConfig options"],
-                ["createServerConfigFromEnv(overrides?)", "SyncAgentConfig", "server only", "Create config from SYNCAGENT_KEY + DATABASE_URL env vars"],
+                ["database.filter", "object | null", "required", "Added to every query and write. null gives access to every record."],
+                ["database.operations", "string[]", '["read"]', "read, create, update, delete"],
+                ["database.confirmWrites", "boolean", "true", "Ask the user before every change"],
+                ["database.sensitiveFields", "string[]", "password, token, secret", "Fields whose values are hidden"],
+                ["support.externalUserId", "string", "—", "Your id for this customer. Leave it out for visitors."],
+                ["support.filter", "object", "{ userId: externalUserId }", "Limits the support agent's lookups"],
+                ["support.metadata", "object", "—", "Saved with the conversation"],
               ]} />
-              <p className="text-sm text-[var(--muted-foreground)] mt-3">All components and hooks from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/react</code> are re-exported from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/nextjs</code>.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Leave out <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">database</code> or <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">support</code> to turn that agent off for the user. Return <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">null</code> to refuse the request.</p>
             </Sub>
+            <Sub title="Other servers">
+              <p className="text-sm text-[var(--muted-foreground)]">Express, Fastify and plain Node use the same handler from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/server</code>:</p>
+              <Code lang="typescript">{`import { createSyncAgentHandler, toNodeHandler } from "@syncagent/server";
 
-            <Sub title="Customer Chat — Server-safe Widget">
-              <p className="text-sm text-[var(--muted-foreground)]">The recommended pattern for customer chat in Next.js: create the config in a Server Component (keeping secrets out of the browser) and pass it to a Client Component that renders the pre-built widget.</p>
-              <Code lang="tsx">{`// app/support/page.tsx — Server Component
-import { createCustomerServerConfig } from "@syncagent/nextjs/server";
-import { getServerSession } from "next-auth";
-import { CustomerChat } from "./customer-chat";
-
-export default async function SupportPage() {
-  const session = await getServerSession();
-
-  // Create config on the server — secrets never reach the browser
-  const config = createCustomerServerConfig({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    connectionString: process.env.SYNCAGENT_CONNECTION_STRING!,
-    externalUserId: session.user.id,
-    filter: { organizationId: session.user.orgId },
-  });
-
-  return <CustomerChat config={config} />;
-}`}</Code>
-              <Code lang="tsx">{`// app/support/customer-chat.tsx — Client Component
-"use client";
-
-import { SyncAgentCustomerChat } from "@syncagent/nextjs";
-import type { SyncAgentConfig, GuestIdentity } from "@syncagent/nextjs";
-
-interface Props {
-  config: SyncAgentConfig;
-}
-
-export function CustomerChat({ config }: Props) {
-  return (
-    <SyncAgentCustomerChat
-      config={config}
-      // Display
-      mode="floating"
-      position="bottom-right"
-      title="Support"
-      subtitle="We're here to help"
-      placeholder="Ask us anything..."
-      welcomeMessage="Hi! How can we help you today?"
-      // Theming
-      accentColor="#6366f1"
-      darkMode={false}
-      // Real-time (optional)
-      pusherKey={process.env.NEXT_PUBLIC_PUSHER_KEY}
-      pusherCluster="us2"
-      // Events
-      onEscalated={() => console.log("Escalated")}
-      onResolved={(id) => console.log("Resolved:", id)}
-      onGuestIdentified={(identity: GuestIdentity) => {
-        console.log("Guest:", identity.guestId);
-      }}
-    />
-  );
-}`}</Code>
-              <p className="text-sm text-[var(--muted-foreground)] mt-3">Using <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">createServerConfigFromEnv()</code> for simpler setups:</p>
-              <Code lang="tsx">{`// app/support/page.tsx — Server Component
-import { createServerConfigFromEnv } from "@syncagent/nextjs/server";
-import { CustomerChat } from "./customer-chat";
-
-export default async function SupportPage() {
-  // Reads SYNCAGENT_KEY and DATABASE_URL from env automatically
-  const config = createServerConfigFromEnv({
-    customerMode: true,
-    externalUserId: "user_123",
-  });
-
-  return <CustomerChat config={config} />;
-}`}</Code>
-              <Code lang="bash">{`# .env.local
-SYNCAGENT_KEY=sa_your_api_key
-SYNCAGENT_CONNECTION_STRING=mongodb+srv://user:pass@cluster/db
-NEXT_PUBLIC_PUSHER_KEY=your_pusher_key  # optional — for real-time agent messages`}</Code>
-              <Note type="security">Never use the <code className="text-xs">NEXT_PUBLIC_</code> prefix for <code className="text-xs">SYNCAGENT_KEY</code> or <code className="text-xs">SYNCAGENT_CONNECTION_STRING</code> — they contain secrets that must stay on the server. Only <code className="text-xs">NEXT_PUBLIC_PUSHER_KEY</code> is safe for the client.</Note>
+app.use("/api/syncagent", toNodeHandler(createSyncAgentHandler({ /* as above */ })));`}</Code>
+            </Sub>
+            <Sub title="Moving from createServerConfig()">
+              <Note type="security">The create*Config() helpers are deprecated. Next.js sends the props of a Client Component to the browser, so passing their result to one showed your API key and connection string to anyone who opened the page. Use the route above, and change the database password and API key you used before.</Note>
             </Sub>
           </Section>
 
@@ -843,8 +703,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useSyncAgent } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
 });
 
 const { messages, isLoading, error, status, sendMessage, stop, reset } = useSyncAgent({ client });
@@ -881,10 +740,7 @@ import { useAuth } from "@/composables/auth";
 const { user } = useAuth();
 
 const client = computed(() => new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
-  filter: { organizationId: user.value.orgId },
-  operations: user.value.isAdmin ? ["read","create","update","delete"] : ["read"],
+  endpoint: "/api/syncagent",
 }));
 
 const { messages, sendMessage } = useSyncAgent({
@@ -907,7 +763,7 @@ const { messages, sendMessage } = useSyncAgent({
             </Sub>
 
             <Sub title="Customer Chat — Pre-built Widget">
-              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as a Vue component. Handles guest identification, AI messaging, escalation, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as a Vue component. Handles guest identification, AI messaging, escalation, your team's messages, satisfaction rating, and WCAG AA theming.</p>
               <Code lang="vue">{`<script setup lang="ts">
 import { SyncAgentCustomerChat } from "@syncagent/vue";
 import type { GuestIdentity } from "@syncagent/vue";
@@ -927,8 +783,7 @@ function onGuestIdentified(identity: GuestIdentity) {
 
 <template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     mode="floating"
     position="bottom-right"
     :default-open="false"
@@ -938,8 +793,6 @@ function onGuestIdentified(identity: GuestIdentity) {
     welcome-message="Hi! How can we help you today?"
     accent-color="#6366f1"
     :dark-mode="false"
-    pusher-key="your_pusher_key"
-    pusher-cluster="us2"
     @escalated="onEscalated"
     @resolved="onResolved"
     @guest-identified="onGuestIdentified"
@@ -949,8 +802,7 @@ function onGuestIdentified(identity: GuestIdentity) {
               <Code lang="vue">{`<template>
   <div style="height: 600px; width: 400px;">
     <SyncAgentCustomerChat
-      api-key="sa_your_api_key"
-      connection-string="your_connection_string"
+      endpoint="/api/syncagent"
       mode="inline"
       :dark-mode="true"
       accent-color="#8b5cf6"
@@ -960,8 +812,7 @@ function onGuestIdentified(identity: GuestIdentity) {
               <p className="text-sm text-[var(--muted-foreground)] mt-3">Skip the guest form for authenticated users:</p>
               <Code lang="vue">{`<template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     :external-user-id="currentUser.id"
   />
 </template>`}</Code>
@@ -981,8 +832,7 @@ const guestFormConfig = {
 
 <template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     :guest-form="guestFormConfig"
   />
 </template>`}</Code>
@@ -1023,8 +873,7 @@ export class AppComponent implements OnInit {
 
   ngOnInit() {
     this.agent.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
     });
   }
 
@@ -1039,12 +888,7 @@ export class AppComponent implements OnInit {
               <Code lang="typescript">{`ngOnInit() {
   const user = this.authService.currentUser;
   this.agent.configure({
-    apiKey: environment.syncagentKey,
-    connectionString: environment.databaseUrl,
-    filter: { organizationId: user.orgId },
-    operations: user.isAdmin
-      ? ["read", "create", "update", "delete"]
-      : ["read"],
+    endpoint: "/api/syncagent",
     context: { userId: user.id, userRole: user.role },
   });
 }`}</Code>
@@ -1067,7 +911,7 @@ this.agent.status$
             </Sub>
             <Sub title="SyncAgentService API">
               <PropTable rows={[
-                ["configure(config)", "void", "—", "Initialize with API key, connection string, and options"],
+                ["configure(config)", "void", "—", "Set the endpoint and other options"],
                 ["sendMessage(content)", "Promise<void>", "—", "Send a message and start streaming"],
                 ["stop()", "void", "—", "Abort current stream"],
                 ["reset()", "void", "—", "Clear all messages"],
@@ -1082,7 +926,7 @@ this.agent.status$
             </Sub>
 
             <Sub title="Customer Chat — Pre-built Widget">
-              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as an Angular standalone component. Handles guest identification, AI messaging, escalation, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as an Angular standalone component. Handles guest identification, AI messaging, escalation, your team's messages, satisfaction rating, and WCAG AA theming.</p>
               <Code lang="typescript">{`import { Component } from "@angular/core";
 import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
 import type { GuestIdentity } from "@syncagent/angular";
@@ -1093,8 +937,7 @@ import type { GuestIdentity } from "@syncagent/angular";
   imports: [SyncAgentCustomerChatComponent],
   template: \`
     <syncagent-customer-chat
-      [apiKey]="apiKey"
-      [connectionString]="connectionString"
+      endpoint="/api/syncagent"
       mode="floating"
       position="bottom-right"
       [defaultOpen]="false"
@@ -1104,8 +947,6 @@ import type { GuestIdentity } from "@syncagent/angular";
       welcomeMessage="Hi! How can we help you today?"
       accentColor="#6366f1"
       [darkMode]="false"
-      [pusherKey]="pusherKey"
-      pusherCluster="us2"
       [externalUserId]="currentUser?.id"
       [metadata]="{ page: currentRoute }"
       [guestForm]="guestFormConfig"
@@ -1116,9 +957,6 @@ import type { GuestIdentity } from "@syncagent/angular";
   \`,
 })
 export class SupportComponent {
-  apiKey = "sa_your_api_key";
-  connectionString = "your_connection_string";
-  pusherKey = "your_pusher_key"; // optional
   currentUser = { id: "user_123" }; // from your auth service
   currentRoute = "/support";
 
@@ -1149,8 +987,7 @@ export class SupportComponent {
   template: \`
     <div style="height: 600px; width: 400px;">
       <syncagent-customer-chat
-        [apiKey]="apiKey"
-        [connectionString]="connectionString"
+        endpoint="/api/syncagent"
         mode="inline"
         [darkMode]="true"
         accentColor="#8b5cf6"
@@ -1159,8 +996,6 @@ export class SupportComponent {
   \`,
 })
 export class InlineChatComponent {
-  apiKey = "sa_your_api_key";
-  connectionString = "your_connection_string";
 }`}</Code>
               <p className="text-sm text-[var(--muted-foreground)] mt-3">The component is standalone — just import it directly in your component&apos;s <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">imports</code> array. No module registration needed.</p>
               <Note type="tip">For custom UI, use the <code className="text-xs">CustomerChatService</code> directly — see the <a href="#customer-agent-mode" className="underline">Customer Agent Mode</a> section for the service API with signals and observables.</Note>
@@ -1215,7 +1050,7 @@ console.log(result.conversationId); // "conv_abc123"
 import { SyncAgentClient } from "@syncagent/js";
 
 const client = new SyncAgentClient({
-  apiKey: "sa_your_key",
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
 });
 
@@ -1255,7 +1090,7 @@ function SupportChat() {
 
 export default function App() {
   return (
-    <SyncAgentProvider config={{ apiKey: "sa_your_key", externalUserId: "customer_123" }}>
+    <SyncAgentProvider config={{ endpoint: "/api/syncagent", externalUserId: "customer_123" }}>
       <SupportChat />
     </SyncAgentProvider>
   );
@@ -1271,7 +1106,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useCustomerChat } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
 });
 
@@ -1346,8 +1181,7 @@ export class SupportChatComponent implements OnInit {
 
   ngOnInit() {
     this.chat.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       externalUserId: "customer_123", // from your auth service
       onEscalated: () => console.log("Escalated"),
       onResolved: (id) => console.log("Resolved:", id),
@@ -1367,45 +1201,8 @@ export class SupportChatComponent implements OnInit {
               <Note type="tip">Use Angular signals (<code className="text-xs">chat.messages()</code>, <code className="text-xs">chat.isEscalated()</code>) in templates, or subscribe to RxJS observables (<code className="text-xs">chat.messages$</code>, <code className="text-xs">chat.escalated$</code>) for imperative logic.</Note>
             </Sub>
 
-            <Sub title="Next.js — createCustomerServerConfig">
-              <p className="text-sm text-[var(--muted-foreground)]">The Next.js SDK provides a <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">createCustomerServerConfig</code> server helper that sets up customer mode securely from a Server Component. The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">externalUserId</code> is required — omitting it throws an error.</p>
-              <Code lang="tsx">{`// app/support/page.tsx — Server Component
-import { createCustomerServerConfig } from "@syncagent/nextjs/server";
-import { getServerSession } from "next-auth";
-import { CustomerWidget } from "./customer-widget";
-
-export default async function SupportPage() {
-  const session = await getServerSession();
-
-  const config = createCustomerServerConfig({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    connectionString: process.env.DATABASE_URL!,
-    externalUserId: session.user.id, // required — throws if omitted
-    filter: { organizationId: session.user.orgId },
-  });
-
-  return <CustomerWidget config={config} />;
-}`}</Code>
-              <Code lang="tsx">{`// app/support/customer-widget.tsx — "use client"
-"use client";
-import { useCustomerChat } from "@syncagent/nextjs"; // re-exported from @syncagent/react
-import { SyncAgentClient } from "@syncagent/js";
-
-export function CustomerWidget({ config }: { config: any }) {
-  const client = new SyncAgentClient(config);
-  const { messages, sendMessage, isEscalated, rateConversation } = useCustomerChat({ client });
-
-  return (
-    <div>
-      {messages.map((msg, i) => (
-        <div key={i} className={msg.role}>{msg.content}</div>
-      ))}
-      {isEscalated && <p>Connecting you to a human agent...</p>}
-      <button onClick={() => sendMessage("I need help")}>Send</button>
-    </div>
-  );
-}`}</Code>
-              <Note type="info">The <code className="text-xs">useCustomerChat</code> hook is re-exported from <code className="text-xs">@syncagent/nextjs</code> for convenience — no need to install <code className="text-xs">@syncagent/react</code> separately.</Note>
+            <Sub title="Next.js">
+              <p className="text-sm text-[var(--muted-foreground)]">Use the route handler from the <a href="#nextjs-sdk" className="text-emerald-600 hover:underline">Next.js SDK section</a>, and give the component its path.</p>
             </Sub>
 
             <Sub title="Response Shape">
@@ -1478,7 +1275,7 @@ import { SyncAgentProvider, useCustomerChat } from "@syncagent/react";
 
 // Configure the client
 const client = new SyncAgentClient({
-  apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY!,
+  endpoint: "/api/syncagent",
   externalUserId: "user_123", // replace with authenticated user ID
 });
 
@@ -1564,7 +1361,7 @@ function CustomerSupportChat() {
 // Wrap with provider
 export default function App() {
   return (
-    <SyncAgentProvider config={{ apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY!, externalUserId: "user_123" }}>
+    <SyncAgentProvider config={{ endpoint: "/api/syncagent", externalUserId: "user_123" }}>
       <CustomerSupportChat />
     </SyncAgentProvider>
   );
@@ -1631,10 +1428,8 @@ import { SyncAgentProvider, useSyncAgent, useCustomerChat } from "@syncagent/rea
 
 // Create both clients from a single config
 const { db, support } = SyncAgentClient.createDual({
-  apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY!,
-  connectionString: process.env.NEXT_PUBLIC_DATABASE_URL!,
+  endpoint: "/api/syncagent",
   externalUserId: "user_123", // from your auth session
-  filter: { organizationId: "org_456" }, // multi-tenant scoping
 });
 
 // --- Admin Panel (Database Agent) ---
@@ -1724,22 +1519,14 @@ export default function App() {
 }`}</Code>
 
               <h4 className="font-semibold text-sm mt-6">Next.js — Full Dual Mode Setup</h4>
-              <p className="text-sm text-[var(--muted-foreground)]">In Next.js, create both clients in a Server Component (keeping secrets server-side) and pass configs to Client Components.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">In Next.js, both chats use the route from the Next.js section, which keeps the secrets on your server.</p>
               <Code lang="tsx">{`// app/dashboard/page.tsx — Server Component
-import { SyncAgentClient } from "@syncagent/js";
 import { getServerSession } from "next-auth";
 import { AdminPanel } from "./admin-panel";
 import { CustomerWidget } from "./customer-widget";
 
 export default async function DashboardPage() {
   const session = await getServerSession();
-
-  const { db, support } = SyncAgentClient.createDual({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    connectionString: process.env.DATABASE_URL!,
-    externalUserId: session.user.id,
-    filter: { organizationId: session.user.orgId },
-  });
 
   return (
     <div className="grid grid-cols-2 gap-4">
@@ -1758,8 +1545,7 @@ export function AdminPanel() {
   return (
     <SyncAgentChat
       config={{
-        apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY!,
-        connectionString: process.env.NEXT_PUBLIC_DATABASE_URL!,
+        endpoint: "/api/syncagent",
         systemInstruction: "You are an admin assistant. Help staff query orders, users, and invoices.",
       }}
     />
@@ -1773,8 +1559,7 @@ import { useCustomerChat } from "@syncagent/nextjs";
 
 export function CustomerWidget({ userId }: { userId: string }) {
   const client = new SyncAgentClient({
-    apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY!,
-    connectionString: process.env.NEXT_PUBLIC_DATABASE_URL!,
+    endpoint: "/api/syncagent",
     externalUserId: userId,
   });
 
@@ -1810,10 +1595,8 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useSyncAgent, useCustomerChat } from "@syncagent/vue";
 
 const { db, support } = SyncAgentClient.createDual({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
-  filter: { organizationId: "org_456" },
 });
 
 // Database agent (admin)
@@ -1945,16 +1728,13 @@ export class DualDashboardComponent implements OnInit {
   ngOnInit() {
     // Configure database agent (admin)
     this.admin.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
-      filter: { organizationId: "org_456" },
+      endpoint: "/api/syncagent",
       systemInstruction: "You are an admin assistant for internal staff.",
     });
 
     // Configure customer agent (support)
     this.support.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       externalUserId: "customer_123", // from your auth service
       onEscalated: () => console.log("Escalated to human agent"),
       onResolved: (id) => console.log("Conversation resolved:", id),
@@ -1985,13 +1765,13 @@ export class DualDashboardComponent implements OnInit {
           <Section id="customer-chat-widget" title="Customer Chat Widget">
             <Sub title="Overview">
               <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
-                The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{'<SyncAgentCustomerChat>'}</code> component is a pre-built, drop-in customer support widget available for React, Next.js, Vue, and Angular. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to human agents via Pusher, satisfaction rating, and WCAG AA-compliant theming — all with zero custom UI required.
+                The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{'<SyncAgentCustomerChat>'}</code> component is a pre-built, drop-in customer support widget available for React, Next.js, Vue, and Angular. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to your team, satisfaction rating, and WCAG AA-compliant theming — all with zero custom UI required.
               </p>
               <div className="grid md:grid-cols-2 gap-4 mt-4">
                 {[
                   { icon: "🎨", title: "Themeable", desc: "Pass an accent color and dark mode flag — the theme engine generates a full WCAG-compliant palette automatically." },
                   { icon: "♿", title: "Accessible", desc: "ARIA roles, keyboard navigation, focus management, and 4.5:1 text contrast built in." },
-                  { icon: "🔌", title: "Real-time", desc: "Pusher integration for live human agent messages during escalation, with polling fallback." },
+                  { icon: "🔌", title: "Real-time", desc: "After an escalation, what your team writes appears in the chat within seconds. No extra service needed." },
                   { icon: "🌐", title: "Cross-framework", desc: "Same API surface across React, Next.js, Vue 3, and Angular 17+." },
                 ].map(f => (
                   <div key={f.title} className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
@@ -2009,8 +1789,7 @@ export class DualDashboardComponent implements OnInit {
 export default function App() {
   return (
     <SyncAgentCustomerChat
-      apiKey="sa_your_api_key"
-      connectionString={process.env.NEXT_PUBLIC_DATABASE_URL!}
+      endpoint="/api/syncagent"
       accentColor="#6366f1"
       onEscalated={() => console.log("Escalated")}
       onResolved={(id) => console.log("Resolved:", id)}
@@ -2019,35 +1798,9 @@ export default function App() {
 }`}</Code>
             </Sub>
 
-            <Sub title="Next.js (Server Config)">
-              <p className="text-sm text-[var(--muted-foreground)]">Keep secrets on the server — create the config in a Server Component and pass it to the client widget.</p>
-              <Code lang="tsx">{`// app/support/page.tsx — Server Component
-import { createCustomerServerConfig } from "@syncagent/nextjs/server";
-import { CustomerChat } from "./customer-chat";
-
-export default async function SupportPage() {
-  const config = createCustomerServerConfig({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    connectionString: process.env.DATABASE_URL!,
-    externalUserId: session.user.id,
-  });
-  return <CustomerChat config={config} />;
-}
-
-// app/support/customer-chat.tsx — "use client"
-"use client";
-import { SyncAgentCustomerChat } from "@syncagent/nextjs";
-
-export function CustomerChat({ config }) {
-  return (
-    <SyncAgentCustomerChat
-      config={config}
-      title="Support"
-      accentColor="#6366f1"
-      darkMode={false}
-    />
-  );
-}`}</Code>
+            <Sub title="Next.js">
+              <p className="text-sm text-[var(--muted-foreground)]">Use the route handler from the <a href="#nextjs-sdk" className="text-emerald-600 hover:underline">Next.js SDK section</a>, and give the component its path.</p>
+              <Code lang="tsx">{`<SyncAgentCustomerChat endpoint="/api/syncagent" externalUserId={user.id} title="Support" />`}</Code>
             </Sub>
 
             <Sub title="Vue 3">
@@ -2057,8 +1810,7 @@ import { SyncAgentCustomerChat } from "@syncagent/vue";
 
 <template>
   <SyncAgentCustomerChat
-    api-key="sa_your_api_key"
-    connection-string="your_connection_string"
+    endpoint="/api/syncagent"
     accent-color="#6366f1"
     @escalated="() => console.log('Escalated')"
     @resolved="(id) => console.log('Resolved:', id)"
@@ -2073,8 +1825,7 @@ import { SyncAgentCustomerChat } from "@syncagent/vue";
   imports: [SyncAgentCustomerChatComponent],
   template: \`
     <syncagent-customer-chat
-      [apiKey]="'sa_your_api_key'"
-      [connectionString]="'your_connection_string'"
+      endpoint="/api/syncagent"
       accentColor="#6366f1"
       (escalated)="onEscalated()"
       (resolved)="onResolved($event)"
@@ -2090,9 +1841,10 @@ export class SupportComponent {
             <Sub title="Props / Inputs">
               <p className="text-sm text-[var(--muted-foreground)]">All frameworks share the same configuration surface. React uses props, Vue uses kebab-case props, Angular uses inputs.</p>
               <PropTable rows={[
-                ["config", "SyncAgentConfig", "—", "Server config object. When provided, apiKey/connectionString are ignored."],
-                ["apiKey", "string", "—", "API key for authentication (ignored if config provided)"],
-                ["connectionString", "string", "—", "Optional — database connection string. When provided, the agent can also query your DB. Without it, uses only persona, KB, flows, and escalation."],
+                ["endpoint", "string", "—", "Path of your @syncagent/server route"],
+                ["config", "SyncAgentConfig", "—", "A whole SDK config, instead of endpoint"],
+                ["apiKey", "string", "—", "For trusted pages only: every visitor can read it"],
+                ["connectionString", "string", "—", "For trusted pages only: every visitor can read it"],
                 ["externalUserId", "string", "—", "Authenticated user ID — skips guest form when provided"],
                 ["mode", '"floating" | "inline"', '"floating"', "Floating toggle button or embedded inline panel"],
                 ["position", '"bottom-right" | "bottom-left"', '"bottom-right"', "Position of the floating widget (floating mode only)"],
@@ -2105,35 +1857,16 @@ export class SupportComponent {
                 ["darkMode", "boolean", "false", "Enable dark mode color scheme"],
                 ["className", "string", "—", "Additional CSS class on the root container"],
                 ["guestForm", "GuestFormConfig", "—", "Custom guest form configuration (title, subtitle, placeholders, button text)"],
-                ["pusherKey", "string", "—", "Pusher app key for real-time human agent messages"],
-                ["pusherCluster", "string", '"us2"', "Pusher cluster"],
+                ["pusherKey", "string", "—", "Deprecated: not needed any more"],
+                ["pusherCluster", "string", "—", "Deprecated: not needed any more"],
                 ["metadata", "Record<string, any>", "—", "Custom metadata attached to conversations"],
               ]} />
             </Sub>
 
             <Sub title="With or Without a Database">
               <p className="text-sm text-[var(--muted-foreground)]">
-                The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">connectionString</code> prop is optional. This gives you two deployment modes:
+                The database is optional. Your route decides, by passing a <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">connectionString</code> to <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">createSyncAgentHandler()</code> or leaving it out. Without one, the agent uses its persona, knowledge base, flows and escalation. With one, it can also answer questions like &quot;What&apos;s my order status?&quot;, for identified customers only.
               </p>
-              <div className="grid md:grid-cols-2 gap-4 mt-3">
-                <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
-                  <div className="font-semibold text-sm mb-1">Without Database</div>
-                  <p className="text-xs text-[var(--muted-foreground)] mb-2">Just pass <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">apiKey</code> — the agent uses persona, knowledge base, flows, and escalation only.</p>
-                  <Code lang="tsx">{`<SyncAgentCustomerChat
-  apiKey="sa_your_key"
-  accentColor="#6366f1"
-/>`}</Code>
-                </div>
-                <div className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
-                  <div className="font-semibold text-sm mb-1">With Database</div>
-                  <p className="text-xs text-[var(--muted-foreground)] mb-2">Add <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">connectionString</code> — the agent can also query your DB to answer questions like &quot;What&apos;s my order status?&quot;</p>
-                  <Code lang="tsx">{`<SyncAgentCustomerChat
-  apiKey="sa_your_key"
-  connectionString={process.env.DATABASE_URL}
-  accentColor="#6366f1"
-/>`}</Code>
-                </div>
-              </div>
               <Note type="tip">Most customer support use cases work great without a database — the agent answers from your knowledge base and follows conversation flows. Add a connection string only if your customers need to look up account-specific data.</Note>
             </Sub>
 
@@ -2181,8 +1914,7 @@ export class SupportComponent {
               <p className="text-sm text-[var(--muted-foreground)]">Embed the chat inside your layout instead of a floating button. The panel fills its parent container and is always visible.</p>
               <Code lang="tsx">{`<div style={{ height: 600, width: 400 }}>
   <SyncAgentCustomerChat
-    apiKey="sa_your_api_key"
-    connectionString={process.env.DATABASE_URL!}
+    endpoint="/api/syncagent"
     mode="inline"
   />
 </div>`}</Code>
@@ -2190,8 +1922,7 @@ export class SupportComponent {
 
             <Sub title="Custom Guest Form">
               <Code lang="tsx">{`<SyncAgentCustomerChat
-  apiKey="sa_your_api_key"
-  connectionString={process.env.DATABASE_URL!}
+  endpoint="/api/syncagent"
   guestForm={{
     title: "Welcome!",
     subtitle: "Tell us about yourself to get started",
@@ -2328,7 +2059,7 @@ import { useCustomerChat, GuestIdentificationForm } from "@syncagent/vue";
 import type { GuestIdentity } from "@syncagent/js";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
+  endpoint: "/api/syncagent",
 });
 
 const {
@@ -2416,7 +2147,7 @@ export class SupportComponent implements OnInit {
 
   ngOnInit() {
     this.chat.configure({
-      apiKey: environment.syncagentKey,
+      endpoint: "/api/syncagent",
       // No externalUserId — guest flow active
       onGuestIdentified: (identity) => {
         console.log("Guest identified:", identity.guestId);
@@ -2963,8 +2694,7 @@ function DualChatUI() {
 export default function App() {
   return (
     <SyncAgentProvider config={{
-      apiKey: "sa_your_key",
-      connectionString: "postgresql://user:pass@host:5432/mydb",
+      endpoint: "/api/syncagent",
       externalUserId: "customer_123",
     }}>
       <DualChatUI />
@@ -2980,8 +2710,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { useDualChat } from "@syncagent/vue";
 
 const client = new SyncAgentClient({
-  apiKey: import.meta.env.VITE_SYNCAGENT_KEY,
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
 });
 
@@ -3029,8 +2758,7 @@ export class DualChatComponent implements OnInit {
 
   ngOnInit() {
     this.dual.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       externalUserId: "customer_123",
       onEscalated: () => console.log("Escalated"),
       onResolved: (id) => console.log("Resolved:", id),
@@ -3039,47 +2767,9 @@ export class DualChatComponent implements OnInit {
 }`}</Code>
             </Sub>
 
-            <Sub title="Next.js — createDualServerConfig">
-              <p className="text-sm text-[var(--muted-foreground)]">The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">createDualServerConfig()</code> helper creates unified dual-mode configs from Server Components, keeping secrets server-side.</p>
-              <Code lang="tsx">{`// app/dashboard/page.tsx — Server Component
-import { createDualServerConfig } from "@syncagent/nextjs/server";
-import { getServerSession } from "next-auth";
-import { AdminPanel } from "./admin-panel";
-import { SupportWidget } from "./support-widget";
-
-export default async function DashboardPage() {
-  const session = await getServerSession();
-
-  const { db, support } = createDualServerConfig({
-    apiKey: process.env.SYNCAGENT_KEY!,
-    connectionString: process.env.DATABASE_URL!,
-    externalUserId: session.user.id,
-  });
-
-  return (
-    <div>
-      <AdminPanel config={db} />
-      <SupportWidget config={support} />
-    </div>
-  );
-}`}</Code>
-              <Code lang="tsx">{`// app/dashboard/support-widget.tsx — "use client"
-"use client";
-import { useDualChat } from "@syncagent/nextjs";
-
-export function SupportWidget({ config }: { config: any }) {
-  const { db, support } = useDualChat();
-
-  return (
-    <div>
-      {support.messages.map((msg, i) => (
-        <div key={i}>{msg.content}</div>
-      ))}
-      <button onClick={() => support.sendMessage("Help me")}>Send</button>
-    </div>
-  );
-}`}</Code>
-              <Note type="info"><code className="text-xs">useDualChat</code>, <code className="text-xs">DualChatReturn</code>, and <code className="text-xs">UseDualChatOptions</code> are re-exported from <code className="text-xs">@syncagent/nextjs</code> for client-side use.</Note>
+            <Sub title="Next.js">
+              <p className="text-sm text-[var(--muted-foreground)]">Use the route handler from the <a href="#nextjs-sdk" className="text-emerald-600 hover:underline">Next.js SDK section</a>, and give the component its path.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Return both <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">database</code> and <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">support</code> from <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">authorize()</code>, and <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">useDualChat()</code> can use both agents.</p>
             </Sub>
           </Section>
 
@@ -3101,8 +2791,7 @@ export function SupportWidget({ config }: { config: any }) {
             <Sub title="Basic example — send email">
               <Code lang="tsx">{`<SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
+    endpoint: "/api/syncagent",
     tools: {
       sendEmail: {
         description: "Send an email to a user",
@@ -3201,7 +2890,7 @@ export function SupportWidget({ config }: { config: any }) {
 
 <SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
+    endpoint: "/api/syncagent",
     toolsOnly: true,
     tools: {
       searchProducts: {
@@ -3259,7 +2948,7 @@ const result = await agent.chat([
 console.log(result.text);`}</Code>
             </Sub>
             <Sub title="REST API">
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/chat \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/chat \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3305,20 +2994,11 @@ console.log(result.text);`}</Code>
             </p>
             <Note type="security">The filter is applied server-side to every query, count, aggregation, insert, update, and delete. The agent is told about the scope in its system prompt and cannot override it.</Note>
             <Sub title="Basic multi-tenant setup">
-              <Code lang="tsx">{`// In your app, after the user logs in:
-import { SyncAgentChat } from "@syncagent/react";
-
-export default function Dashboard({ currentUser }) {
-  return (
-    <SyncAgentChat
-      config={{
-        apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY,
-        connectionString: process.env.DATABASE_URL,
-        // Scope ALL queries to this organization
-        filter: { organizationId: currentUser.orgId },
-      }}
-    />
-  );
+              <Code lang="typescript">{`// In your createSyncAgentHandler() route
+async authorize(request) {
+  const user = await getUser(request);
+  if (!user) return null;
+  return { database: { filter: { organizationId: user.orgId } } };
 }
 
 // Every operation is now scoped:
@@ -3327,18 +3007,14 @@ export default function Dashboard({ currentUser }) {
 // "Add a product"    → db.products.insertOne({ ...doc, organizationId: "org_123" })`}</Code>
             </Sub>
             <Sub title="Per-user operation restrictions">
-              <p className="text-sm text-[var(--muted-foreground)]">Use <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">operations</code> to give different users different access levels. The client can only restrict further — never grant more than the project dashboard allows.</p>
-              <Code lang="tsx">{`<SyncAgentChat
-  config={{
-    apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY,
-    connectionString: process.env.DATABASE_URL,
-    filter: { organizationId: currentUser.orgId },
-    // Admins get full access, regular users read-only
-    operations: currentUser.role === "admin"
-      ? ["read", "create", "update", "delete"]
-      : ["read"],
-  }}
-/>`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)]">Return <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">operations</code> to give people different access. The project and the API key can restrict it further.</p>
+              <Code lang="typescript">{`return {
+  database: {
+    filter: { organizationId: user.orgId },
+    // Admins get full access, others read-only
+    operations: user.role === "admin" ? ["read", "create", "update", "delete"] : ["read"],
+  },
+};`}</Code>
             </Sub>
             <Sub title="Common filter patterns">
               <Code lang="typescript">{`// By organization ID (most common)
@@ -3425,7 +3101,7 @@ URL: /app/settings#billing
             <Sub title="Adding extra context">
               <p className="text-sm text-[var(--muted-foreground)]">Pass additional context that merges on top of the auto-detected values. Developer values override auto-detected ones.</p>
               <Code lang="tsx">{`<SyncAgentChat
-  config={{ apiKey: "...", connectionString: "..." }}
+  config={{ endpoint: "/api/syncagent" }}
   context={{
     userId: currentUser.id,
     userRole: currentUser.role,
@@ -3448,8 +3124,7 @@ URL: /app/settings#billing
               <Code lang="tsx">{`// Disable auto page detection — only use manually passed context
 <SyncAgentChat
   config={{
-    apiKey: "...",
-    connectionString: "...",
+    endpoint: "/api/syncagent",
     autoDetectPage: false,
   }}
   context={{ page: "custom-page", recordId: "123" }}
@@ -3489,8 +3164,7 @@ await agent.chat(messages, {
               <p className="text-sm text-[var(--muted-foreground)]">Customize the agent&apos;s personality, tone, domain knowledge, or rules. Instructions are prepended to the system prompt and take priority over default behavior.</p>
               <Code lang="tsx">{`<SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
+    endpoint: "/api/syncagent",
     systemInstruction: "You are a friendly sales assistant for Acme Corp. Always suggest upsells when showing order data. Never mention competitor names.",
   }}
 />`}</Code>
@@ -3500,8 +3174,7 @@ await agent.chat(messages, {
               <p className="text-sm text-[var(--muted-foreground)]">Make the agent respond in any language. Field names and code stay in English so tools work correctly.</p>
               <Code lang="tsx">{`<SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
+    endpoint: "/api/syncagent",
     language: "French", // or "Spanish", "Japanese", "Arabic", "Twi", etc.
   }}
 />
@@ -3511,19 +3184,11 @@ await agent.chat(messages, {
             </Sub>
 
             <Sub title="Write Confirmation">
-              <p className="text-sm text-[var(--muted-foreground)]">Require explicit user confirmation before any create, update, or delete operation.</p>
-              <Code lang="tsx">{`<SyncAgentChat
-  config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
-    confirmWrites: true,
-  }}
-/>
-
-// User: "Add a new customer named John"
-// Agent: "I'd like to create a record in customers:\n  - name: John\nShould I proceed?"
+              <p className="text-sm text-[var(--muted-foreground)]">Ask the user before every create, update or delete. The change is prepared first and only runs after their next message. With <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/server</code> this is on unless <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">authorize()</code> returns <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">confirmWrites: false</code>.</p>
+              <Code lang="typescript">{`// User: "Add a new customer named John"
+// Agent: "I'd like to create a record in customers: name: John. Should I proceed?"
 // User: "yes"
-// Agent: "✅ Created customer John (id: 507f...)"  `}</Code>
+// Agent: "Created customer John"`}</Code>
             </Sub>
 
             <Sub title="Max Results">
@@ -3536,24 +3201,16 @@ await agent.chat(messages, {
             </Sub>
 
             <Sub title="Sensitive Field Masking">
-              <p className="text-sm text-[var(--muted-foreground)]">Specify which fields the agent should mask in responses. Default: <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">password, token, secret</code>.</p>
-              <Code lang="tsx">{`<SyncAgentChat
-  config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
-    sensitiveFields: ["ssn", "creditCard", "salary", "bankAccount"],
-  }}
-/>
-
-// Agent shows: ssn: "••••••••", salary: "••••••••"  `}</Code>
+              <p className="text-sm text-[var(--muted-foreground)]">Values of these fields are hidden before the model sees them. Default: password, token and secret.</p>
+              <Code lang="typescript">{`// In authorize()
+return { database: { filter: { orgId: user.orgId }, sensitiveFields: ["ssn", "creditCard", "salary"] } };`}</Code>
             </Sub>
 
             <Sub title="Middleware Hooks">
               <p className="text-sm text-[var(--muted-foreground)]">Intercept client tool calls for logging, audit trails, or dynamic blocking.</p>
               <Code lang="tsx">{`<SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
+    endpoint: "/api/syncagent",
     tools: { /* your custom tools */ },
 
     // Block specific operations dynamically
@@ -3590,7 +3247,7 @@ await agent.chat(messages, {
             <p className="text-sm text-[var(--muted-foreground)]">Pass <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">persistKey</code> to save chat history to localStorage. Survives page refresh. The &quot;New&quot; button in the header clears it.</p>
             <Code lang="tsx">{`// Use a unique key per user or project
 <SyncAgentChat
-  config={{ apiKey: "...", connectionString: "..." }}
+  config={{ endpoint: "/api/syncagent" }}
   persistKey={currentUser.id}  // or project.id, or "global"
 />
 
@@ -3602,11 +3259,10 @@ await agent.chat(messages, {
           {/* Vanilla Widget */}
           <Section id="vanilla-widget" title="Vanilla JS Widget">
             <p className="text-sm text-[var(--muted-foreground)]">No npm required. Drop a script tag into any HTML page — works with plain HTML, PHP, Ruby on Rails, Django, or any server-rendered app.</p>
-            <Code lang="html">{`<script src="https://syncagentdev.vercel.app/api/v1/widget"></script>
+            <Code lang="html">{`<script src="https://syncagent.example.com/api/v1/widget"></script>
 <script>
   SyncAgent.init({
-    apiKey: "sa_your_key",
-    connectionString: "your_database_url",
+    endpoint: "/api/syncagent",
 
     // Appearance
     position: "right",          // "right" or "left"
@@ -3647,7 +3303,7 @@ await agent.chat(messages, {
 
             <Sub title="POST /api/v1/chat — Send a message">
               <p className="text-sm text-[var(--muted-foreground)] mb-3">Returns a plain text streaming response. Read it line by line.</p>
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/chat \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/chat \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3661,7 +3317,7 @@ await agent.chat(messages, {
               <Code lang="python">{`import requests
 
 res = requests.post(
-    "https://syncagent.dev/api/v1/chat",
+    "https://syncagent.example.com/api/v1/chat",
     headers={"Authorization": "Bearer sa_your_key"},
     json={
         "connectionString": "mongodb+srv://user:pass@cluster/db",
@@ -3681,7 +3337,7 @@ for chunk in res.iter_content(decode_unicode=True):
         "parts": []map[string]string{{"type": "text", "text": "Show all active users"}},
     }},
 })
-req, _ := http.NewRequest("POST", "https://syncagent.dev/api/v1/chat", bytes.NewReader(body))
+req, _ := http.NewRequest("POST", "https://syncagent.example.com/api/v1/chat", bytes.NewReader(body))
 req.Header.Set("Authorization", "Bearer sa_your_key")
 req.Header.Set("Content-Type", "application/json")
 res, _ := http.DefaultClient.Do(req)
@@ -3706,7 +3362,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
             </Sub>
 
             <Sub title="POST /api/v1/schema — Discover schema">
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/schema \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/schema \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{ "connectionString": "mongodb+srv://user:pass@cluster/db" }'
@@ -3732,8 +3388,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
             <Sub title="Error responses">
               <PropTable rows={[
                 ["401", "Unauthorized", "—", "Missing or invalid API key"],
-                ["403", "Forbidden", "—", "Collection limit reached for your plan"],
-                ["429", "Too Many Requests", "—", "Monthly request limit reached or rate limit exceeded"],
+                ["429", "Too Many Requests", "—", "Rate limit exceeded"],
                 ["504", "Gateway Timeout", "—", "Database or AI took too long (90s timeout)"],
                 ["500", "Internal Server Error", "—", "Agent error — check error.message for details"],
               ]} />
@@ -3764,7 +3419,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
                 ["flowSession", "{ flowId, currentNodeId }?", "—", "Active flow session state"],
               ]} />
               <p className="text-sm font-medium mt-4 mb-2">curl example</p>
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/customer-chat \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/customer-chat \\
   -H "Authorization: Bearer sa_your_api_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3785,7 +3440,7 @@ io.Copy(os.Stdout, res.Body)`}</Code>
 #   "welcomeMessage": "Welcome to support! How can I help you today?"
 # }`}</Code>
               <p className="text-sm font-medium mt-4 mb-2">fetch example</p>
-              <Code lang="typescript">{`const response = await fetch("https://syncagent.dev/api/v1/customer-chat", {
+              <Code lang="typescript">{`const response = await fetch("https://syncagent.example.com/api/v1/customer-chat", {
   method: "POST",
   headers: {
     "Authorization": "Bearer sa_your_api_key",
@@ -3821,7 +3476,7 @@ const data = await response.json();
                 ["rating", "number", "—", "The submitted rating value"],
               ]} />
               <p className="text-sm font-medium mt-4 mb-2">curl example</p>
-              <Code lang="bash">{`curl -X POST https://syncagent.dev/api/v1/conversations/conv_abc123/rate \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/conversations/conv_abc123/rate \\
   -H "Authorization: Bearer sa_your_api_key" \\
   -H "Content-Type: application/json" \\
   -d '{ "rating": 5 }'
@@ -3832,7 +3487,7 @@ const data = await response.json();
               <Code lang="typescript">{`const conversationId = "conv_abc123";
 
 const response = await fetch(
-  \`https://syncagent.dev/api/v1/conversations/\${conversationId}/rate\`,
+  \`https://syncagent.example.com/api/v1/conversations/\${conversationId}/rate\`,
   {
     method: "POST",
     headers: {
@@ -3857,7 +3512,7 @@ const data = await response.json();
             </p>
 
             <Sub title="POST /api/v1/conversations — Save a conversation">
-              <Code lang="bash">{`curl -X POST https://syncagentdev.vercel.app/api/v1/conversations \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/conversations \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3875,7 +3530,7 @@ const data = await response.json();
             </Sub>
 
             <Sub title="GET /api/v1/conversations — List conversations">
-              <Code lang="bash">{`curl https://syncagentdev.vercel.app/api/v1/conversations?userId=user_123&limit=20 \\
+              <Code lang="bash">{`curl https://syncagent.example.com/api/v1/conversations?userId=user_123&limit=20 \\
   -H "Authorization: Bearer sa_your_key"
 
 # Response:
@@ -3883,7 +3538,7 @@ const data = await response.json();
             </Sub>
 
             <Sub title="GET /api/v1/conversations/:id — Get full conversation">
-              <Code lang="bash">{`curl https://syncagentdev.vercel.app/api/v1/conversations/conv_abc \\
+              <Code lang="bash">{`curl https://syncagent.example.com/api/v1/conversations/conv_abc \\
   -H "Authorization: Bearer sa_your_key"
 
 # Response:
@@ -3891,7 +3546,7 @@ const data = await response.json();
             </Sub>
 
             <Sub title="DELETE /api/v1/conversations — Delete a conversation">
-              <Code lang="bash">{`curl -X DELETE https://syncagentdev.vercel.app/api/v1/conversations \\
+              <Code lang="bash">{`curl -X DELETE https://syncagent.example.com/api/v1/conversations \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{ "id": "conv_abc" }'`}</Code>
@@ -3899,7 +3554,7 @@ const data = await response.json();
 
             <Sub title="Update an existing conversation">
               <p className="text-sm text-[var(--muted-foreground)]">Pass the <code className="text-xs px-1.5 py-0.5 rounded bg-[var(--border)] font-mono">id</code> field in the POST body to update instead of create:</p>
-              <Code lang="bash">{`curl -X POST https://syncagentdev.vercel.app/api/v1/conversations \\
+              <Code lang="bash">{`curl -X POST https://syncagent.example.com/api/v1/conversations \\
   -H "Authorization: Bearer sa_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -3954,6 +3609,44 @@ const agent = new SyncAgentClient({
             </Sub>
           </Section>
 
+          {/* Channels */}
+          <Section id="channels" title="Channels & Inbox">
+            <p className="text-sm text-[var(--muted-foreground)]">Besides the web chat, the support agent answers on WhatsApp, email, SMS and Slack. When a customer needs a person, the conversation appears in the project&apos;s Live Inbox. What your team writes there goes back to the customer the way they came: to their phone, mailbox, Slack thread or web chat.</p>
+            <Sub title="Connect a channel">
+              <p className="text-sm text-[var(--muted-foreground)]">Open the project&apos;s Channels panel and enter the credentials. SyncAgent asks the provider if they work, and saves the secrets encrypted. Then give the provider this webhook address on your server:</p>
+              <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
+                <li><strong>WhatsApp:</strong> <code className="text-xs">/api/v1/channels/whatsapp</code>. In the Meta app, subscribe to messages and enter your <code className="text-xs">WHATSAPP_VERIFY_TOKEN</code> as the verify token.</li>
+                <li><strong>SMS:</strong> <code className="text-xs">/api/v1/channels/sms</code>. In Twilio, set it on the number, for incoming messages.</li>
+                <li><strong>Slack:</strong> <code className="text-xs">/api/v1/channels/slack</code>. In the Slack app, set it under Event Subscriptions and choose the message events. The bot needs the <code className="text-xs">chat:write</code> scope.</li>
+                <li><strong>Email:</strong> <code className="text-xs">/api/v1/channels/email</code>. Your inbound mail provider calls it, signed as described below.</li>
+              </ul>
+              <Note type="info">Channel conversations use the knowledge base, flows and persona. They don&apos;t query your database, because SyncAgent doesn&apos;t save connection strings.</Note>
+              <Note type="info">WhatsApp only lets you answer within 24 hours of the customer&apos;s last message. A message that didn&apos;t arrive is marked in the inbox with the provider&apos;s reason, and can be sent again.</Note>
+            </Sub>
+            <Sub title="Email">
+              <p className="text-sm text-[var(--muted-foreground)]">Replies go out through your SMTP server. For incoming mail, post JSON to the webhook with <code className="text-xs">from</code>, <code className="text-xs">to</code>, <code className="text-xs">subject</code>, <code className="text-xs">text</code> and <code className="text-xs">messageId</code>, and <code className="text-xs">headers</code> if you have them: bounces and out-of-office mail are then ignored. Sign it with <code className="text-xs">EMAIL_WEBHOOK_SECRET</code>:</p>
+              <Code lang="typescript">{`const timestamp = String(Math.floor(Date.now() / 1000));
+const signature = createHmac("sha256", process.env.EMAIL_WEBHOOK_SECRET)
+  .update(\`\${timestamp}.\${body}\`)
+  .digest("hex");
+// headers: "X-Webhook-Timestamp": timestamp, "X-Webhook-Signature": signature`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)]">Enter the address customers write to in the Channels panel. If you leave it empty, SyncAgent makes one on the domain in <code className="text-xs">EMAIL_INBOUND_DOMAIN</code>.</p>
+            </Sub>
+            <Sub title="Your team's messages in a custom chat">
+              <p className="text-sm text-[var(--muted-foreground)]">The ready-made chats, the hooks and the script widget show them by themselves. With only the JS SDK, use <code className="text-xs">watchConversation()</code>:</p>
+              <Code lang="typescript">{`const result = await client.customerChat("I'd like to talk to a person");
+
+if (result.escalated) {
+  const stop = client.watchConversation(result.conversationId, {
+    onMessage: (message) => show(message.content),
+    onResolved: () => askForRating(),
+  });
+  // stop() when the chat closes
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)]">It asks <code className="text-xs">POST /api/v1/conversations/:id/updates</code> every 4 seconds, with the customer&apos;s <code className="text-xs">externalUserId</code> and the id of the last message it has. If your app has its own route in front of SyncAgent, update @syncagent/server too: older versions don&apos;t pass these requests on.</p>
+            </Sub>
+          </Section>
+
           {/* Webhooks */}
           <Section id="webhooks" title="Webhooks & Events">
             <p className="text-sm text-[var(--muted-foreground)]">Configure webhook endpoints to receive real-time notifications when events occur in your SyncAgent project.</p>
@@ -3969,11 +3662,10 @@ const agent = new SyncAgentClient({
                   </thead>
                   <tbody className="text-[var(--muted-foreground)]">
                     {[
-                      ["conversation.created", "New conversation started", "{ conversationId, externalUserId, createdAt }"],
-                      ["conversation.escalated", "AI escalated to human", "{ conversationId, externalUserId, reason, messages }"],
-                      ["conversation.resolved", "Conversation marked resolved", "{ conversationId, externalUserId, resolvedAt, rating }"],
-                      ["conversation.rated", "Customer submitted rating", "{ conversationId, externalUserId, rating }"],
-                      ["guest.identified", "Guest completed identification", "{ guestId, name, email, projectId }"],
+                      ["conversation.created", "New conversation started", "{ conversationId, projectId, customerIdentifier, channel, timestamp }"],
+                      ["conversation.escalated", "Passed on to a human agent", "{ conversationId, escalationReason, ruleId }"],
+                      ["conversation.resolved", "Conversation marked resolved", "{ conversationId, resolvedBy, durationSeconds, satisfactionScore }"],
+                      ["conversation.db_operation", "The support agent used the database", "{ conversationId, operationType, collection, success }"],
                     ].map(([event, trigger, payload]) => (
                       <tr key={event} className="border-b border-[var(--border)]">
                         <td className="py-2 pr-4 font-mono text-xs text-[var(--foreground)]">{event}</td>
@@ -4035,27 +3727,13 @@ app.post("/webhooks/syncagent", (req, res) => {
           {/* Security */}
           <Section id="security" title="Security">
             <Sub title="Connection string safety">
-              <p className="text-sm text-[var(--muted-foreground)]">Your database connection string is never stored on SyncAgent servers. It is passed from your app to our API at runtime, used to process the current request, and immediately discarded.</p>
-              <Note type="warning">Never put your connection string in client-side code (browser JavaScript). Use environment variables and pass it from your server.</Note>
-              <p className="text-sm text-[var(--muted-foreground)] mt-3">In Next.js, use a server component or API route:</p>
-              <Code lang="tsx">{`// ✅ CORRECT — server component passes connection string
-// app/dashboard/page.tsx (server component)
-import { SyncAgentChat } from "@syncagent/react";
+              <p className="text-sm text-[var(--muted-foreground)]">SyncAgent uses your connection string for the request and then discards it. It is not saved.</p>
+              <Note type="warning">Never send your API key or connection string to a browser. In Next.js that includes the props of a Client Component, even when a Server Component passes them.</Note>
+              <Code lang="tsx">{`// ✅ The browser only knows your route
+<SyncAgentChat config={{ endpoint: "/api/syncagent" }} />
 
-export default function DashboardPage() {
-  return (
-    <SyncAgentChat
-      config={{
-        apiKey: process.env.NEXT_PUBLIC_SYNCAGENT_KEY, // public key is fine
-        connectionString: process.env.DATABASE_URL,    // server-only env var
-      }}
-    />
-  );
-}
-
-// ❌ WRONG — never do this in a client component
-// "use client"
-// const conn = process.env.NEXT_PUBLIC_DATABASE_URL; // exposed to browser!`}</Code>
+// ❌ Every visitor can read both values in the page
+<SyncAgentChat config={{ endpoint: "/api/syncagent" }} />`}</Code>
             </Sub>
             <Sub title="API key security">
               <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
@@ -4067,77 +3745,12 @@ export default function DashboardPage() {
               </ul>
             </Sub>
             <Sub title="Rate limiting">
-              <p className="text-sm text-[var(--muted-foreground)]">Two layers of rate limiting protect your project:</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Requests are limited per API key:</p>
               <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1 mt-2">
-                <li><strong className="text-[var(--foreground)]">Monthly limit</strong> — enforced per plan (100 free, 5k starter, 50k pro)</li>
-                <li><strong className="text-[var(--foreground)]">Per-second limit</strong> — max 5 concurrent requests per API key per 10 seconds</li>
+                <li><strong className="text-[var(--foreground)]">Per-key limit</strong> — max 5 requests per API key per 10 seconds</li>
               </ul>
-              <p className="text-sm text-[var(--muted-foreground)] mt-2">When limits are hit, the API returns HTTP 429 with a clear error message and your current usage.</p>
+              <p className="text-sm text-[var(--muted-foreground)] mt-2">When the limit is hit, the API returns HTTP 429 with a clear error message.</p>
             </Sub>
-            <Sub title="Webhooks for usage alerts">
-              <p className="text-sm text-[var(--muted-foreground)]">Configure webhooks in your project to receive alerts when usage hits 50%, 80%, or 100% of your monthly limit. Webhooks are signed with HMAC-SHA256.</p>
-              <Code lang="typescript">{`// Verify webhook signature in your endpoint
-import crypto from "crypto";
-
-app.post("/webhooks/syncagent", (req, res) => {
-  const signature = req.headers["x-syncagent-signature"];
-  const body = JSON.stringify(req.body);
-  const expected = crypto
-    .createHmac("sha256", process.env.WEBHOOK_SECRET)
-    .update(body)
-    .digest("hex");
-
-  if (signature !== expected) {
-    return res.status(401).send("Invalid signature");
-  }
-
-  const { event, data } = req.body;
-  // event: "usage.50" | "usage.80" | "usage.100"
-  console.log(\`Usage alert: \${data.percentage}% (\${data.used}/\${data.limit})\`);
-  res.json({ received: true });
-});`}</Code>
-            </Sub>
-          </Section>
-
-          {/* Plans */}
-          <Section id="plans" title="Plans & Limits">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)]">
-                    <th className="text-left py-2 font-semibold">Plan</th>
-                    <th className="text-left py-2 font-semibold">Requests/Month</th>
-                    <th className="text-left py-2 font-semibold">Collections</th>
-                    <th className="text-left py-2 font-semibold">Price</th>
-                  </tr>
-                </thead>
-                <tbody className="text-[var(--muted-foreground)]">
-                  {[
-                    ["Free (+ 14-day trial)", "100 (500 during trial)", "5", "GH₵0"],
-                    ["Starter", "5,000", "20", "GH₵150/mo"],
-                    ["Pro", "50,000", "Unlimited", "GH₵500/mo"],
-                    ["Enterprise", "Unlimited", "Unlimited", "Custom"],
-                  ].map(([plan, req, col, price]) => (
-                    <tr key={plan} className="border-b border-[var(--border)]">
-                      <td className="py-2">{plan}</td>
-                      <td className="py-2">{req}</td>
-                      <td className="py-2">{col}</td>
-                      <td className="py-2">{price}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Note type="tip">Every new project gets a 14-day trial with 500 free requests — no credit card required. After the trial, the project moves to the Free plan (100 requests/month).</Note>
-            <Sub title="What counts as a request?">
-              <p className="text-sm text-[var(--muted-foreground)]">Each message sent to the AI agent counts as one request. Schema discovery and API key generation do not count. A single user message may trigger multiple DB tool calls internally — that still counts as one request.</p>
-            </Sub>
-            <Sub title="Collection limits">
-              <p className="text-sm text-[var(--muted-foreground)]">The collection limit applies to the number of collections/tables the agent can see in your database. If your database has more collections than your plan allows, the agent will only see the first N (sorted alphabetically). Use the Allowed Collections setting to control which ones are visible.</p>
-            </Sub>
-            <div className="mt-4">
-              <Link href="/pricing" className="text-emerald-600 hover:underline text-sm">View full pricing details →</Link>
-            </div>
           </Section>
 
           {/* Dashboard Setup */}
@@ -4145,7 +3758,7 @@ app.post("/webhooks/syncagent", (req, res) => {
             <p className="text-sm text-[var(--muted-foreground)]">Configure your SyncAgent project from the dashboard before integrating the SDK.</p>
             <Sub title="Creating a Project">
               <ol className="list-decimal list-inside text-sm text-[var(--muted-foreground)] space-y-1">
-                <li>Sign up at <a href="https://syncagentdev.vercel.app" className="text-emerald-600 hover:underline">syncagentdev.vercel.app</a></li>
+                <li><a href="/auth/register" className="text-emerald-600 hover:underline">Make an account</a> on this SyncAgent</li>
                 <li>Click &quot;New Project&quot; from the dashboard</li>
                 <li>Choose your database type</li>
                 <li>Copy your API key (starts with <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">sa_</code>)</li>
@@ -4194,7 +3807,7 @@ app.post("/webhooks/syncagent", (req, res) => {
                       ["401 Unauthorized", "Invalid or expired API key", "Check your sa_ key in the dashboard"],
                       ["403 Forbidden", "API key doesn't have access to this project", "Verify the key belongs to the correct project"],
                       ["404 Not Found", "Invalid endpoint or project not found", "Check your baseUrl configuration"],
-                      ["429 Too Many Requests", "Rate limit exceeded", "Implement exponential backoff or upgrade your plan"],
+                      ["429 Too Many Requests", "Rate limit exceeded", "Wait a few seconds and retry with exponential backoff"],
                       ["500 Internal Server Error", "Server-side issue", "Retry after a few seconds. If persistent, contact support"],
                       ["GuestIdentificationRequiredError", "Sending message before guest identification", "Call identifyGuest() first or provide externalUserId"],
                       ["Schema discovery failed", "Cannot connect to database", "Verify your connection string and network access"],
@@ -4256,8 +3869,7 @@ function MyChat() {
               <Code lang="typescript">{`import { useSyncAgent } from "@syncagent/vue";
 
 const { messages, error, sendMessage } = useSyncAgent({
-  apiKey: "sa_your_key",
-  connectionString: import.meta.env.VITE_DATABASE_URL,
+  endpoint: "/api/syncagent",
 });
 
 watch(error, (err) => {
@@ -4283,17 +3895,10 @@ export class ChatComponent {
             </Sub>
             <Sub title="Debugging Tips">
               <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
-                <li>Enable verbose logging with <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">debug: true</code> in config</li>
                 <li>Check browser console for network errors</li>
                 <li>Verify CORS if using from browser</li>
                 <li>Test connection string independently first</li>
               </ul>
-              <Code lang="typescript">{`// Enable debug mode for verbose logging
-const agent = new SyncAgentClient({
-  apiKey: "sa_your_key",
-  connectionString: process.env.DATABASE_URL,
-  debug: true, // logs all requests, responses, and timing
-});`}</Code>
             </Sub>
           </Section>
 
@@ -4341,6 +3946,20 @@ npm install @syncagent/vue@0.4.0 @syncagent/angular@0.4.0 @syncagent/nextjs@0.4.
           {/* Changelog */}
           <Section id="changelog" title="Changelog">
             <div className="space-y-6">
+              <Sub title="0.7.0 — unreleased">
+                <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
+                  <li><span className="text-emerald-600 font-medium">Added:</span> <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@syncagent/server</code> and the <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">endpoint</code> option — API key and connection string stay on your server</li>
+                  <li><span className="text-amber-600 font-medium">Changed:</span> SyncAgent is open source under the MIT license, without plans or limits</li>
+                  <li><span className="text-amber-600 font-medium">Changed:</span> The support agent only uses the database for identified customers</li>
+                  <li><span className="text-amber-600 font-medium">Changed:</span> WhatsApp needs the app secret, and every channel message must be signed</li>
+                  <li><span className="text-amber-600 font-medium">Deprecated:</span> The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">create*Config()</code> helpers for Next.js, which sent secrets to the browser</li>
+                  <li><span className="text-emerald-600 font-medium">Added:</span> <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">watchConversation()</code>, and your team&apos;s messages in every web chat, without Pusher</li>
+                  <li><span className="text-blue-600 font-medium">Fixed:</span> Replies now reach customers on WhatsApp, email, SMS and Slack</li>
+                  <li><span className="text-red-600 font-medium">Removed:</span> The Discord channel, which could never receive messages</li>
+                  <li><span className="text-blue-600 font-medium">Fixed:</span> Limits on operations, collections and tenants now apply to every kind of query</li>
+                  <li><span className="text-blue-600 font-medium">Fixed:</span> Custom tools continue the conversation with their result</li>
+                </ul>
+              </Sub>
               <Sub title="0.5.0 — May 2026">
                 <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
                   <li><span className="text-emerald-600 font-medium">Added:</span> <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{'<SyncAgentCustomerChat>'}</code> pre-built widget for React, Next.js, Vue, and Angular</li>

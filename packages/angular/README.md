@@ -13,13 +13,43 @@ Works with **MongoDB**, **PostgreSQL**, **MySQL**, **SQLite**, **SQL Server**, a
 2. Go to your [Dashboard](https://syncagentdev.vercel.app/dashboard) → **New Project** → choose your database type
 3. Copy your API key (starts with `sa_`)
 
-> Every new project gets a **14-day trial** with 500 free requests — no credit card required. After the trial, you get 100 free requests/month on the Free plan.
-
 ## Install
 
 ```bash
 npm install @syncagent/angular @syncagent/js
 ```
+
+## Your Server
+
+The browser never gets your API key or connection string. It talks to a route on your own server, and [`@syncagent/server`](https://www.npmjs.com/package/@syncagent/server) forwards the request with the secrets and the user's limits added:
+
+```bash
+npm install @syncagent/server
+```
+
+```typescript
+// Next.js: app/api/syncagent/[...path]/route.ts
+import { createSyncAgentHandler } from "@syncagent/server";
+
+export const POST = createSyncAgentHandler({
+  baseUrl: process.env.SYNCAGENT_URL!,
+  apiKey: process.env.SYNCAGENT_KEY!,
+  connectionString: process.env.DATABASE_URL!,
+  async authorize(request) {
+    const user = await getUser(request); // your own session
+    if (!user) return null;
+    return {
+      database: {
+        filter: { organizationId: user.orgId },
+        operations: user.isAdmin ? ["read", "create", "update", "delete"] : ["read"],
+      },
+      support: { externalUserId: user.id },
+    };
+  },
+});
+```
+
+Express, Fastify and plain Node work too: see the [`@syncagent/server` README](https://www.npmjs.com/package/@syncagent/server). Give the route's path to the SDK as `endpoint`.
 
 ## Quick Start
 
@@ -60,8 +90,7 @@ export class AppComponent implements OnInit {
 
   ngOnInit() {
     this.agent.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
     });
   }
 
@@ -73,42 +102,22 @@ export class AppComponent implements OnInit {
 }
 ```
 
-## Environment Setup
 
-```typescript
-// environments/environment.ts
-export const environment = {
-  production: false,
-  syncagentKey: "sa_your_api_key",
-  databaseUrl: "mongodb+srv://user:pass@cluster/db",
-};
-```
-
-> ⚠️ **Security note**: In production, pass the connection string from your backend API instead of bundling it in the client.
 
 ## Multi-tenant SaaS
 
+Limits belong on your server, in `authorize()`. Every query and write is held to the `filter` you return there, and the browser can't change it:
+
 ```typescript
-@Component({ providers: [SyncAgentService] })
-export class DashboardComponent implements OnInit {
-  constructor(
-    public agent: SyncAgentService,
-    private authService: AuthService,
-  ) {}
-
-  ngOnInit() {
-    const user = this.authService.currentUser;
-
-    this.agent.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+async authorize(request) {
+  const user = await getUser(request);
+  if (!user) return null;
+  return {
+    database: {
       filter: { organizationId: user.orgId },
-      operations: user.isAdmin
-        ? ["read", "create", "update", "delete"]
-        : ["read"],
-      context: { userId: user.id, userRole: user.role },
-    });
-  }
+      operations: user.isAdmin ? ["read", "create", "update", "delete"] : ["read"],
+    },
+  };
 }
 ```
 
@@ -124,7 +133,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   constructor(public agent: SyncAgentService) {}
 
   ngOnInit() {
-    this.agent.configure({ apiKey: "...", connectionString: "..." });
+    this.agent.configure({ endpoint: "/api/syncagent" });
 
     // Subscribe to messages stream
     this.agent.messages$
@@ -153,8 +162,7 @@ export class ChatComponent implements OnInit, OnDestroy {
 
 ```typescript
 this.agent.configure({
-  apiKey: environment.syncagentKey,
-  connectionString: environment.databaseUrl,
+  endpoint: "/api/syncagent",
   tools: {
     sendEmail: {
       description: "Send an email to a user",
@@ -183,7 +191,7 @@ Use `toolsOnly: true` when you want the agent to only call your custom tools —
 
 ```typescript
 this.agent.configure({
-  apiKey: environment.syncagentKey,
+  endpoint: "/api/syncagent",
   toolsOnly: true,
   tools: {
     searchProducts: {
@@ -268,8 +276,7 @@ export class SupportWidgetComponent implements OnInit {
 
   ngOnInit() {
     this.chat.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       externalUserId: "user_abc123",
       onEscalated: () => console.log("Escalated to human agent"),
       onResolved: (id) => console.log("Conversation resolved:", id),
@@ -317,8 +324,7 @@ Extends `SyncAgentConfig` with customer-mode-specific options:
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `apiKey` | `string` | Your SyncAgent API key |
-| `connectionString` | `string` | Database connection string |
+| `endpoint` | `string` | Path of your `@syncagent/server` route |
 | `customerMode` | `true` | Enables customer agent mode |
 | `externalUserId` | `string` | Unique identifier for the end-user |
 | `onEscalated` | `() => void` | Optional callback when escalated to a human agent |
@@ -419,8 +425,7 @@ export class SupportWidgetComponent implements OnInit {
 
   ngOnInit() {
     this.chat.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       onGuestIdentified: (identity) => {
         console.log("Guest identified:", identity.guestId);
       },
@@ -463,8 +468,7 @@ export class GuestChatComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.chat.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
     });
 
     // React to guest identification
@@ -515,21 +519,18 @@ export class DualChatComponent implements OnInit {
 
   ngOnInit() {
     const { db, support } = SyncAgentClient.createDual({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       externalUserId: "customer_123",
     });
 
     // Admin: direct database queries
     this.admin.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
     });
 
     // Customer: support pipeline
     this.support.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       customerMode: true,
       externalUserId: "customer_123",
     });
@@ -541,8 +542,7 @@ export class DualChatComponent implements OnInit {
 
 ```typescript
 const { db, support } = SyncAgentClient.createDual({
-  apiKey: environment.syncagentKey,
-  connectionString: environment.databaseUrl,
+  endpoint: "/api/syncagent",
   externalUserId: "customer_123",
 });
 ```
@@ -560,8 +560,7 @@ export class DualChatComponent implements OnInit {
 
   ngOnInit() {
     this.dual.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       externalUserId: "customer_123",
     });
   }
@@ -639,8 +638,7 @@ export class DualChatComponent implements OnInit {
 
   ngOnInit() {
     this.dual.configure({
-      apiKey: environment.syncagentKey,
-      connectionString: environment.databaseUrl,
+      endpoint: "/api/syncagent",
       externalUserId: "user_abc123",
       onEscalated: () => console.log("Escalated to human agent"),
       onResolved: (id) => console.log("Resolved:", id),
@@ -704,8 +702,7 @@ DualChatService: externalUserId is required for customer chat
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `apiKey` | `string` | Your SyncAgent API key |
-| `connectionString` | `string` | Database connection string |
+| `endpoint` | `string` | Path of your `@syncagent/server` route |
 | `externalUserId` | `string` | Unique identifier for the end-user (enables customer mode) |
 | `context` | `Record<string, any>` | Optional context passed to both agents |
 | `onData` | `(data: ToolData) => void` | Optional callback when the database agent returns query results |
@@ -724,7 +721,7 @@ DualChatService: externalUserId is required for customer chat
 
 ## Customer Chat Component
 
-The `<syncagent-customer-chat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to human agents via Pusher, and satisfaction rating — with zero custom UI required.
+The `<syncagent-customer-chat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to your team, and satisfaction rating — with zero custom UI required.
 
 ```typescript
 import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
@@ -733,8 +730,7 @@ import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
   imports: [SyncAgentCustomerChatComponent],
   template: `
     <syncagent-customer-chat
-      [apiKey]="'sa_your_api_key'"
-      [connectionString]="'your_connection_string'"
+      endpoint="/api/syncagent"
       (escalated)="onEscalated()"
       (resolved)="onResolved($event)"
     />
@@ -750,9 +746,10 @@ export class AppComponent {
 
 | Input | Type | Default | Description |
 |-------|------|---------|-------------|
-| `config` | `SyncAgentConfig` | — | Pre-built config object. When provided, `apiKey`/`connectionString` are ignored. |
-| `apiKey` | `string` | — | API key for authentication (ignored if `config` provided) |
-| `connectionString` | `string` | — | Database connection string (ignored if `config` provided) |
+| `endpoint` | `string` | — | Path of your `@syncagent/server` route |
+| `config` | `SyncAgentConfig` | — | A whole SDK config, instead of `endpoint` |
+| `apiKey` | `string` | — | For trusted pages only: every visitor can read it |
+| `connectionString` | `string` | — | For trusted pages only: every visitor can read it |
 | `externalUserId` | `string` | — | Authenticated user ID — skips guest form when provided |
 | `mode` | `"floating" \| "inline"` | `"floating"` | Floating toggle button or embedded inline panel |
 | `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | Position of the floating widget (floating mode only) |
@@ -765,8 +762,8 @@ export class AppComponent {
 | `darkMode` | `boolean` | `false` | Enable dark mode color scheme |
 | `className` | `string` | — | Additional CSS class on the root container |
 | `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text) |
-| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages |
-| `pusherCluster` | `string` | `"us2"` | Pusher cluster |
+| `pusherKey` | `string` | — | Deprecated: your team's messages arrive without it |
+| `pusherCluster` | `string` | — | Deprecated |
 | `metadata` | `Record<string, any>` | — | Custom metadata attached to conversations |
 
 ### Outputs
@@ -786,8 +783,7 @@ export class AppComponent {
   imports: [SyncAgentCustomerChatComponent],
   template: `
     <syncagent-customer-chat
-      [apiKey]="'sa_your_api_key'"
-      [connectionString]="'postgresql://user:pass@host:5432/db'"
+      endpoint="/api/syncagent"
       [externalUserId]="currentUser.id"
     />
   `,
@@ -808,8 +804,7 @@ import { SyncAgentConfig } from "@syncagent/js";
 })
 export class SupportPageComponent {
   chatConfig: SyncAgentConfig = {
-    apiKey: "sa_your_api_key",
-    connectionString: "postgresql://user:pass@host:5432/db",
+    endpoint: "/api/syncagent",
     customerMode: true,
     externalUserId: "user_123",
   };
@@ -820,8 +815,7 @@ export class SupportPageComponent {
 
 ```html
 <syncagent-customer-chat
-  [apiKey]="apiKey"
-  [connectionString]="connectionString"
+  endpoint="/api/syncagent"
   mode="floating"
   position="bottom-right"
   [defaultOpen]="false"
@@ -833,8 +827,7 @@ export class SupportPageComponent {
 ```html
 <div style="height: 600px;">
   <syncagent-customer-chat
-    [apiKey]="apiKey"
-    [connectionString]="connectionString"
+    endpoint="/api/syncagent"
     mode="inline"
   />
 </div>
@@ -844,8 +837,7 @@ export class SupportPageComponent {
 
 ```html
 <syncagent-customer-chat
-  [apiKey]="apiKey"
-  [connectionString]="connectionString"
+  endpoint="/api/syncagent"
   [darkMode]="true"
   accentColor="#8b5cf6"
   title="Night Owl Support"
@@ -860,8 +852,7 @@ export class SupportPageComponent {
   imports: [SyncAgentCustomerChatComponent],
   template: `
     <syncagent-customer-chat
-      [apiKey]="apiKey"
-      [connectionString]="connectionString"
+      endpoint="/api/syncagent"
       (escalated)="onEscalated()"
       (resolved)="onResolved($event)"
       (guestIdentified)="onGuestIdentified($event)"
@@ -869,8 +860,6 @@ export class SupportPageComponent {
   `,
 })
 export class SupportComponent {
-  apiKey = "sa_your_api_key";
-  connectionString = "postgresql://user:pass@host:5432/db";
 
   onEscalated() {
     console.log("Conversation escalated to human agent");
@@ -904,8 +893,7 @@ export class CustomChatComponent implements OnInit {
 
   ngOnInit() {
     this.chat.configure({
-      apiKey: "sa_your_api_key",
-      connectionString: "postgresql://user:pass@host:5432/db",
+      endpoint: "/api/syncagent",
       externalUserId: "user_123",
       onEscalated: () => console.log("Escalated"),
       onResolved: (id) => console.log("Resolved:", id),
@@ -1018,7 +1006,7 @@ The component is built to meet WCAG 2.1 AA standards:
 
 | Method | Description |
 |--------|-------------|
-| `configure(config)` | Initialize with API key, connection string, and options |
+| `configure(config)` | Set the `endpoint` and other options |
 | `sendMessage(content)` | Send a message and start streaming |
 | `stop()` | Abort the current stream |
 | `reset()` | Clear all messages |
@@ -1056,26 +1044,15 @@ The component is built to meet WCAG 2.1 AA standards:
 
 ## Security
 
-- Your database connection string is **never stored** on SyncAgent servers
-- Passed at runtime, used once, immediately discarded
-- API keys are hashed with bcrypt — raw keys are never stored
-
-## Plans & Pricing
-
-| Plan | Requests/mo | Collections | Price |
-|------|-------------|-------------|-------|
-| Free (+ 14-day trial) | 100 (500 during trial) | 5 | GH₵0 |
-| Starter | 5,000 | 20 | GH₵150/mo |
-| Pro | 50,000 | Unlimited | GH₵500/mo |
-| Enterprise | Unlimited | Unlimited | Custom |
-
-[View full pricing →](https://syncagentdev.vercel.app/pricing)
+- Use `endpoint` in browser code. A page that contains `apiKey` or `connectionString` shows them to every visitor
+- `filter`, `operations`, `confirmWrites` and `sensitiveFields` come from `authorize()` on your server when you use `endpoint`
+- SyncAgent doesn't save your connection string. It uses it for the request and then discards it
+- API keys are saved as bcrypt hashes
 
 ## Resources
 
 - [Documentation](https://syncagentdev.vercel.app/docs)
 - [Dashboard](https://syncagentdev.vercel.app/dashboard)
-- [Pricing](https://syncagentdev.vercel.app/pricing)
 - [Changelog](https://syncagentdev.vercel.app/changelog)
 
 ## License

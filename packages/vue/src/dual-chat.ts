@@ -22,7 +22,7 @@ export interface DualChatReturn {
  * Wraps both database agent and customer agent modes with reactive state.
  *
  * @example
- * const dual = SyncAgentClient.createDual({ apiKey, connectionString, externalUserId });
+ * const dual = SyncAgentClient.createDual({ endpoint: "/api/syncagent", externalUserId });
  * const { db, support } = useDualChat({ client: dual });
  *
  * // Use db.sendMessage() for database queries

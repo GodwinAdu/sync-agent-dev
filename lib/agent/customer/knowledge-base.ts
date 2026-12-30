@@ -1,5 +1,6 @@
-import { openai } from "@ai-sdk/openai";
-import { embedMany, embed } from "ai";
+import { Types } from "mongoose";
+import { readLimited, safeFetch } from "@/lib/net/safe-fetch";
+import { kernovaEmbeddings } from "./embeddings";
 import KnowledgeBase, { IKnowledgeBase, IKBDocument } from "@/lib/models/knowledge-base";
 import KBChunk from "@/lib/models/kb-chunk";
 import { nanoid } from "nanoid";
@@ -17,11 +18,6 @@ const MAX_MARKDOWN_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
  */
 const CHUNK_SIZE_CHARS = 2000; // ~500 tokens
 const CHUNK_OVERLAP_CHARS = 200; // ~50 tokens overlap
-
-/**
- * Embedding model configuration.
- */
-const EMBEDDING_MODEL = "text-embedding-3-small"; // 1536 dimensions
 
 /**
  * Interface for the Knowledge Base service.
@@ -70,27 +66,6 @@ export interface IDocumentParser {
 }
 
 /**
- * Default embedding provider using OpenAI text-embedding-3-small.
- */
-class OpenAIEmbeddingProvider implements IEmbeddingProvider {
-  async generateEmbeddings(texts: string[]): Promise<number[][]> {
-    const { embeddings } = await embedMany({
-      model: openai.embedding(EMBEDDING_MODEL),
-      values: texts,
-    });
-    return embeddings;
-  }
-
-  async generateEmbedding(text: string): Promise<number[]> {
-    const { embedding } = await embed({
-      model: openai.embedding(EMBEDDING_MODEL),
-      value: text,
-    });
-    return embedding;
-  }
-}
-
-/**
  * Default document parser for PDF and URL content.
  */
 class DefaultDocumentParser implements IDocumentParser {
@@ -118,7 +93,7 @@ class DefaultDocumentParser implements IDocumentParser {
    * Does not follow outbound links.
    */
   async crawlUrl(url: string): Promise<string> {
-    const response = await fetch(url, {
+    const response = await safeFetch(url, {
       headers: {
         "User-Agent": "SyncAgent-KnowledgeBase/1.0",
         Accept: "text/html,application/xhtml+xml,text/plain,text/markdown",
@@ -134,7 +109,7 @@ class DefaultDocumentParser implements IDocumentParser {
     }
 
     const contentType = response.headers.get("content-type") || "";
-    const body = await response.text();
+    const body = (await readLimited(response, 10 * 1024 * 1024)).toString("utf8");
 
     if (contentType.includes("text/html") || contentType.includes("application/xhtml")) {
       return extractTextFromHtml(body);
@@ -373,7 +348,7 @@ export class KnowledgeBaseService implements IKnowledgeBaseService {
   private documentParser: IDocumentParser;
 
   constructor(options: KnowledgeBaseServiceOptions = {}) {
-    this.embeddingProvider = options.embeddingProvider ?? new OpenAIEmbeddingProvider();
+    this.embeddingProvider = options.embeddingProvider ?? kernovaEmbeddings;
     this.documentParser = options.documentParser ?? new DefaultDocumentParser();
   }
 
@@ -553,7 +528,6 @@ export class KnowledgeBaseService implements IKnowledgeBaseService {
     const queryEmbedding = await this.embeddingProvider.generateEmbedding(query);
 
     // Convert projectId string to ObjectId for the filter
-    const { Types } = await import("mongoose");
     const projectObjectId = new Types.ObjectId(projectId);
 
     // Use Atlas Vector Search aggregation pipeline

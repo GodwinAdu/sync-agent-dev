@@ -10,23 +10,23 @@ export default function PrivacyPage() {
         <div className="mb-12">
           <p className="text-sm text-emerald-600 font-medium mb-3">Legal</p>
           <h1 className="text-4xl font-bold mb-4">Privacy Policy</h1>
-          <p className="text-[var(--muted-foreground)]">Last updated: {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+          <p className="text-[var(--muted-foreground)]">Last updated: December 30, 2026</p>
         </div>
 
         <div className="prose-custom space-y-10">
           <section>
             <h2 className="text-xl font-semibold mb-3">Overview</h2>
             <p className="text-[var(--muted-foreground)] text-sm leading-relaxed">
-              SyncAgent (&quot;we&quot;, &quot;our&quot;, &quot;us&quot;) is committed to protecting your privacy. This policy explains how we collect, use, and safeguard your information when you use our platform and services.
+              SyncAgent (&quot;we&quot;, &quot;our&quot;, &quot;us&quot;) is committed to protecting your privacy. This policy explains how we collect, use, and safeguard your information when you use our hosted service. SyncAgent is open source: if you use a copy that someone else runs, their policy applies instead.
             </p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold mb-3">Our Core Privacy Principle</h2>
             <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl">
-              <p className="text-sm text-emerald-800 dark:text-emerald-200 font-medium mb-1">🔒 Your database credentials are never stored.</p>
+              <p className="text-sm text-emerald-800 dark:text-emerald-200 font-medium mb-1">🔒 Your database password is never saved.</p>
               <p className="text-sm text-emerald-700 dark:text-emerald-300">
-                Unlike traditional platforms, SyncAgent does not store your database connection strings on our servers. They are passed through the SDK at runtime, used to process your request, and immediately discarded. We have zero access to your database credentials at rest.
+                Your server sends your connection string with each request. We use it to answer that request and then discard it.
               </p>
             </div>
           </section>
@@ -39,16 +39,28 @@ export default function PrivacyPage() {
                 <p>When you register, we collect your name, email address, and a hashed version of your password. We never store passwords in plain text.</p>
               </div>
               <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
-                <h3 className="font-medium text-[var(--foreground)] mb-2">Project Configuration</h3>
-                <p>We store your project name, database type (e.g. MongoDB, PostgreSQL), allowed operations, and permission settings. We do not store your database connection string or any of your database contents.</p>
+                <h3 className="font-medium text-[var(--foreground)] mb-2">Project Settings</h3>
+                <p>We save your project&apos;s name, database type, team members, permissions, agent settings and webhooks. If you connect a channel such as WhatsApp or Slack, we save its credentials, with the secret ones encrypted.</p>
               </div>
               <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
-                <h3 className="font-medium text-[var(--foreground)] mb-2">Schema Cache</h3>
-                <p>To improve performance, we temporarily cache your database schema (table/collection names and field types). This cache contains structure only — never actual data from your database.</p>
+                <h3 className="font-medium text-[var(--foreground)] mb-2">Database Structure</h3>
+                <p>We save the names, field types and record counts of your tables or collections, so the agent doesn&apos;t have to look them up each time. This doesn&apos;t include your records.</p>
               </div>
               <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
-                <h3 className="font-medium text-[var(--foreground)] mb-2">Usage Data</h3>
-                <p>We track API request counts per project for billing and rate limiting. We do not log the content of your queries or the data returned from your database.</p>
+                <h3 className="font-medium text-[var(--foreground)] mb-2">Support Conversations</h3>
+                <p>We save conversations with the support agent, including what customers write, their customer id, ratings and which data the agent looked up. They are deleted 30 days after the last message. The agent can also remember a customer&apos;s preferences and past issues, for as long as the project&apos;s settings say.</p>
+              </div>
+              <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+                <h3 className="font-medium text-[var(--foreground)] mb-2">Knowledge Base</h3>
+                <p>We save the documents you upload and the pages you ask us to crawl.</p>
+              </div>
+              <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+                <h3 className="font-medium text-[var(--foreground)] mb-2">Request Logs</h3>
+                <p>For each request we save the time, status, tools used, errors and the first 500 characters of the message. Logs are deleted after 90 days.</p>
+              </div>
+              <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+                <h3 className="font-medium text-[var(--foreground)] mb-2">Changes Waiting for Confirmation</h3>
+                <p>When the agent asks before changing your database, we save the change until it is confirmed or expires a short time later.</p>
               </div>
             </div>
           </section>
@@ -58,40 +70,42 @@ export default function PrivacyPage() {
             <ul className="space-y-2 text-sm text-[var(--muted-foreground)]">
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To provide and maintain the SyncAgent service</li>
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To authenticate your identity and secure your account</li>
-              <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To track usage for billing and enforce rate limits</li>
+              <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To show you logs and usage statistics</li>
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To improve our service and fix bugs</li>
               <li className="flex gap-2"><span className="text-emerald-500 mt-0.5">✓</span>To communicate important service updates</li>
             </ul>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold mb-3">Data We Never Collect</h2>
+            <h2 className="text-xl font-semibold mb-3">What We Don&apos;t Save</h2>
             <ul className="space-y-2 text-sm text-[var(--muted-foreground)]">
               <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Your database connection strings (used at runtime only)</li>
-              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>The actual data stored in your database</li>
-              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Query results returned to your users</li>
-              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Chat message content or conversation history</li>
+              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Copies of your database. An answer in a support conversation can quote records, and is saved with it</li>
+              <li className="flex gap-2"><span className="text-red-500 mt-0.5">✗</span>Answers from the database agent. Its chat history stays in the user&apos;s browser</li>
             </ul>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold mb-3">Third-Party Services</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
-              We use OpenAI&apos;s API to power the AI agent. When a user sends a message, the query (along with your database schema) is sent to OpenAI for processing. OpenAI&apos;s data usage policies apply to this interaction. We recommend reviewing <a href="https://openai.com/policies/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline">OpenAI&apos;s Privacy Policy</a> for details.
+              We use OpenAI&apos;s API, or another AI provider chosen by whoever runs this server, to power the AI agent. When a user sends a message, the message, the conversation so far, your database structure, any attachments and the records the agent looks up are sent to OpenAI for processing. Knowledge base text is sent too, to make it searchable. Fields marked as sensitive are hidden first. OpenAI&apos;s data usage policies apply to this interaction. We recommend reviewing <a href="https://openai.com/policies/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline">OpenAI&apos;s Privacy Policy</a> for details.
+            </p>
+            <p className="text-sm text-[var(--muted-foreground)] leading-relaxed mt-3">
+              If you set up Pusher, it tells the live inbox at once that a conversation changed. It gets the conversation’s id and status, not the messages. Channels you connect, such as WhatsApp or Slack, receive the messages you send through them.
             </p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold mb-3">Data Security</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
-              We implement industry-standard security measures including encrypted connections (TLS), hashed passwords (bcrypt), hashed API keys, and httpOnly authentication cookies. Your data is stored in encrypted databases with access controls.
+              Connections use TLS. Passwords and API keys are saved as bcrypt hashes, channel secrets are encrypted, and sign-in cookies can&apos;t be read by scripts.
             </p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold mb-3">Data Retention & Deletion</h2>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
-              You can delete your projects at any time from the dashboard. When a project is deleted, all associated data including API keys, schema cache, and usage records are permanently removed. To delete your account entirely, contact us at <a href="mailto:support@syncagent.dev" className="text-emerald-600 hover:underline">support@syncagent.dev</a>.
+              You can delete your projects at any time from the dashboard. This permanently deletes its conversations, knowledge base, logs, settings and API keys. You can delete your account, with all its projects, in the same place. For questions, contact us at <a href="mailto:support@syncagent.dev" className="text-emerald-600 hover:underline">support@syncagent.dev</a>.
             </p>
           </section>
 

@@ -5,7 +5,7 @@
  * plus Next.js-specific utilities.
  *
  * Client components: import from "@syncagent/nextjs"
- * Server utilities:  import from "@syncagent/nextjs/server"
+ * Route Handlers:    import from "@syncagent/nextjs/server"
  */
 
 // Re-export everything from @syncagent/react
@@ -58,7 +58,3 @@ export {
 } from "@syncagent/js";
 
 export { SyncAgentClient, detectPageContext } from "@syncagent/js";
-
-// Server utilities re-exported for convenience
-export { createServerConfig, createCustomerServerConfig, createServerConfigFromEnv, createDualServerConfig } from "./server";
-export type { DualServerConfig } from "./server";

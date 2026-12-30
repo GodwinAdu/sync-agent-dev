@@ -8,14 +8,17 @@ let pusherInstance: PusherClient | null = null;
  * Get or create a singleton Pusher client instance.
  * Client-side only — used by the Live Inbox and other real-time dashboard components.
  *
- * Requires environment variables:
+ * Returns null when Pusher isn't set up. It only makes updates faster.
+ *
+ * Environment variables:
  * - NEXT_PUBLIC_PUSHER_KEY
  * - NEXT_PUBLIC_PUSHER_CLUSTER
  */
-export function getPusherClient(): PusherClient {
+export function getPusherClient(): PusherClient | null {
+  if (!process.env.NEXT_PUBLIC_PUSHER_KEY) return null;
   if (!pusherInstance) {
     pusherInstance = new PusherClient(
-      process.env.NEXT_PUBLIC_PUSHER_KEY || "",
+      process.env.NEXT_PUBLIC_PUSHER_KEY,
       {
         cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER || "us2",
         authEndpoint: "/api/pusher/auth",

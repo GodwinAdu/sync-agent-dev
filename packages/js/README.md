@@ -13,8 +13,6 @@ Works with **MongoDB**, **PostgreSQL**, **MySQL**, **SQLite**, **SQL Server**, a
 2. Go to your [Dashboard](https://syncagentdev.vercel.app/dashboard) → **New Project** → choose your database type
 3. Copy your API key (starts with `sa_`)
 
-> Every new project gets a **14-day trial** with 500 free requests — no credit card required. After the trial, you get 100 free requests/month on the Free plan.
-
 ## Install
 
 ```bash
@@ -48,6 +46,14 @@ await agent.chat(
 );
 ```
 
+### In the browser
+
+The example above is for server code. In a browser, use `endpoint` instead of the two secrets, and mount [`@syncagent/server`](https://www.npmjs.com/package/@syncagent/server) on that path:
+
+```typescript
+const agent = new SyncAgentClient({ endpoint: "/api/syncagent" });
+```
+
 ## Supported Databases
 
 | Database | Connection String Format |
@@ -67,10 +73,11 @@ new SyncAgentClient(config: SyncAgentConfig)
 
 | Option | Type | Required | Description |
 |--------|------|----------|-------------|
-| `apiKey` | `string` | ✅ | Your SyncAgent API key (`sa_...`) |
-| `connectionString` | `string` | ✅* | Your database URL — sent at runtime, never stored. *Optional when `toolsOnly: true`. |
+| `endpoint` | `string` | In browsers | Path of your `@syncagent/server` route. Replaces the next two |
+| `apiKey` | `string` | On servers | Your SyncAgent API key (`sa_...`) |
+| `connectionString` | `string` | On servers* | Your database URL. It is used for the request and not saved. *Optional with `toolsOnly` or for customer chat |
 | `tools` | `Record<string, ToolDefinition>` | — | Custom tools the agent can call client-side |
-| `baseUrl` | `string` | — | Override API URL (dev only) |
+| `baseUrl` | `string` | — | Where SyncAgent runs, if you host it yourself |
 | `filter` | `Record<string, any>` | — | Mandatory query filter for multi-tenancy |
 | `operations` | `("read"\|"create"\|"update"\|"delete")[]` | — | Restrict operations for this session |
 | `toolsOnly` | `boolean` | — | Disables all DB tools — agent only uses your custom `tools` |
@@ -279,16 +286,19 @@ const followUp = await client.customerChat("That didn't work", {
   conversationId: result.conversationId,
   onEscalated: () => {
     console.log("Conversation escalated to a human agent");
-    // Connect to Pusher for real-time agent messages
   },
   onResolved: (conversationId) => {
     console.log(`Conversation ${conversationId} resolved`);
   },
 });
 
-// 4. Rate the conversation after resolution
-if (followUp.resolved) {
-  await client.rateConversation(followUp.conversationId, 5);
+// 4. Show what your team writes, and rate the conversation when they resolve it
+if (followUp.escalated) {
+  const stop = client.watchConversation(followUp.conversationId, {
+    onMessage: (message) => console.log(`Your team: ${message.content}`),
+    onResolved: () => client.rateConversation(followUp.conversationId, 5),
+  });
+  // Call stop() when the chat closes
 }
 ```
 
@@ -853,27 +863,15 @@ import type { ThemeColors } from "@syncagent/js";
 
 ## Security
 
-- Your database connection string is **never stored** on SyncAgent servers
-- It's passed at runtime, used to process the request, and immediately discarded
-- API keys are hashed with bcrypt — raw keys are never stored
-- Rate limiting: max 5 concurrent requests per API key per 10 seconds
-
-## Plans & Pricing
-
-| Plan | Requests/mo | Collections | Price |
-|------|-------------|-------------|-------|
-| Free (+ 14-day trial) | 100 (500 during trial) | 5 | GH₵0 |
-| Starter | 5,000 | 20 | GH₵150/mo |
-| Pro | 50,000 | Unlimited | GH₵500/mo |
-| Enterprise | Unlimited | Unlimited | Custom |
-
-[View full pricing →](https://syncagentdev.vercel.app/pricing)
+- Use `endpoint` in browser code. A page that contains `apiKey` or `connectionString` shows them to every visitor
+- `filter`, `operations`, `confirmWrites` and `sensitiveFields` come from `authorize()` on your server when you use `endpoint`
+- SyncAgent doesn't save your connection string. It uses it for the request and then discards it
+- API keys are saved as bcrypt hashes
 
 ## Resources
 
 - [Documentation](https://syncagentdev.vercel.app/docs)
 - [Dashboard](https://syncagentdev.vercel.app/dashboard)
-- [Pricing](https://syncagentdev.vercel.app/pricing)
 - [Changelog](https://syncagentdev.vercel.app/changelog)
 
 ## License

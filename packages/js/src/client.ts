@@ -1,5 +1,5 @@
-import type { SyncAgentConfig, DualClientConfig, DualClient, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition, ToolData, CustomerChatResult, CustomerChatOptions, GuestIdentity } from "./types";
-import { parseChunkFull } from "./stream";
+import type { SyncAgentConfig, DualClientConfig, DualClient, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition, ToolData, CustomerChatResult, CustomerChatOptions, ConversationUpdates, WatchConversationOptions, GuestIdentity } from "./types";
+import { readStream, type ToolCallsEvent } from "./stream";
 import { detectPageContext } from "./context";
 import { GuestStorageManager } from "./guest-storage";
 import { GuestIdentificationRequiredError } from "./guest-identification-error";
@@ -8,6 +8,7 @@ const SYNCAGENT_API_URL = "https://syncagentdev.vercel.app";
 
 export class SyncAgentClient {
   private apiKey: string;
+  private endpoint: string | null;
   private baseUrl: string;
   private connectionString: string;
   private tools: Record<string, ToolDefinition>;
@@ -28,14 +29,25 @@ export class SyncAgentClient {
   private guestFormConfig: import("./types").GuestFormConfig | undefined;
 
   constructor(config: SyncAgentConfig) {
-    if (!config.apiKey) throw new Error("SyncAgent: apiKey is required");
-    if (!config.connectionString && !config.toolsOnly && !config.customerMode && !config.externalUserId) {
+    this.endpoint = config.endpoint ? config.endpoint.replace(/\/$/, "") : null;
+    if (this.endpoint && (config.apiKey || config.connectionString)) {
+      throw new Error("SyncAgent: with an endpoint, keep apiKey and connectionString on your server and don't pass them here");
+    }
+    if (!this.endpoint && !config.apiKey) throw new Error("SyncAgent: apiKey or endpoint is required");
+    // JSON drops undefined, so { orgId: undefined } would silently mean "everyone's data"
+    for (const [field, value] of Object.entries(config.filter || {})) {
+      if (value === undefined) throw new Error(`SyncAgent: the filter on "${field}" is undefined`);
+    }
+    if (config.connectionString && typeof window !== "undefined" && typeof window.document !== "undefined") {
+      console.warn("SyncAgent: this page contains your database connection string, and every visitor can read it. Use the `endpoint` option with @syncagent/server instead.");
+    }
+    if (!this.endpoint && !config.connectionString && !config.toolsOnly && !config.customerMode && !config.externalUserId) {
       throw new Error("SyncAgent: connectionString is required (optional for customer chat mode)");
     }
     if (config.connectionString && !config.toolsOnly) {
       this.validateConnectionString(config.connectionString);
     }
-    this.apiKey = config.apiKey;
+    this.apiKey = config.apiKey || "";
     this.baseUrl = (config.baseUrl || SYNCAGENT_API_URL).replace(/\/$/, "");
     this.connectionString = config.connectionString || "";
     this.tools = config.tools || {};
@@ -75,11 +87,36 @@ export class SyncAgentClient {
     }
   }
 
-  private headers() {
-    return {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${this.apiKey}`,
-    };
+  /** POST to SyncAgent, or to the app's own endpoint. Tries once more when the network fails. */
+  private async post(path: string, body: Record<string, any>, signal?: AbortSignal): Promise<Response> {
+    const send = () =>
+      fetch(this.endpoint ? `${this.endpoint}/${path}` : `${this.baseUrl}/api/v1/${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(!this.endpoint && { Authorization: `Bearer ${this.apiKey}` }),
+        },
+        body: JSON.stringify(body),
+        signal,
+      });
+
+    let res: Response;
+    try {
+      res = await send();
+    } catch (networkErr: any) {
+      if (networkErr.name === "AbortError") throw networkErr;
+      try {
+        await new Promise((r) => setTimeout(r, 1000));
+        res = await send();
+      } catch (retryErr: any) {
+        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
+      }
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    return res;
   }
 
   private toWireMessages(messages: Message[]) {
@@ -104,9 +141,9 @@ export class SyncAgentClient {
     clientTools: Record<string, any> | undefined,
     context: Record<string, any> | undefined,
   ) {
-    return JSON.stringify({
+    return {
       messages: wireMessages,
-      connectionString: this.connectionString,
+      ...(this.connectionString && { connectionString: this.connectionString }),
       ...(this.filter && Object.keys(this.filter).length > 0 && { filter: this.filter }),
       ...(this.operations && { operations: this.operations }),
       ...(clientTools && { clientTools }),
@@ -117,7 +154,7 @@ export class SyncAgentClient {
       ...(this.language && { language: this.language }),
       ...(this.maxResults && { maxResults: this.maxResults }),
       ...(this.sensitiveFields && { sensitiveFields: this.sensitiveFields }),
-    });
+    };
   }
 
   async chat(
@@ -158,89 +195,25 @@ export class SyncAgentClient {
     maxRounds = 10,
   ): Promise<string> {
     let fullText = "";
+    let continuation: Record<string, any> | undefined;
 
     for (let round = 0; round < maxRounds; round++) {
-      const body = this.buildRequestBody(wireMessages, clientTools, context);
+      const body = { ...this.buildRequestBody(wireMessages, clientTools, context), ...(continuation && { continuation }) };
+      const res = await this.post("chat", body, opts.signal);
 
-      // Fetch with 1 automatic retry on network errors
-      let res: Response;
-      try {
-        res = await fetch(`${this.baseUrl}/api/v1/chat`, {
-          method: "POST",
-          headers: this.headers(),
-          body,
-          signal: opts.signal,
-        });
-      } catch (networkErr: any) {
-        // Retry once on network errors (TypeError from fetch = no connection)
-        if (networkErr.name === "AbortError") throw networkErr;
-        try {
-          await new Promise(r => setTimeout(r, 1000));
-          res = await fetch(`${this.baseUrl}/api/v1/chat`, {
-            method: "POST",
-            headers: this.headers(),
-            body,
-            signal: opts.signal,
-          });
-        } catch (retryErr: any) {
-          throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
-        }
-      }
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: res.statusText }));
-        throw new Error(err.error || `HTTP ${res.status}`);
-      }
-
-      const reader = res.body?.getReader();
-      if (!reader) throw new Error("No response body");
-
-      const decoder = new TextDecoder();
-      let pendingToolCalls: { id: string; name: string; args: Record<string, any> }[] = [];
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        const { tokens, status, data } = parseChunkFull(chunk);
-
-        if (status) opts.onStatus?.(status.step, status.label);
-        if (data)   opts.onData?.(data);
-
-        // Parse action events from the chunk
-        for (const rawLine of chunk.split("\n")) {
-          const trimLine = rawLine.trim();
-          if (trimLine.startsWith("__sa_action:")) {
-            try {
-              const actionData = JSON.parse(trimLine.slice("__sa_action:".length));
-              opts.onAction?.(actionData);
-            } catch {}
-          }
-        }
-
-        for (const line of chunk.split("\n")) {
-          if (line.startsWith("a:")) {
-            try {
-              const data = JSON.parse(line.slice(2));
-              if (data.type === "client_tool_call") {
-                pendingToolCalls.push({ id: data.id, name: data.name, args: data.args });
-              }
-            } catch {}
-          }
-        }
-
-        for (const token of tokens) {
-          fullText += token;
-          opts.onToken?.(token);
-        }
-      }
-
-      if (!pendingToolCalls.length) return fullText;
+      let pending: ToolCallsEvent | undefined;
+      await readStream(res, {
+        onText: (text) => { fullText += text; opts.onToken?.(text); },
+        onStatus: (status) => opts.onStatus?.(status.step, status.label),
+        onData: (data) => opts.onData?.(data),
+        onAction: (action) => opts.onAction?.(action),
+        onToolCalls: (event) => { pending = event; },
+      });
+      if (!pending?.calls.length) return fullText;
 
       const toolResults: { id: string; name: string; result: any }[] = [];
-      for (const tc of pendingToolCalls) {
-        const toolDef = this.tools[tc.name];
+      for (const tc of pending.calls) {
+        const toolDef = Object.prototype.hasOwnProperty.call(this.tools, tc.name) ? this.tools[tc.name] : undefined;
         if (!toolDef) {
           toolResults.push({ id: tc.id, name: tc.name, result: { error: `Tool "${tc.name}" not found on client` } });
           continue;
@@ -270,48 +243,15 @@ export class SyncAgentClient {
         }
       }
 
-      wireMessages.push({
-        id: Math.random().toString(36).slice(2),
-        role: "tool",
-        parts: toolResults.map((tr) => ({
-          type: "tool-result",
-          toolCallId: tr.id,
-          toolName: tr.name,
-          result: tr.result,
-        })),
-      });
+      // Send the turn so far back with the results, and the server goes on from there
+      continuation = { turnId: pending.turnId, messages: pending.messages, results: toolResults };
     }
 
     return fullText;
   }
 
   async getSchema(): Promise<CollectionSchema[]> {
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}/api/v1/schema`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({ connectionString: this.connectionString }),
-      });
-    } catch (networkErr: any) {
-      // Retry once on network errors
-      try {
-        await new Promise(r => setTimeout(r, 1000));
-        res = await fetch(`${this.baseUrl}/api/v1/schema`, {
-          method: "POST",
-          headers: this.headers(),
-          body: JSON.stringify({ connectionString: this.connectionString }),
-        });
-      } catch (retryErr: any) {
-        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
-      }
-    }
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(err.error || `HTTP ${res.status}`);
-    }
-
+    const res = await this.post("schema", { connectionString: this.connectionString });
     const data = await res.json();
     return data.collections;
   }
@@ -341,7 +281,7 @@ export class SyncAgentClient {
       else { throw new GuestIdentificationRequiredError(); }
     }
 
-    const body: Record<string, any> = { message, connectionString: this.connectionString };
+    const body: Record<string, any> = { message, ...(this.connectionString && { connectionString: this.connectionString }) };
     if (options.conversationId) body.conversationId = options.conversationId;
     if (this.externalUserId) body.externalUserId = this.externalUserId;
     if (this.filter && Object.keys(this.filter).length > 0) body.filter = this.filter;
@@ -349,38 +289,14 @@ export class SyncAgentClient {
     const guestIdentity = this.guestStorage.get();
     body.metadata = { ...(guestIdentity ? { guestName: guestIdentity.name, guestEmail: guestIdentity.email } : {}), ...(options.metadata || {}) };
 
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}/api/v1/customer-chat/stream`, { method: "POST", headers: this.headers(), body: JSON.stringify(body) });
-    } catch (networkErr: any) {
-      if (networkErr.name === "AbortError") throw networkErr;
-      try { await new Promise(r => setTimeout(r, 1000)); res = await fetch(`${this.baseUrl}/api/v1/customer-chat/stream`, { method: "POST", headers: this.headers(), body: JSON.stringify(body) }); }
-      catch (retryErr: any) { throw new Error(`Network error: ${retryErr.message || "Failed to connect"}`); }
-    }
-    if (!res.ok) { const err = await res.json().catch(() => ({ error: res.statusText })); throw new Error(err.error || `HTTP ${res.status}`); }
+    const res = await this.post("customer-chat/stream", body);
 
     const conversationId = res.headers.get("X-Conversation-Id") || options.conversationId || "";
     const escalated = res.headers.get("X-Escalated") === "true";
     const flowActive = res.headers.get("X-Flow-Active") === "true";
 
     let fullText = "";
-    const reader = res.body?.getReader();
-    if (reader) {
-      const decoder = new TextDecoder();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        for (const line of chunk.split("\n")) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith("0:")) {
-            try { const parsed = JSON.parse(trimmed.substring(2)); if (typeof parsed === "string") { fullText += parsed; options.onToken?.(parsed); } } catch {}
-          } else if (trimmed && !trimmed.startsWith("e:") && !trimmed.startsWith("d:") && !trimmed.startsWith("f:")) {
-            fullText += trimmed; options.onToken?.(trimmed);
-          }
-        }
-      }
-    }
+    await readStream(res, { onText: (text) => { fullText += text; options.onToken?.(text); } });
 
     const result: CustomerChatResult = { conversationId, response: fullText, escalated, autoReply: false, flowActive, resolved: false };
     if (result.escalated && options.onEscalated) options.onEscalated();
@@ -405,7 +321,7 @@ export class SyncAgentClient {
 
     const body: Record<string, any> = {
       message,
-      connectionString: this.connectionString,
+      ...(this.connectionString && { connectionString: this.connectionString }),
     };
 
     if (options.conversationId) body.conversationId = options.conversationId;
@@ -419,33 +335,7 @@ export class SyncAgentClient {
       : {};
     body.metadata = { ...guestMetadata, ...(options.metadata || {}) };
 
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}/api/v1/customer-chat`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify(body),
-      });
-    } catch (networkErr: any) {
-      // Retry once on network errors
-      if (networkErr.name === "AbortError") throw networkErr;
-      try {
-        await new Promise(r => setTimeout(r, 1000));
-        res = await fetch(`${this.baseUrl}/api/v1/customer-chat`, {
-          method: "POST",
-          headers: this.headers(),
-          body: JSON.stringify(body),
-        });
-      } catch (retryErr: any) {
-        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
-      }
-    }
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(err.error || `HTTP ${res.status}`);
-    }
-
+    const res = await this.post("customer-chat", body);
     const result: CustomerChatResult = await res.json();
 
     // Trigger callbacks
@@ -471,30 +361,64 @@ export class SyncAgentClient {
       throw new Error("SyncAgent: rating must be an integer between 1 and 5");
     }
 
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}/api/v1/conversations/${conversationId}/rate`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({ rating }),
-      });
-    } catch (networkErr: any) {
-      try {
-        await new Promise(r => setTimeout(r, 1000));
-        res = await fetch(`${this.baseUrl}/api/v1/conversations/${conversationId}/rate`, {
-          method: "POST",
-          headers: this.headers(),
-          body: JSON.stringify({ rating }),
-        });
-      } catch (retryErr: any) {
-        throw new Error(`Network error: ${retryErr.message || "Failed to connect to SyncAgent"}`);
-      }
-    }
+    await this.post(`conversations/${encodeURIComponent(conversationId)}/rate`, {
+      rating,
+      ...(this.externalUserId && { externalUserId: this.externalUserId }),
+    });
+  }
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(err.error || `HTTP ${res.status}`);
-    }
+  /** Messages your team wrote in a conversation, and whether it is resolved. */
+  async conversationUpdates(conversationId: string, after?: string): Promise<ConversationUpdates> {
+    if (!conversationId) throw new Error("SyncAgent: conversationId is required");
+    const externalUserId = this.externalUserId || this.guestStorage.get()?.guestId;
+    const res = await this.post(`conversations/${encodeURIComponent(conversationId)}/updates`, {
+      ...(externalUserId && { externalUserId }),
+      ...(after && { after }),
+    });
+    return res.json();
+  }
+
+  /**
+   * Receive what your team writes after a conversation is escalated.
+   * Returns a function that stops watching.
+   *
+   * @example
+   * const stop = client.watchConversation(result.conversationId, {
+   *   onMessage: (message) => show(message.content),
+   *   onResolved: () => askForRating(),
+   * });
+   */
+  watchConversation(conversationId: string, options: WatchConversationOptions): () => void {
+    const interval = options.interval ?? 4000;
+    let after = options.after;
+    let failures = 0;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const check = async () => {
+      try {
+        const { status, messages } = await this.conversationUpdates(conversationId, after);
+        if (stopped) return;
+        failures = 0;
+        for (const message of messages) {
+          after = message.id;
+          options.onMessage(message);
+        }
+        if (status === "resolved" || status === "closed") {
+          stopped = true;
+          options.onResolved?.();
+        }
+      } catch {
+        failures++; // probably offline for a moment: ask again, less often each time
+      }
+      if (!stopped) timer = setTimeout(check, Math.min(interval * 2 ** failures, 60_000));
+    };
+    check();
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }
 
   /**

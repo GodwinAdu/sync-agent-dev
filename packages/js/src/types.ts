@@ -23,6 +23,30 @@ export interface CustomerChatResult {
   flowSession?: { flowId: string; currentNodeId: string };
 }
 
+/** A message a person from your team wrote */
+export interface AgentMessage {
+  id: string;
+  content: string;
+  timestamp: string;
+}
+
+/** What is new in a conversation that a person answers */
+export interface ConversationUpdates {
+  status: "open" | "pending_handoff" | "human_assigned" | "resolved" | "closed";
+  messages: AgentMessage[];
+}
+
+export interface WatchConversationOptions {
+  /** Id of the last message you already show, to get only newer ones */
+  after?: string;
+  /** Called for every message a person writes, in order */
+  onMessage: (message: AgentMessage) => void;
+  /** Called once, when your team resolves the conversation. Watching stops then. */
+  onResolved?: () => void;
+  /** How often to ask for news, in milliseconds. Default: 4000 */
+  interval?: number;
+}
+
 /** Guest identity data collected from the identification form */
 export interface GuestIdentity {
   name: string;
@@ -103,8 +127,15 @@ export interface DualClient {
 }
 
 export interface SyncAgentConfig {
-  apiKey: string;
-  /** Your database connection string — sent at runtime, never stored on SyncAgent servers. Optional when toolsOnly is true. */
+  /**
+   * URL of the SyncAgent handler in your own backend, such as "/api/syncagent".
+   * Use this in browsers. The handler from @syncagent/server holds the API key and
+   * connection string and decides what each user may see, so nothing secret is here.
+   */
+  endpoint?: string;
+  /** Your SyncAgent API key. For server code only: use `endpoint` in browsers. */
+  apiKey?: string;
+  /** Your database connection string. For server code only: use `endpoint` in browsers. */
   connectionString?: string;
   /** Enable customer agent mode. Routes messages through the customer support pipeline instead of direct DB agent. */
   customerMode?: boolean;
@@ -113,7 +144,7 @@ export interface SyncAgentConfig {
   /** Custom tools the AI agent can call — executed client-side in your app */
   tools?: Record<string, ToolDefinition>;
   /**
-   * Override the API base URL. Defaults to https://syncagent.dev
+   * Override the API base URL. Defaults to https://syncagentdev.vercel.app
    * Use this in development: baseUrl: "http://localhost:3100"
    */
   baseUrl?: string;

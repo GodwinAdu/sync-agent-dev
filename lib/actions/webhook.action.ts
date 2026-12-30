@@ -80,7 +80,8 @@ export async function toggleWebhook(projectId: string, webhookId: string) {
     const webhook = await Webhook.findOne({ _id: webhookId, projectId });
     if (!webhook) return { success: false, error: "Webhook not found" };
     webhook.isActive = !webhook.isActive;
-    await webhook.save();
+    // Webhooks saved before plans were removed may still list usage.* events
+    await webhook.save({ validateModifiedOnly: true });
     return { success: true, isActive: webhook.isActive };
   } catch (e: any) {
     return { success: false, error: e.message };

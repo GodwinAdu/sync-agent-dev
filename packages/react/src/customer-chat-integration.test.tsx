@@ -51,15 +51,6 @@ vi.mock("./use-customer-chat", () => ({
   },
 }));
 
-// Mock usePusherMessages to avoid Pusher dependency
-const mockDisconnect = vi.fn();
-vi.mock("./use-pusher-messages", () => ({
-  usePusherMessages: () => ({
-    isConnected: false,
-    disconnect: mockDisconnect,
-  }),
-}));
-
 // ─── Suppress expected console errors ─────────────────────────────────────────
 
 const originalError = console.error;
@@ -83,7 +74,6 @@ beforeEach(() => {
   mockRateConversation.mockClear().mockResolvedValue(undefined);
   mockIdentifyGuest.mockClear();
   mockReset.mockClear();
-  mockDisconnect.mockClear();
   localStorage.clear();
 
   console.error = (...args: any[]) => {
@@ -310,7 +300,7 @@ describe("SyncAgentCustomerChat - Integration Tests (Task 7.3)", () => {
       expect(() => {
         render(<SyncAgentCustomerChat />);
       }).toThrow(
-        "SyncAgentCustomerChat: Either provide a `config` prop, wrap in <SyncAgentProvider>, or pass `apiKey` and `connectionString` props"
+        "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`, or wrap it in <SyncAgentProvider>"
       );
     });
 

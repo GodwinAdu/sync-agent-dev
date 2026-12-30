@@ -1,24 +1,15 @@
 import { tool } from "ai";
 import { z } from "zod";
-import type { DBConnector, CollectionSchema } from "../connectors";
-import { AgentOrchestrator } from "../orchestrator";
+import type { ScopedConnector } from "../connectors/scoped";
 
-export function createAdvancedTools(
-  connector: DBConnector,
-  schema: CollectionSchema[],
-  allowedOperations: string[],
-  mandatoryFilter: Record<string, any> = {}
-) {
+/** Analysis, bulk and maintenance tools. Every check on what they may touch is in ScopedConnector. */
+export function createAdvancedTools(connector: ScopedConnector) {
   const tools: Record<string, any> = {};
-  const orchestrator = new AgentOrchestrator();
-  const hasMandatory = Object.keys(mandatoryFilter).length > 0;
-
-  function applyFilter(filter: Record<string, any>) {
-    return hasMandatory ? { ...filter, ...mandatoryFilter } : filter;
-  }
+  const { schema, hasTenant } = connector;
+  const canRead = connector.can("read");
 
   // ── Bulk Insert ────────────────────────────────────────────────────────────
-  if (allowedOperations.includes("create") && connector.bulkInsert) {
+  if (connector.can("create") && connector.supports("bulkInsert")) {
     tools.bulk_insert = tool({
       description: "Insert multiple records at once. Much faster than individual inserts.",
       inputSchema: z.object({
@@ -27,9 +18,8 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, records }) => {
         if (!records.length) return { success: false, error: "No records provided" };
-        const stamped = hasMandatory ? records.map(r => ({ ...r, ...mandatoryFilter })) : records;
         try {
-          const result = await connector.bulkInsert!(collection, stamped);
+          const result = await connector.bulkInsert(collection, records);
           return { success: true, inserted: result.insertedCount };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -39,7 +29,7 @@ export function createAdvancedTools(
   }
 
   // ── Bulk Update ────────────────────────────────────────────────────────────
-  if (allowedOperations.includes("update") && connector.bulkUpdate) {
+  if (connector.can("update") && connector.supports("bulkUpdate")) {
     tools.bulk_update = tool({
       description: "Update ALL records matching a filter. Shows count before executing.",
       inputSchema: z.object({
@@ -49,7 +39,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, filter, update }) => {
         try {
-          const result = await connector.bulkUpdate!(collection, applyFilter(filter), update);
+          const result = await connector.bulkUpdate(collection, filter, update);
           return { success: true, matched: result.matchedCount, modified: result.modifiedCount };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -59,7 +49,7 @@ export function createAdvancedTools(
   }
 
   // ── Bulk Delete ────────────────────────────────────────────────────────────
-  if (allowedOperations.includes("delete") && connector.bulkDelete) {
+  if (connector.can("delete") && connector.supports("bulkDelete")) {
     tools.bulk_delete = tool({
       description: "Delete ALL records matching a filter. DANGEROUS — always confirm with user first.",
       inputSchema: z.object({
@@ -67,12 +57,9 @@ export function createAdvancedTools(
         filter: z.record(z.any()).describe("Filter — must not be empty"),
       }),
       execute: async ({ collection, filter }) => {
-        const f = applyFilter(filter);
-        if (Object.keys(f).length === 0) return { success: false, error: "Cannot bulk delete with empty filter" };
         try {
-          const count = await connector.count(collection, f);
-          const result = await connector.bulkDelete!(collection, f);
-          return { success: true, deleted: result.deletedCount, wasGoingToDelete: count };
+          const result = await connector.bulkDelete(collection, filter);
+          return { success: true, deleted: result.deletedCount };
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -81,8 +68,8 @@ export function createAdvancedTools(
   }
 
   // ── Raw Query ──────────────────────────────────────────────────────────────
-  if (connector.rawQuery && !hasMandatory) {
-    // Raw queries bypass all scoping — only available when no mandatory filter is set
+  // Nothing in a raw query can be checked, so it needs full access to everything
+  if (connector.canRunRaw) {
     tools.raw_query = tool({
       description: "Execute a raw database query/command. For SQL: pass SQL string. For MongoDB: pass JSON command string. Use when standard tools can't handle the request.",
       inputSchema: z.object({
@@ -91,7 +78,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ query, params }) => {
         try {
-          return await connector.rawQuery!(query, params);
+          return await connector.rawQuery(query, params);
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -100,13 +87,13 @@ export function createAdvancedTools(
   }
 
   // ── Index Management ───────────────────────────────────────────────────────
-  if (connector.listIndexes) {
+  if (canRead && connector.supports("listIndexes")) {
     tools.list_indexes = tool({
       description: "List all indexes on a collection/table. Use to understand query performance.",
       inputSchema: z.object({ collection: z.string() }),
       execute: async ({ collection }) => {
         try {
-          const indexes = await connector.listIndexes!(collection);
+          const indexes = await connector.listIndexes(collection);
           return { success: true, indexes, count: indexes.length };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -115,7 +102,7 @@ export function createAdvancedTools(
     });
   }
 
-  if (connector.createIndex) {
+  if (!hasTenant && connector.can("create") && connector.supports("createIndex")) {
     tools.create_index = tool({
       description: "Create an index to speed up queries. Specify the fields and whether it should be unique.",
       inputSchema: z.object({
@@ -126,7 +113,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, keys, unique, name }) => {
         try {
-          return await connector.createIndex!(collection, keys, { unique, name });
+          return await connector.createIndex(collection, keys, { unique, name });
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -134,7 +121,7 @@ export function createAdvancedTools(
     });
   }
 
-  if (connector.dropIndex) {
+  if (!hasTenant && connector.can("delete") && connector.supports("dropIndex")) {
     tools.drop_index = tool({
       description: "Remove an index from a collection. Use list_indexes first to find the name.",
       inputSchema: z.object({
@@ -143,7 +130,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, indexName }) => {
         try {
-          return await connector.dropIndex!(collection, indexName);
+          return await connector.dropIndex(collection, indexName);
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -152,7 +139,7 @@ export function createAdvancedTools(
   }
 
   // ── Field Analysis ─────────────────────────────────────────────────────────
-  if (connector.getFieldDistribution) {
+  if (canRead && connector.supports("getFieldDistribution")) {
     tools.field_distribution = tool({
       description: "Get the distribution of values for a field — shows each unique value and its count. Great for understanding data patterns.",
       inputSchema: z.object({
@@ -161,20 +148,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, field }) => {
         try {
-          // For multi-tenant: use aggregation with mandatory filter instead of raw distribution
-          if (hasMandatory) {
-            const res = await connector.aggregate(collection, [
-              { $match: mandatoryFilter },
-              { $group: { _id: `$${field}`, count: { $sum: 1 } } },
-              { $sort: { count: -1 } },
-              { $limit: 50 },
-            ]);
-            if (res.success && res.data) {
-              const dist = res.data.map((r: any) => ({ value: r._id, count: r.count }));
-              return { success: true, distribution: dist, uniqueValues: dist.length };
-            }
-          }
-          const dist = await connector.getFieldDistribution!(collection, field);
+          const dist = await connector.getFieldDistribution(collection, field);
           return { success: true, distribution: dist, uniqueValues: dist.length };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -184,7 +158,7 @@ export function createAdvancedTools(
   }
 
   // ── Duplicate Detection ────────────────────────────────────────────────────
-  if (connector.findDuplicates) {
+  if (canRead && connector.supports("findDuplicates")) {
     tools.find_duplicates = tool({
       description: "Find duplicate records based on one or more fields. Returns groups with count > 1.",
       inputSchema: z.object({
@@ -193,18 +167,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, fields }) => {
         try {
-          // For multi-tenant: scope duplicates to the tenant's data
-          if (hasMandatory) {
-            const groupId: Record<string, string> = {};
-            for (const f of fields) groupId[f] = `$${f}`;
-            const res = await connector.aggregate(collection, [
-              { $match: mandatoryFilter },
-              { $group: { _id: groupId, count: { $sum: 1 } } },
-              { $match: { count: { $gt: 1 } } },
-            ]);
-            return res;
-          }
-          return await connector.findDuplicates!(collection, fields);
+          return await connector.findDuplicates(collection, fields);
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -213,7 +176,7 @@ export function createAdvancedTools(
   }
 
   // ── Data Migration / Copy ──────────────────────────────────────────────────
-  if (allowedOperations.includes("create") && connector.copyCollection) {
+  if (canRead && connector.can("create") && connector.supports("copyCollection")) {
     tools.copy_collection = tool({
       description: "Copy records from one collection to another. Optionally filter which records to copy.",
       inputSchema: z.object({
@@ -223,9 +186,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ source, destination, filter }) => {
         try {
-          // Always scope: use mandatory filter when no user filter provided
-          const f = filter ? applyFilter(filter) : (hasMandatory ? mandatoryFilter : undefined);
-          return await connector.copyCollection!(source, destination, f);
+          return await connector.copyCollection(source, destination, filter);
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -235,7 +196,7 @@ export function createAdvancedTools(
 
   // ── Rename Collection ──────────────────────────────────────────────────────
   // Disabled in multi-tenant mode — renaming affects ALL tenants
-  if (connector.renameCollection && !hasMandatory) {
+  if (!hasTenant && connector.can("update") && connector.can("delete") && connector.supports("renameCollection")) {
     tools.rename_collection = tool({
       description: "Rename a collection/table. The old name will no longer exist.",
       inputSchema: z.object({
@@ -244,7 +205,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ oldName, newName }) => {
         try {
-          return await connector.renameCollection!(oldName, newName);
+          return await connector.renameCollection(oldName, newName);
         } catch (e: any) {
           return { success: false, error: e.message };
         }
@@ -253,7 +214,7 @@ export function createAdvancedTools(
   }
 
   // ── Explain Query ──────────────────────────────────────────────────────────
-  if (connector.explainQuery) {
+  if (canRead && connector.supports("explainQuery")) {
     tools.explain_query = tool({
       description: "Analyze a query's execution plan. Shows if indexes are used and how many documents are scanned.",
       inputSchema: z.object({
@@ -262,7 +223,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, filter }) => {
         try {
-          const explanation = await connector.explainQuery!(collection, applyFilter(filter));
+          const explanation = await connector.explainQuery(collection, filter);
           return {
             success: true,
             ...explanation,
@@ -276,7 +237,7 @@ export function createAdvancedTools(
   }
 
   // ── Distinct Values ────────────────────────────────────────────────────────
-  if (connector.getDistinct) {
+  if (canRead && connector.supports("getDistinct")) {
     tools.get_distinct_values = tool({
       description: "Get all unique values for a field. Useful for finding categories, statuses, types.",
       inputSchema: z.object({
@@ -286,8 +247,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, field, filter }) => {
         try {
-          const f = filter ? applyFilter(filter) : (hasMandatory ? mandatoryFilter : undefined);
-          const values = await connector.getDistinct!(collection, field, f);
+          const values = await connector.getDistinct(collection, field, filter);
           return { success: true, values, count: values.length };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -297,7 +257,7 @@ export function createAdvancedTools(
   }
 
   // ── Sample Data ────────────────────────────────────────────────────────────
-  if (connector.getSamples) {
+  if (canRead && connector.supports("getSamples")) {
     tools.sample_data = tool({
       description: "Get random sample records to understand data structure and values.",
       inputSchema: z.object({
@@ -306,12 +266,7 @@ export function createAdvancedTools(
       }),
       execute: async ({ collection, size }) => {
         try {
-          // For multi-tenant: query with filter instead of random sample
-          if (hasMandatory) {
-            const res = await connector.query(collection, mandatoryFilter, { limit: size || 3 });
-            return { success: true, samples: res.data || [], count: res.data?.length || 0 };
-          }
-          const samples = await connector.getSamples!(collection, size || 3);
+          const samples = await connector.getSamples(collection, size || 3);
           return { success: true, samples, count: samples.length };
         } catch (e: any) {
           return { success: false, error: e.message };
@@ -321,24 +276,21 @@ export function createAdvancedTools(
   }
 
   // ── Collection Stats ───────────────────────────────────────────────────────
-  if (connector.getCollectionStats) {
+  if (canRead && connector.supports("getCollectionStats")) {
     tools.collection_stats = tool({
       description: "Get statistics about a collection: count, indexes, size.",
       inputSchema: z.object({ collection: z.string() }),
       execute: async ({ collection }) => {
         try {
-          if (hasMandatory) {
-            const count = await connector.count(collection, mandatoryFilter);
-            const stats = await connector.getCollectionStats!(collection);
-            return { success: true, ...stats, count };
-          }
-          return { success: true, ...(await connector.getCollectionStats!(collection)) };
+          return { success: true, ...(await connector.getCollectionStats(collection)) };
         } catch (e: any) {
           return { success: false, error: e.message };
         }
       },
     });
   }
+
+  if (!canRead) return tools;
 
   // ── Cross-Collection Search (dynamic tool) ─────────────────────────────────
   tools.cross_search = tool({
@@ -351,10 +303,8 @@ export function createAdvancedTools(
       const results: Record<string, any[]> = {};
       for (const s of schema) {
         try {
-          // Always use the generic approach — fetch scoped records and filter client-side
-          // This works for both MongoDB and SQL connectors
-          const baseFilter = applyFilter({});
-          const res = await connector.query(s.name, baseFilter, { limit: 50 });
+          // Fetch and match here, which works the same for every database
+          const res = await connector.query(s.name, {}, { limit: 50 });
           if (res.success && res.data) {
             const matches = res.data.filter(doc => {
               if (field) {
@@ -378,12 +328,12 @@ export function createAdvancedTools(
     execute: async ({ collection }) => {
       const s = schema.find(c => c.name.toLowerCase() === collection.toLowerCase());
       if (!s) return { success: false, error: `Collection "${collection}" not found` };
-      const total = await connector.count(collection, applyFilter({}));
+      const total = await connector.count(collection, {});
       const issues: { field: string; issue: string; count: number; percentage: string }[] = [];
       for (const field of s.fields) {
         if (field.name === "_id" || field.name === "id") continue;
         try {
-          const nullCount = await connector.count(collection, applyFilter({ [field.name]: null }));
+          const nullCount = await connector.count(collection, { [field.name]: null });
           if (nullCount > 0) {
             issues.push({ field: field.name, issue: "null values", count: nullCount, percentage: `${((nullCount / total) * 100).toFixed(1)}%` });
           }
@@ -405,8 +355,8 @@ export function createAdvancedTools(
     }),
     execute: async ({ collection, filterA, filterB, labelA, labelB }) => {
       const [a, b] = await Promise.all([
-        connector.count(collection, applyFilter(filterA)),
-        connector.count(collection, applyFilter(filterB)),
+        connector.count(collection, filterA),
+        connector.count(collection, filterB),
       ]);
       const diff = a - b;
       const pct = b !== 0 ? ((diff / b) * 100).toFixed(1) : "N/A";
@@ -423,9 +373,8 @@ export function createAdvancedTools(
       operation: z.enum(["update", "delete"]),
     }),
     execute: async ({ collection, filter, operation }) => {
-      const f = applyFilter(filter);
-      const count = await connector.count(collection, f);
-      const sample = await connector.query(collection, f, { limit: 3 });
+      const count = await connector.count(collection, filter);
+      const sample = await connector.query(collection, filter, { limit: 3 });
       return {
         success: true,
         operation,
@@ -444,10 +393,10 @@ export function createAdvancedTools(
       // Always count live — cached schema counts go stale quickly
       const overview = await Promise.all(schema.map(async (s) => {
         try {
-          const count = await connector.count(s.name, hasMandatory ? mandatoryFilter : {});
+          const count = await connector.count(s.name);
           return { name: s.name, records: count, fields: s.fields.length };
         } catch {
-          return { name: s.name, records: s.documentCount, fields: s.fields.length };
+          return { name: s.name, records: s.documentCount ?? 0, fields: s.fields.length };
         }
       }));
       const totalRecords = overview.reduce((sum, s) => sum + s.records, 0);

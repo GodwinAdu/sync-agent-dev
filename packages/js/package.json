@@ -1,11 +1,11 @@
 {
   "name": "@syncagent/js",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "SyncAgent JavaScript SDK — AI database agent for any app",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
     "type": "git",
-    "url": "https://github.com/syncagent/syncagent",
+    "url": "https://github.com/GodwinAdu/sync-agent-dev.git",
     "directory": "packages/js"
   },
   "main": "./dist/index.js",

@@ -1,3 +1,4 @@
+import { askSupportModel } from "@/lib/agent/support-model";
 import { IConversation, IConversationMessage } from "@/lib/models/conversation";
 
 /**
@@ -184,45 +185,35 @@ class MongoAnalyticsRepository implements IAnalyticsConversationRepository {
 }
 
 /**
- * Default AI service using OpenAI for topic classification and sentiment analysis.
+ * Default AI service, using the server's model for topic classification and sentiment analysis.
  */
-class OpenAIAnalyticsService implements IAnalyticsAIService {
+class ModelAnalyticsService implements IAnalyticsAIService {
   async classifyTopic(messages: IConversationMessage[]): Promise<string> {
-    const { generateText } = await import("ai");
-    const { openai } = await import("@ai-sdk/openai");
-
     const conversationText = messages
       .filter((m) => m.role === "user" || m.role === "assistant")
       .slice(0, 10)
       .map((m) => `${m.role}: ${m.content}`)
       .join("\n");
 
-    const result = await generateText({
-      model: openai("gpt-4o-mini"),
-      system:
-        "You are a topic classifier. Given a customer support conversation, classify it into a single short topic label (2-4 words). " +
-        "Examples: 'Order Status', 'Billing Issue', 'Account Access', 'Product Question', 'Technical Support', 'Refund Request'. " +
-        "Respond with ONLY the topic label, nothing else.",
-      prompt: conversationText,
-    });
+    const topic = await askSupportModel(
+      "You are a topic classifier. Given a customer support conversation, classify it into a single short topic label (2-4 words). " +
+      "Examples: 'Order Status', 'Billing Issue', 'Account Access', 'Product Question', 'Technical Support', 'Refund Request'. " +
+      "Respond with ONLY the topic label, nothing else.",
+      conversationText
+    );
 
-    return result.text.trim() || "General Inquiry";
+    return topic.slice(0, 60) || "General Inquiry";
   }
 
   async analyzeSentiment(text: string): Promise<number> {
-    const { generateText } = await import("ai");
-    const { openai } = await import("@ai-sdk/openai");
+    const answer = await askSupportModel(
+      "You are a sentiment analyzer. Given a message, output a single number between -1.0 and 1.0 representing the sentiment. " +
+      "-1.0 is extremely negative, 0.0 is neutral, 1.0 is extremely positive. " +
+      "Respond with ONLY the number, nothing else.",
+      text
+    );
 
-    const result = await generateText({
-      model: openai("gpt-4o-mini"),
-      system:
-        "You are a sentiment analyzer. Given a message, output a single number between -1.0 and 1.0 representing the sentiment. " +
-        "-1.0 is extremely negative, 0.0 is neutral, 1.0 is extremely positive. " +
-        "Respond with ONLY the number, nothing else.",
-      prompt: text,
-    });
-
-    const score = parseFloat(result.text.trim());
+    const score = parseFloat(answer);
     if (isNaN(score)) return 0;
     return Math.max(-1, Math.min(1, score));
   }
@@ -337,7 +328,7 @@ export class AnalyticsEngine implements IAnalyticsEngine {
 
   constructor(options: AnalyticsEngineOptions = {}) {
     this.repository = options.repository ?? new MongoAnalyticsRepository();
-    this.aiService = options.aiService ?? new OpenAIAnalyticsService();
+    this.aiService = options.aiService ?? new ModelAnalyticsService();
     this.sentimentThreshold = options.sentimentThreshold ?? -0.5;
     this.unresolvedDurationMs = options.unresolvedDurationMs ?? 24 * 60 * 60 * 1000; // 24 hours
   }

@@ -21,10 +21,8 @@ function buildWidget(apiBase: string): string {
 if(window.__sa_loaded)return;
 window.__sa_loaded=true;
 
-var CFG={apiKey:'',connStr:'',position:'right',accentColor:'#10b981',title:'SyncAgent',subtitle:'AI Database Assistant',persistKey:null,open:false,filter:null,context:null,systemInstruction:null,language:null,confirmWrites:false,customerMode:false,externalUserId:null};
+var CFG={endpoint:'',apiKey:'',connStr:'',position:'right',accentColor:'#10b981',title:'SyncAgent',subtitle:'AI Database Assistant',persistKey:null,open:false,filter:null,context:null,systemInstruction:null,language:null,confirmWrites:false,customerMode:false,externalUserId:null};
 var msgs=[],isOpen=false,isLoading=false,status=null,reactions={};
-var STATUS_PREFIX='__sa_status:';
-var DATA_PREFIX='__sa_data:';
 
 /* ── Helpers ── */
 function adj(hex,amt){var n=parseInt(hex.replace('#',''),16);var r=Math.min(255,Math.max(0,((n>>16)&0xff)+amt));var g=Math.min(255,Math.max(0,((n>>8)&0xff)+amt));var b=Math.min(255,Math.max(0,(n&0xff)+amt));return'#'+((r<<16)|(g<<8)|b).toString(16).padStart(6,'0');}
@@ -33,6 +31,39 @@ function ts(){return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-
 function lsKey(){return CFG.persistKey?'sa_chat_'+CFG.persistKey:null;}
 function saveMsgs(){var k=lsKey();if(k)try{localStorage.setItem(k,JSON.stringify(msgs));}catch(e){}}
 function loadMsgs(){var k=lsKey();if(!k)return;try{var d=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(d))msgs=d;}catch(e){}}
+
+/* The site's own endpoint (@syncagent/server) knows the key, so only direct calls send it */
+function post(path,body,signal){
+  var headers={'Content-Type':'application/json'};
+  if(CFG.endpoint){delete body.connectionString;}else{headers.Authorization='Bearer '+CFG.apiKey;}
+  return fetch((CFG.endpoint||'${apiBase}/api/v1')+'/'+path,{method:'POST',headers:headers,body:JSON.stringify(body),signal:signal});
+}
+
+/* A signed-in customer's id, or a random one this visitor keeps */
+var guestId=null;
+function customerId(){
+  if(CFG.externalUserId)return CFG.externalUserId;
+  try{guestId=guestId||localStorage.getItem('sa_guest_id');}catch(e){}
+  if(!guestId){
+    var bytes=crypto.getRandomValues(new Uint8Array(16));
+    guestId='guest_'+Array.from(bytes,function(b){return b.toString(16).padStart(2,'0');}).join('');
+    try{localStorage.setItem('sa_guest_id',guestId);}catch(e){}
+  }
+  return guestId;
+}
+
+/* A reply is text with events between: lines that start with __sa_ */
+function replyText(raw){
+  return('\\n'+raw)
+    .replace(/\\n__sa_[^\\n]*(?:\\n(?!__sa_))?/g,'')
+    .replace(/\\n(?:_(?:_(?:s(?:a_?)?)?)?)?$/,'')
+    .replace(/^\\n/,'');
+}
+function lastStatus(raw){
+  var found=null;
+  ('\\n'+raw).replace(/\\n__sa_status:([^\\n]*)(?=\\n)/g,function(_,json){try{found=JSON.parse(json);}catch(e){}return'';});
+  return found;
+}
 
 /* ── Markdown ── */
 function md(text){
@@ -120,6 +151,41 @@ var subtitleEl=document.getElementById('sa-subtitle');
 var brandEl=document.getElementById('sa-brand');
 var abortCtrl=null;
 
+/* ── A person's messages, after the chat is handed over ── */
+var watchTimer=null,lastAgentMsg=null;
+function watchForAgent(){
+  if(watchTimer||!currentConversationId)return;
+  var id=currentConversationId,failures=0;
+  function again(){watchTimer=setTimeout(check,Math.min(4000*Math.pow(2,failures),60000));}
+  function check(){
+    post('conversations/'+encodeURIComponent(id)+'/updates',{externalUserId:customerId(),after:lastAgentMsg||undefined}).then(function(res){
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      return res.json();
+    }).then(function(data){
+      if(id!==currentConversationId||!watchTimer)return;
+      failures=0;
+      data.messages.forEach(function(m){
+        lastAgentMsg=m.id;
+        var msg={role:'assistant',content:m.content,time:Date.parse(m.timestamp)};
+        /* While a reply is on its way, its bubble stays last */
+        if(isLoading){
+          msgs.splice(msgs.length-1,0,msg);
+          msgsEl.insertBefore(renderMsg(msg,msgs.length-2,false),msgsEl.lastChild);
+        }else{
+          msgs.push(msg);
+          msgsEl.appendChild(renderMsg(msg,msgs.length-1,false));
+        }
+      });
+      if(data.messages.length){saveMsgs();msgsEl.scrollTop=msgsEl.scrollHeight;}
+      if(data.status==='resolved'||data.status==='closed'){stopWatching();showRatingPrompt();return;}
+      again();
+    }).catch(function(){if(id===currentConversationId&&watchTimer){failures++;again();}});
+  }
+  subtitleEl.textContent='Connected to our team';
+  watchTimer=setTimeout(check,1000);
+}
+function stopWatching(){clearTimeout(watchTimer);watchTimer=null;subtitleEl.textContent=CFG.subtitle;}
+
 /* ── Render helpers ── */
 function setColors(accent){
   fab.style.background='linear-gradient(135deg,'+accent+','+adj(accent,-28)+')';
@@ -186,7 +252,7 @@ function renderAll(){
 }
 
 function setStatus(step,label){
-  if(!step||step==='done'){statusBar.style.display='none';subtitleEl.textContent=CFG.subtitle;return;}
+  if(!step||step==='done'){statusBar.style.display='none';subtitleEl.textContent=watchTimer?'Connected to our team':CFG.subtitle;return;}
   var icon=step==='connecting'?'🔌':step==='schema'?'📋':step==='thinking'?'🧠':step==='querying'?'🔍':'✏️';
   statusBar.style.display='flex';
   statusBar.innerHTML='<span class="sa-dot" style="background:'+CFG.accentColor+'"></span><span class="sa-dot" style="background:'+CFG.accentColor+';animation-delay:.15s"></span><span class="sa-dot" style="background:'+CFG.accentColor+';animation-delay:.3s"></span><span style="margin-left:4px">'+icon+' '+esc(label)+'</span>';
@@ -210,45 +276,40 @@ function send(text){
 
   abortCtrl=new AbortController();
 
-  fetch(CFG.customerMode?'${apiBase}/api/v1/customer-chat':'${apiBase}/api/v1/chat',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+CFG.apiKey},
-    body:JSON.stringify(CFG.customerMode?{message:text,conversationId:currentConversationId||undefined,externalUserId:CFG.externalUserId||undefined,connectionString:CFG.connStr,filter:CFG.filter||undefined,metadata:CFG.context||undefined}:{messages:msgs.slice(0,-1).map(function(m){return{id:Math.random().toString(36).slice(2),role:m.role,parts:[{type:'text',text:m.content}]};}),connectionString:CFG.connStr,filter:CFG.filter||undefined,context:CFG.context||undefined,systemInstruction:CFG.systemInstruction||undefined,language:CFG.language||undefined,confirmWrites:CFG.confirmWrites||undefined}),
-    signal:abortCtrl.signal
-  }).then(function(res){
+  var body=CFG.customerMode
+    ?{message:text,conversationId:currentConversationId||undefined,externalUserId:customerId(),connectionString:CFG.connStr||undefined,filter:CFG.filter||undefined,metadata:CFG.context||undefined}
+    :{messages:msgs.slice(0,-1).map(function(m){return{id:Math.random().toString(36).slice(2),role:m.role,parts:[{type:'text',text:m.content}]};}),connectionString:CFG.connStr||undefined,filter:CFG.filter||undefined,context:CFG.context||undefined,systemInstruction:CFG.systemInstruction||undefined,language:CFG.language||undefined,confirmWrites:CFG.confirmWrites||undefined};
+  post(CFG.customerMode?'customer-chat':'chat',body,abortCtrl.signal).then(function(res){
     if(!res.ok)return res.json().then(function(e){throw new Error(e.error||'HTTP '+res.status);});
     if(CFG.customerMode){
       return res.json().then(function(data){
         if(data.conversationId)currentConversationId=data.conversationId;
         var responseText=data.response||data.welcomeMessage||'';
         if(data.welcomeMessage&&data.response){responseText=data.welcomeMessage+'\\n\\n'+data.response;}
-        aiMsg.content=responseText;saveMsgs();
-        var finalEl=renderMsg(aiMsg,msgs.length-1,false);
-        aiEl.replaceWith(finalEl);
+        aiMsg.content=responseText;
+        /* No reply means that a person is answering */
+        if(responseText){aiEl.replaceWith(renderMsg(aiMsg,msgs.length-1,false));}
+        else{msgs.pop();aiEl.remove();}
+        saveMsgs();
         msgsEl.scrollTop=msgsEl.scrollHeight;
-        if(data.escalated){setStatus('escalated','Connected to human agent');}
         done();
+        if(data.escalated){ratingShown=false;watchForAgent();}
       });
     }
-    var reader=res.body.getReader();var decoder=new TextDecoder();var fullText='';
+    var reader=res.body.getReader();var decoder=new TextDecoder();var raw='';
     function read(){
       return reader.read().then(function(r){
         if(r.done){
-          aiMsg.content=fullText;saveMsgs();
+          aiMsg.content=replyText(raw+decoder.decode());saveMsgs();
           var finalEl=renderMsg(aiMsg,msgs.length-1,false);
           aiEl.replaceWith(finalEl);
           msgsEl.scrollTop=msgsEl.scrollHeight;
           done();return;
         }
-        var chunk=decoder.decode(r.value,{stream:true});
-        chunk.split('\\n').forEach(function(line){
-          var t=line.trim();
-          if(t.startsWith(STATUS_PREFIX)){try{var s=JSON.parse(t.slice(STATUS_PREFIX.length));setStatus(s.step,s.label);}catch(e){}}
-          else if(t.startsWith(DATA_PREFIX)){/* structured data — ignore in widget */}
-          else if(t===''||t.startsWith('data:')||t.startsWith('event:')){}
-          else if(/^\\d+:/.test(t)){if(t.startsWith('0:')){try{var v=JSON.parse(t.substring(2));if(typeof v==='string'){fullText+=v;aiMsg.content=fullText;aiEl.querySelector('.sa-bubble-ai').innerHTML=md(fullText);msgsEl.scrollTop=msgsEl.scrollHeight;}}catch(e){}}}
-          else{fullText+=line+'\\n';aiMsg.content=fullText;aiEl.querySelector('.sa-bubble-ai').innerHTML=md(fullText);msgsEl.scrollTop=msgsEl.scrollHeight;}
-        });
+        raw+=decoder.decode(r.value,{stream:true});
+        var st=lastStatus(raw);if(st)setStatus(st.step,st.label);
+        var shown=replyText(raw);
+        if(shown!==aiMsg.content){aiMsg.content=shown;aiEl.querySelector('.sa-bubble-ai').innerHTML=md(shown);msgsEl.scrollTop=msgsEl.scrollHeight;}
         return read();
       });
     }
@@ -316,15 +377,14 @@ function showRatingPrompt(){
 
 function submitRating(rating){
   if(!currentConversationId)return;
-  fetch('${apiBase}/api/v1/conversations/'+currentConversationId+'/rate',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+CFG.apiKey},
-    body:JSON.stringify({rating:rating})
-  }).catch(function(){});
+  post('conversations/'+encodeURIComponent(currentConversationId)+'/rate',{rating:rating,externalUserId:customerId()}).catch(function(){});
 }
 
 window.SyncAgent={
   init:function(config){
+    CFG.endpoint=(config.endpoint||'').replace(/\\/$/,'');
+    if(CFG.endpoint&&(config.apiKey||config.connectionString))throw new Error("SyncAgent: with an endpoint, keep apiKey and connectionString on your server and don't pass them here");
+    if(config.connectionString)console.warn('SyncAgent: this page contains your database connection string, and every visitor can read it. Use the endpoint option with @syncagent/server instead.');
     CFG.apiKey=config.apiKey||'';
     CFG.connStr=config.connectionString||'';
     CFG.accentColor=config.accentColor||'#10b981';
@@ -348,11 +408,11 @@ window.SyncAgent={
   open:function(){isOpen=true;panel.classList.add('sa-open');},
   close:function(){isOpen=false;panel.classList.remove('sa-open');},
   toggle:function(){isOpen=!isOpen;panel.classList.toggle('sa-open',isOpen);},
-  clearHistory:function(){msgs=[];reactions={};ratingShown=false;currentConversationId=null;saveMsgs();renderAll();},
+  clearHistory:function(){stopWatching();lastAgentMsg=null;msgs=[];reactions={};ratingShown=false;currentConversationId=null;saveMsgs();renderAll();},
   /** Show the satisfaction rating prompt for a resolved conversation */
   showRating:function(conversationId){currentConversationId=conversationId;showRatingPrompt();},
   /** Set the current conversation ID (used by customer-chat integration) */
-  setConversationId:function(id){currentConversationId=id;}
+  setConversationId:function(id){if(id!==currentConversationId)stopWatching();currentConversationId=id;}
 };
 })();`;
 }

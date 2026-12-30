@@ -12,19 +12,27 @@ describe("TitleExtractor", () => {
       expect(extractor.extractTitle(html, fallbackUrl)).toBe("My Page Title");
     });
 
-    it("returns the page URL when no title element exists", () => {
+    it("uses the main heading when no title element exists", () => {
       const html = "<html><head></head><body><h1>Hello</h1></body></html>";
-      expect(extractor.extractTitle(html, fallbackUrl)).toBe(fallbackUrl);
+      expect(extractor.extractTitle(html, fallbackUrl)).toBe("Hello");
     });
 
-    it("returns the page URL when the title element is empty", () => {
+    it("makes a readable title from the path", () => {
+      expect(extractor.extractTitle("", "https://example.com/docs/getting-started")).toBe("Docs - Getting Started");
+    });
+
+    it.each(["https://example.com", "https://example.com/", "https://example.com//"])("uses the site name for %s", (url) => {
+      expect(extractor.extractTitle("", url)).toBe("example.com");
+    });
+
+    it("makes a title from the URL when the title element is empty", () => {
       const html = "<html><head><title></title></head><body></body></html>";
-      expect(extractor.extractTitle(html, fallbackUrl)).toBe(fallbackUrl);
+      expect(extractor.extractTitle(html, fallbackUrl)).toBe("Page");
     });
 
-    it("returns the page URL when the title contains only whitespace", () => {
+    it("makes a title from the URL when the title contains only whitespace", () => {
       const html = "<html><head><title>   \n\t  </title></head><body></body></html>";
-      expect(extractor.extractTitle(html, fallbackUrl)).toBe(fallbackUrl);
+      expect(extractor.extractTitle(html, fallbackUrl)).toBe("Page");
     });
 
     it("trims whitespace from the title", () => {
@@ -57,12 +65,12 @@ describe("TitleExtractor", () => {
     });
 
     it("handles empty HTML string", () => {
-      expect(extractor.extractTitle("", fallbackUrl)).toBe(fallbackUrl);
+      expect(extractor.extractTitle("", fallbackUrl)).toBe("Page");
     });
 
     it("handles HTML with no head section", () => {
       const html = "<html><body><p>Content</p></body></html>";
-      expect(extractor.extractTitle(html, fallbackUrl)).toBe(fallbackUrl);
+      expect(extractor.extractTitle(html, fallbackUrl)).toBe("Page");
     });
 
     it("extracts title from a minimal HTML fragment", () => {

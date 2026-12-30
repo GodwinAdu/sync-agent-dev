@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 import { connectPlatformDB } from "@/lib/db/platform";
@@ -14,10 +15,33 @@ export function signToken(userId: string) {
 
 export function verifyToken(token: string): { sub: string } | null {
   try {
-    return jwt.verify(token, JWT_SECRET!) as { sub: string };
+    const payload = jwt.verify(token, JWT_SECRET!) as { sub: string; purpose?: string };
+    // Links sent by email are signed with the same secret, but they aren't sessions
+    return payload.purpose ? null : payload;
   } catch {
     return null;
   }
+}
+
+/**
+ * A password reset link that works once: it carries a fingerprint of the current
+ * password, so using it, or changing the password in any other way, ends it.
+ */
+export function signResetToken(user: { _id: unknown; password: string }): string {
+  return jwt.sign({ sub: String(user._id), purpose: "reset", pwd: passwordFingerprint(user.password) }, JWT_SECRET!, { expiresIn: "1h" });
+}
+
+export function readResetToken(token: string): { sub: string; pwd: string } | null {
+  try {
+    const payload = jwt.verify(token, JWT_SECRET!) as any;
+    return payload.purpose === "reset" && payload.pwd ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+export function passwordFingerprint(passwordHash: string): string {
+  return createHmac("sha256", JWT_SECRET!).update(passwordHash).digest("hex").slice(0, 32);
 }
 
 export async function setAuthCookie(userId: string) {

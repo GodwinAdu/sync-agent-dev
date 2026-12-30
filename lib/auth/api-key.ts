@@ -1,18 +1,32 @@
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { connectPlatformDB } from "../db/platform";
 import Project from "../models/project";
-import User from "../models/user";
 import RequestLog from "../models/request-log";
-import { PLAN_LIMITS } from "../models/plans";
-import { fireWebhook } from "../webhooks/dispatch";
 import type { IProject } from "../models/project";
 
 export interface AuthResult {
   project: IProject;
+  /** What this key may do: the project's operations, limited further by the key's own. */
+  operations: string[];
   logRequest: (data: { status: number; latencyMs: number; toolsUsed?: string[]; error?: string | null; tokensUsed?: number; userMessage?: string | null; keyPrefix?: string | null; failedTool?: string | null }) => void;
 }
 
-export async function authenticateApiKey(request: Request): Promise<AuthResult | Response> {
+// bcrypt is slow on purpose, and a waiting chat asks every few seconds. A key that was
+// right for a stored hash stays right for it; a revoked key has no stored hash any more.
+const checkedKeys = new Map<string, string>();
+
+async function matches(key: string, hash: string): Promise<boolean> {
+  const digest = createHash("sha256").update(key).digest("base64");
+  if (checkedKeys.get(digest) === hash) return true;
+  if (!(await bcrypt.compare(key, hash))) return false;
+  if (checkedKeys.size >= 1000) checkedKeys.clear();
+  checkedKeys.set(digest, hash);
+  return true;
+}
+
+/** `count: false` is for requests that only ask for news, which shouldn't count as usage. */
+export async function authenticateApiKey(request: Request, { count = true } = {}): Promise<AuthResult | Response> {
   const key = request.headers.get("authorization")?.replace("Bearer ", "").trim();
   if (!key) {
     return new Response(JSON.stringify({ error: "Missing API key. Pass it as: Authorization: Bearer sa_..." }), {
@@ -34,95 +48,27 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
   }
 
   const keyEntry = project.apiKeys.find((k: any) => k.prefix === prefix);
-  if (!keyEntry || !(await bcrypt.compare(key, keyEntry.key))) {
+  if (!keyEntry || !(await matches(key, keyEntry.key))) {
     return new Response(JSON.stringify({ error: "Invalid API key" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  // Check usage limits
-  const now = new Date();
-  const periodStart = project.usage?.periodStart ?? now;
-  const isNewMonth = now.getFullYear() !== periodStart.getFullYear() || now.getMonth() !== periodStart.getMonth();
+  if (count) {
+    // Count requests per month, for the dashboard
+    const now = new Date();
+    const periodStart = project.usage?.periodStart ?? now;
+    const isNewMonth = now.getFullYear() !== periodStart.getFullYear() || now.getMonth() !== periodStart.getMonth();
 
-  if (isNewMonth) {
-    project.usage = { requestsThisMonth: 0, periodStart: now };
-  }
-
-  const limits = PLAN_LIMITS[project.plan] || PLAN_LIMITS.free;
-
-  // Trial period: check user's trial, not project's
-  const user = await User.findById(project.userId);
-  const isOnTrial = user &&
-    project.plan === "free" &&
-    user.trialEndsAt &&
-    new Date(user.trialEndsAt) > now;
-
-  const effectiveLimits = isOnTrial
-    ? { requests: 500, collections: Infinity }
-    : limits;
-
-  // Enforce request limit
-  if (effectiveLimits.requests !== Infinity && project.usage.requestsThisMonth >= effectiveLimits.requests) {
-    return new Response(JSON.stringify({
-      error: isOnTrial
-        ? "Trial request limit reached (500). Create a free account or upgrade to continue."
-        : "Monthly request limit reached",
-      used: project.usage.requestsThisMonth,
-      limit: effectiveLimits.requests,
-      plan: isOnTrial ? "trial" : project.plan,
-      upgrade_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard`,
-    }), {
-      status: 429,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-
-  // Enforce collection limit
-  if (effectiveLimits.collections !== Infinity) {
-    const cachedCollections = Object.keys(project.schemaCache || {}).length;
-    if (cachedCollections > effectiveLimits.collections) {
-      return new Response(JSON.stringify({
-        error: `Collection limit reached. Your ${project.plan} plan allows ${effectiveLimits.collections} collections, but your database has ${cachedCollections}. Upgrade to access all collections.`,
-        limit: effectiveLimits.collections,
-        found: cachedCollections,
-        plan: project.plan,
-        upgrade_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard`,
-      }), {
-        status: 403,
-        headers: { "Content-Type": "application/json" },
-      });
+    if (isNewMonth) {
+      project.usage = { requestsThisMonth: 0, periodStart: now };
     }
-  }
 
-  // Increment usage and update last used
-  const prevCount = project.usage.requestsThisMonth;
-  project.usage.requestsThisMonth += 1;
-  keyEntry.lastUsedAt = now;
-  await project.save();
-
-  // Check usage thresholds and fire webhooks
-  if (effectiveLimits.requests !== Infinity) {
-    const prevPct = prevCount / effectiveLimits.requests;
-    const newPct = project.usage.requestsThisMonth / effectiveLimits.requests;
-    const thresholds = [
-      { pct: 0.5, event: "usage.50" },
-      { pct: 0.8, event: "usage.80" },
-      { pct: 1.0, event: "usage.100" },
-    ];
-    for (const t of thresholds) {
-      if (prevPct < t.pct && newPct >= t.pct) {
-        fireWebhook(project._id.toString(), t.event, {
-          projectId: project._id.toString(),
-          projectName: project.name,
-          used: project.usage.requestsThisMonth,
-          limit: effectiveLimits.requests,
-          plan: project.plan,
-          percentage: Math.round(newPct * 100),
-        });
-      }
-    }
+    // Increment usage and update last used
+    project.usage.requestsThisMonth += 1;
+    keyEntry.lastUsedAt = now;
+    await project.save();
   }
 
   // Return a logRequest helper so the chat route can log after completion
@@ -143,5 +89,8 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
     }); // non-blocking
   }
 
-  return { project, logRequest };
+  const keyOperations: string[] = keyEntry.operations ?? [];
+  const operations = project.allowedOperations.filter((op: string) => keyOperations.length === 0 || keyOperations.includes(op));
+
+  return { project, operations, logRequest };
 }

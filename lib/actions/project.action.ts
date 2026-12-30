@@ -1,15 +1,15 @@
 "use server";
 
+import { randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
+import { deleteProjects } from "@/lib/projects/delete-projects";
 import { getCurrentUser } from "@/lib/auth/session";
 
 function generateApiKey(): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let key = "sa_";
-  for (let i = 0; i < 48; i++) key += chars.charAt(Math.floor(Math.random() * chars.length));
-  return key;
+  return `sa_${Array.from({ length: 48 }, () => chars[randomInt(chars.length)]).join("")}`;
 }
 
 async function requireUser() {
@@ -64,7 +64,7 @@ export async function getProjects() {
       isActive: true,
       $or: [{ userId: uid }, { "members.userId": uid }],
     })
-      .select("name dbType allowedOperations plan usage schemaCachedAt createdAt apiKeys userId members")
+      .select("name dbType allowedOperations usage schemaCachedAt createdAt apiKeys userId members")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -75,7 +75,6 @@ export async function getProjects() {
         name: p.name,
         dbType: p.dbType,
         allowedOperations: p.allowedOperations,
-        plan: p.plan,
         requestsThisMonth: p.usage?.requestsThisMonth || 0,
         keyCount: p.apiKeys?.length || 0,
         keys: (p.apiKeys || []).map((k: any) => ({
@@ -184,11 +183,8 @@ export async function deleteProject(projectId: string) {
   try {
     const user = await requireUser();
     await connectPlatformDB();
-    await Project.findOneAndUpdate(
-      { _id: projectId, userId: (user as any)._id },
-      { isActive: false }
-    );
-    return { success: true };
+    const deleted = await deleteProjects((user as any)._id, projectId);
+    return deleted ? { success: true } : { success: false, error: "Project not found" };
   } catch (e: any) {
     return { success: false, error: e.message };
   }

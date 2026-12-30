@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017
+          JWT_SECRET: only-for-this-build
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The other packages use these two
+      - run: npm ci && npm run build
+        working-directory: packages/js
+      - run: npm install --no-package-lock && npm run build
+        working-directory: packages/server
+      - run: npm ci && npm run build
+        working-directory: packages/react
+      - run: npm ci && npm run build
+        working-directory: packages/vue
+      - run: npm ci && npm run build
+        working-directory: packages/angular
+      # Uses the server package of this commit, which may not be on npm yet
+      - run: npm install --no-save --no-package-lock ../server && npm run build
+        working-directory: packages/nextjs

@@ -4,7 +4,6 @@ import type { NextRequest } from "next/server";
 // Pages anyone can access without being logged in
 const PUBLIC_PAGES = [
   "/",
-  "/pricing",
   "/docs",
   "/contact",
   "/privacy",
@@ -66,11 +65,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // ── Public API routes — billing webhook, contact, auth endpoints ─────────
+  // ── Public API routes — contact, auth endpoints ─────────
   if (
     pathname.startsWith("/api/auth/") ||
-    pathname.startsWith("/api/billing/callback") ||
-    pathname.startsWith("/api/billing/webhook") ||
     pathname.startsWith("/api/contact")
   ) {
     return NextResponse.next();

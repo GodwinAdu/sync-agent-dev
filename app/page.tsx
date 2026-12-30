@@ -27,7 +27,7 @@ export default function HomePage() {
         </p>
         <div className="flex justify-center gap-4">
           <Link href="/auth/register" className="px-8 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl font-semibold text-lg hover:opacity-90 transition">
-            Get Started Free
+            Get Started
           </Link>
           <Link href="/docs" className="px-8 py-3 border border-[var(--border)] rounded-xl font-semibold text-lg hover:bg-[var(--muted)] transition">
             View Docs
@@ -51,17 +51,9 @@ export default function HomePage() {
                   <span className="text-gray-400">{"={{ "}</span>
                 </div>
                 <div className="pl-8">
-                  <span className="text-emerald-400">apiKey</span>
+                  <span className="text-emerald-400">endpoint</span>
                   <span className="text-gray-400">{": "}</span>
-                  <span className="text-amber-300">{'"sa_your_key"'}</span>
-                  <span className="text-gray-400">,</span>
-                </div>
-                <div className="pl-8">
-                  <span className="text-emerald-400">connectionString</span>
-                  <span className="text-gray-400">{": "}</span>
-                  <span className="text-blue-300">process.env</span>
-                  <span className="text-gray-400">.</span>
-                  <span className="text-amber-300">DATABASE_URL</span>
+                  <span className="text-amber-300">{'"/api/syncagent"'}</span>
                 </div>
                 <div className="pl-4">
                   <span className="text-gray-400">{"}} "}</span>
@@ -80,17 +72,9 @@ export default function HomePage() {
                   <span className="text-blue-300">SyncAgentCustomerChat</span>
                 </div>
                 <div className="pl-4">
-                  <span className="text-emerald-400">apiKey</span>
+                  <span className="text-emerald-400">endpoint</span>
                   <span className="text-gray-400">{"="}</span>
-                  <span className="text-amber-300">{'"sa_your_key"'}</span>
-                </div>
-                <div className="pl-4">
-                  <span className="text-emerald-400">connectionString</span>
-                  <span className="text-gray-400">{"={"}</span>
-                  <span className="text-blue-300">process.env</span>
-                  <span className="text-gray-400">.</span>
-                  <span className="text-amber-300">DATABASE_URL</span>
-                  <span className="text-gray-400">{"}"}</span>
+                  <span className="text-amber-300">{'"/api/syncagent"'}</span>
                 </div>
                 <div className="pl-4">
                   <span className="text-emerald-400">accentColor</span>
@@ -193,7 +177,7 @@ export default function HomePage() {
             {[
               { icon: "🎨", title: "Themeable", desc: "Pass an accent color and dark mode flag — the theme engine generates a full WCAG-compliant palette automatically. 4.5:1 text contrast guaranteed." },
               { icon: "♿", title: "Accessible", desc: "ARIA roles, keyboard navigation, focus management, live regions for screen readers, and reduced motion support." },
-              { icon: "🔌", title: "Real-time Escalation", desc: "Pusher integration for live human agent messages during escalation, with automatic polling fallback." },
+              { icon: "🔌", title: "Real-time Escalation", desc: "When a customer needs a person, your team answers from the inbox and the reply appears in the chat within seconds." },
               { icon: "👤", title: "Guest Identification", desc: "Built-in form for anonymous visitors. Returning guests are recognized automatically via localStorage." },
               { icon: "⭐", title: "Satisfaction Rating", desc: "Star rating widget appears after resolution. Ratings are tracked in your dashboard analytics." },
               { icon: "🌐", title: "Every Framework", desc: "Same component API across React, Next.js, Vue 3, and Angular 17+. One docs page, consistent behavior." },
@@ -226,8 +210,7 @@ export default function HomePage() {
                 <span className="text-pink-400">{"<"}</span>
                 <span className="text-blue-300">SyncAgentCustomerChat</span>
               </div>
-              <div className="pl-6"><span className="text-emerald-400">apiKey</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"sa_your_key"'}</span></div>
-              <div className="pl-6"><span className="text-emerald-400">connectionString</span><span className="text-gray-400">={"{"}</span><span className="text-blue-300">process.env.DATABASE_URL</span><span className="text-gray-400">{"}"}</span></div>
+              <div className="pl-6"><span className="text-emerald-400">endpoint</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"/api/syncagent"'}</span></div>
               <div className="pl-6"><span className="text-emerald-400">accentColor</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"#6366f1"'}</span></div>
               <div className="pl-6"><span className="text-emerald-400">title</span><span className="text-gray-400">=</span><span className="text-amber-300">{'"Support"'}</span></div>
               <div className="pl-6"><span className="text-emerald-400">darkMode</span></div>
@@ -307,36 +290,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Pricing preview */}
-      <section id="pricing" className="max-w-6xl mx-auto px-6 py-20">
-        <h2 className="text-3xl font-bold text-center mb-4">Simple Pricing</h2>
-        <p className="text-center text-[var(--muted-foreground)] mb-12">Start free. Scale as you grow.</p>
-        <div className="grid md:grid-cols-4 gap-6 max-w-5xl mx-auto">
-          {[
-            { name: "Free", price: "GH₵0", requests: "100/mo", collections: "5", cta: "Get Started", href: "/auth/register", trial: "14-day trial: 500 req + ∞ collections" },
-            { name: "Starter", price: "GH₵150", requests: "5,000/mo", collections: "20", cta: "Get Started", href: "/auth/register" },
-            { name: "Pro", price: "GH₵500", requests: "50,000/mo", collections: "Unlimited", cta: "Get Started", href: "/auth/register", popular: true },
-            { name: "Enterprise", price: "Custom", requests: "Unlimited", collections: "Unlimited", cta: "Contact Sales", href: "/contact" },
-          ].map((plan) => (
-            <div key={plan.name} className={`p-6 rounded-xl border ${plan.popular ? "border-emerald-500 bg-emerald-500/5 shadow-lg" : "border-[var(--border)] bg-[var(--card)]"} flex flex-col`}>
-              {plan.popular && <div className="text-xs font-semibold text-emerald-600 mb-2">MOST POPULAR</div>}
-              <h3 className="font-bold text-lg">{plan.name}</h3>
-              <div className="text-3xl font-bold mt-2 mb-4">{plan.price}<span className="text-sm font-normal text-[var(--muted-foreground)]">/mo</span></div>
-              <div className="space-y-2 text-sm text-[var(--muted-foreground)] flex-1">
-                {plan.trial && <p className="text-emerald-600 font-medium text-xs">✨ {plan.trial}</p>}
-                <p>✓ {plan.requests} requests</p>
-                <p>✓ {plan.collections} collections</p>
-                <p>✓ All database types</p>
-                <p>✓ Embeddable widget</p>
-              </div>
-              <Link href={plan.href} className={`mt-6 block text-center w-full py-2.5 rounded-lg font-semibold text-sm transition ${plan.popular ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white" : "border border-[var(--border)] hover:bg-[var(--muted)]"}`}>
-                {plan.cta}
-              </Link>
-            </div>
-          ))}
-        </div>
-        <p className="text-center mt-6">
-          <Link href="/pricing" className="text-sm text-emerald-600 hover:underline">View full plan comparison →</Link>
+      {/* Open source */}
+      <section id="open-source" className="max-w-6xl mx-auto px-6 py-20 text-center">
+        <h2 className="text-3xl font-bold mb-4">Free and Open Source</h2>
+        <p className="text-[var(--muted-foreground)] max-w-xl mx-auto">
+          SyncAgent is MIT licensed. Run it on your own servers with your own AI key. No plans, no request limits, and every feature is included.
         </p>
       </section>
 
@@ -349,7 +307,7 @@ export default function HomePage() {
           </p>
           <div className="flex justify-center gap-4">
             <Link href="/auth/register" className="px-8 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl font-semibold hover:opacity-90 transition">
-              Get Started Free
+              Get Started
             </Link>
             <Link href="/docs" className="px-8 py-3 border border-[var(--border)] rounded-xl font-semibold hover:bg-[var(--muted)] transition">
               Read the Docs

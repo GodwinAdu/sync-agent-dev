@@ -5,7 +5,6 @@ import {
   EventEmitter,
   ViewEncapsulation,
   OnInit,
-  OnDestroy,
   signal,
   computed,
   effect,
@@ -23,7 +22,6 @@ import {
   type Message,
 } from "@syncagent/js";
 import { CustomerChatService } from "./customer-chat.service";
-import { PusherService, type PusherMessage } from "./pusher.service";
 
 /** Display message used internally for rendering the chat panel */
 export interface DisplayMessage {
@@ -43,7 +41,7 @@ export interface DisplayMessage {
  *
  * Configuration resolution order:
  * 1. `config` input (from server config or manual object)
- * 2. `apiKey` + `connectionString` individual inputs
+ * 2. `endpoint`, or `apiKey` with an optional `connectionString`
  * 3. Throws error if nothing provided
  *
  * ## Accessibility (WCAG AA)
@@ -80,8 +78,7 @@ export interface DisplayMessage {
  * @example
  * ```html
  * <syncagent-customer-chat
- *   [apiKey]="apiKey"
- *   [connectionString]="connectionString"
+ *   endpoint="/api/syncagent"
  *   [accentColor]="'#6366f1'"
  *   (escalated)="onEscalated()"
  *   (resolved)="onResolved($event)"
@@ -93,7 +90,7 @@ export interface DisplayMessage {
   standalone: true,
   imports: [CommonModule, FormsModule],
   encapsulation: ViewEncapsulation.None,
-  providers: [CustomerChatService, PusherService],
+  providers: [CustomerChatService],
   template: `
     <!-- Floating mode: toggle button -->
     <button
@@ -696,16 +693,22 @@ export interface DisplayMessage {
     `,
   ],
 })
-export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
+export class SyncAgentCustomerChatComponent implements OnInit {
   // ─── Connection Inputs ────────────────────────────────────────────────────────
 
-  /** Server config object. When provided, individual apiKey/connectionString inputs are ignored. */
+  /**
+   * The path where your server mounts createSyncAgentHandler() from @syncagent/server,
+   * for example "/api/syncagent". The API key and connection string stay on your server.
+   */
+  @Input() endpoint?: string;
+
+  /** A whole SDK config. When provided, endpoint, apiKey and connectionString are ignored. */
   @Input() config?: SyncAgentConfig;
 
-  /** API key for authentication (ignored if config provided) */
+  /** API key. Everyone who opens the page can read it: prefer `endpoint`. */
   @Input() apiKey?: string;
 
-  /** Database connection string (ignored if config provided) */
+  /** Database connection string. Everyone who opens the page can read it: use `endpoint`. */
   @Input() connectionString?: string;
 
   // ─── User Identity ────────────────────────────────────────────────────────────
@@ -756,10 +759,10 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
   // ─── Real-time ────────────────────────────────────────────────────────────────
 
-  /** Pusher app key for real-time human agent messages */
+  /** @deprecated Not needed any more: your team's messages arrive without Pusher. */
   @Input() pusherKey?: string;
 
-  /** Pusher cluster (default: "us2") */
+  /** @deprecated Not needed any more. */
   @Input() pusherCluster?: string;
 
   // ─── Metadata ─────────────────────────────────────────────────────────────────
@@ -782,9 +785,6 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
   /** Whether the chat panel is open (floating mode only) */
   readonly isOpen = signal<boolean>(false);
-
-  /** Messages received via Pusher (human agent messages during escalation) */
-  readonly pusherMessages = signal<DisplayMessage[]>([]);
 
   /** Whether a satisfaction rating has been submitted */
   readonly ratingSubmitted = signal<boolean>(false);
@@ -824,7 +824,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
     this.inputValue().trim().length > 0 && !this.chatService.isLoading()
   );
 
-  /** Combined display messages from service messages + Pusher messages */
+  /** The messages to show, with an error below them when there is one */
   readonly displayMessages = computed<DisplayMessage[]>(() => {
     const serviceMessages: DisplayMessage[] = this.chatService.messages().map(
       (msg, idx) => ({
@@ -835,8 +835,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
       })
     );
 
-    // Append Pusher messages (from human agents) in chronological order
-    const combined = [...serviceMessages, ...this.pusherMessages()];
+    const combined = [...serviceMessages];
 
     // Append error as inline system message if present
     const error = this.chatService.error();
@@ -858,14 +857,6 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
     this.welcomeMessage ?? this.chatService.welcomeMessage()
   );
 
-  /** Set of existing message IDs for Pusher deduplication */
-  readonly existingMessageIds = computed<Set<string>>(() => {
-    const ids = new Set<string>();
-    this.chatService.messages().forEach((_msg, idx) => ids.add(`msg-${idx}`));
-    this.pusherMessages().forEach((msg) => ids.add(msg.id));
-    return ids;
-  });
-
   // ─── ViewChild References ─────────────────────────────────────────────────────
 
   @ViewChild("messageInput") messageInputRef?: ElementRef<HTMLInputElement>;
@@ -878,30 +869,18 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
     if (isEscalated && !this.escalationFired) {
       this.escalationFired = true;
       this.escalated.emit();
-
-      // Connect Pusher when escalated and pusherKey is provided
-      if (this.pusherKey) {
-        this.pusherService.connect(
-          this.pusherKey,
-          this.pusherCluster || "us2",
-          this.chatService.conversationId() || "",
-          this.existingMessageIds()
-        );
-      }
     }
     if (!isEscalated && this.escalationFired) {
       this.escalationFired = false;
     }
   });
 
-  /** Effect: fire resolved output event and disconnect Pusher */
+  /** Effect: fire resolved output event */
   private resolvedEffect = effect(() => {
     const isResolved = this.chatService.isResolved();
     const conversationId = this.chatService.conversationId();
     if (isResolved && conversationId) {
       this.resolved.emit(conversationId);
-      this.pusherService.disconnect();
-      this.pusherMessages.set([]);
     }
   });
 
@@ -934,21 +913,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
   // ─── Constructor ──────────────────────────────────────────────────────────────
 
-  constructor(
-    public chatService: CustomerChatService,
-    private pusherService: PusherService
-  ) {
-    // Subscribe to Pusher messages
-    this.pusherService.newMessage$.subscribe((message: PusherMessage) => {
-      const displayMsg: DisplayMessage = {
-        id: message.id,
-        role: "assistant",
-        content: (message as any).content || "",
-        timestamp: message.timestamp ? new Date(message.timestamp) : new Date(),
-      };
-      this.pusherMessages.update((prev) => [...prev, displayMsg]);
-    });
-  }
+  constructor(public chatService: CustomerChatService) {}
 
   // ─── Lifecycle ────────────────────────────────────────────────────────────────
 
@@ -971,10 +936,6 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
         // Handled by guestIdentifiedEffect
       },
     });
-  }
-
-  ngOnDestroy(): void {
-    this.pusherService.disconnect();
   }
 
   // ─── Public Methods (for template) ────────────────────────────────────────────
@@ -1084,7 +1045,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
    *
    * Priority order:
    * 1. `config` input — use directly
-   * 2. `apiKey` + `connectionString` individual inputs — build config
+   * 2. `endpoint`, or `apiKey` with an optional `connectionString`
    * 3. Throw error if nothing provided
    */
   private resolveConfig(): SyncAgentConfig {
@@ -1093,22 +1054,20 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
       return this.config;
     }
 
-    // Priority 2: individual apiKey + connectionString inputs
+    // Priority 2: endpoint, or an apiKey
+    if (this.endpoint) {
+      return { endpoint: this.endpoint, customerMode: true, externalUserId: this.externalUserId };
+    }
     if (this.apiKey !== undefined || this.connectionString !== undefined) {
       if (!this.apiKey || this.apiKey.trim() === "") {
         throw new Error(
           "SyncAgentCustomerChat: apiKey is required and cannot be empty"
         );
       }
-      if (!this.connectionString || this.connectionString.trim() === "") {
-        throw new Error(
-          "SyncAgentCustomerChat: connectionString is required and cannot be empty"
-        );
-      }
 
       return {
         apiKey: this.apiKey,
-        connectionString: this.connectionString,
+        connectionString: this.connectionString || undefined,
         customerMode: true,
         externalUserId: this.externalUserId,
       };
@@ -1116,7 +1075,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
     // Priority 3: nothing provided — throw
     throw new Error(
-      "SyncAgentCustomerChat: Either provide a `config` input or both `apiKey` and `connectionString` inputs"
+      "SyncAgentCustomerChat: Pass an `endpoint`, a `config` or an `apiKey`"
     );
   }
 }

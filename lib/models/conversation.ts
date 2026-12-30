@@ -12,7 +12,9 @@ export interface IConversationMessage {
   content: string;
   timestamp: Date;
   channel?: string;
-  attachments?: { type: string; url: string; placeholder: string }[];
+  /** The provider's id of a message that came in, to notice one that is sent twice. */
+  externalId?: string;
+  attachments?: { type: string; url: string; placeholder: string; size?: number }[];
 }
 
 export interface IConversation extends Document {
@@ -50,11 +52,13 @@ const ConversationSchema = new Schema<IConversation>(
         content: { type: String, required: true },
         timestamp: { type: Date, default: Date.now },
         channel: { type: String },
+        externalId: { type: String },
         attachments: [
           {
             type: { type: String, required: true },
             url: { type: String, required: true },
             placeholder: { type: String, required: true },
+            size: { type: Number },
           },
         ],
       },
@@ -94,7 +98,7 @@ const ConversationSchema = new Schema<IConversation>(
 
 // Compound index for project + user lookups
 ConversationSchema.index({ projectId: 1, externalUserId: 1, updatedAt: -1 });
-// TTL: auto-delete conversations older than 30 days (configurable per plan later)
+// TTL: auto-delete conversations older than 30 days (configurable later)
 ConversationSchema.index({ updatedAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
 // Index for inbox queries (pending/assigned conversations)
 ConversationSchema.index({ projectId: 1, status: 1, updatedAt: -1 });

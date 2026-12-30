@@ -8,7 +8,6 @@ vi.mock("../models/user", () => ({ default: {} }));
 vi.mock("../models/project", () => ({ default: {} }));
 vi.mock("../db/platform", () => ({ connectPlatformDB: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../email/mailer", () => ({ sendMail: vi.fn() }));
-vi.mock("../email/templates", () => ({ usageAlertEmail: vi.fn() }));
 
 import {
   computeSignature,
@@ -160,7 +159,7 @@ describe("Webhook Dispatch", () => {
         { isActive: true, events: ["conversation.created", "conversation.resolved"] },
         { isActive: true, events: ["conversation.escalated"] },
         { isActive: false, events: ["conversation.created"] },
-        { isActive: true, events: ["usage.80"] },
+        { isActive: true, events: ["request.error"] },
       ];
 
       const filtered = filterEndpoints(endpoints, "conversation.created");
@@ -171,7 +170,7 @@ describe("Webhook Dispatch", () => {
 
     it("should return empty array when no endpoints match", () => {
       const endpoints = [
-        { isActive: true, events: ["usage.80"] },
+        { isActive: true, events: ["request.error"] },
         { isActive: false, events: ["conversation.created"] },
       ];
 

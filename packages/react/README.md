@@ -13,13 +13,43 @@ Works with **MongoDB**, **PostgreSQL**, **MySQL**, **SQLite**, **SQL Server**, a
 2. Go to your [Dashboard](https://syncagentdev.vercel.app/dashboard) → **New Project** → choose your database type
 3. Copy your API key (starts with `sa_`)
 
-> Every new project gets a **14-day trial** with 500 free requests — no credit card required. After the trial, you get 100 free requests/month on the Free plan.
-
 ## Install
 
 ```bash
 npm install @syncagent/react @syncagent/js
 ```
+
+## Your Server
+
+The browser never gets your API key or connection string. It talks to a route on your own server, and [`@syncagent/server`](https://www.npmjs.com/package/@syncagent/server) forwards the request with the secrets and the user's limits added:
+
+```bash
+npm install @syncagent/server
+```
+
+```typescript
+// Next.js: app/api/syncagent/[...path]/route.ts
+import { createSyncAgentHandler } from "@syncagent/server";
+
+export const POST = createSyncAgentHandler({
+  baseUrl: process.env.SYNCAGENT_URL!,
+  apiKey: process.env.SYNCAGENT_KEY!,
+  connectionString: process.env.DATABASE_URL!,
+  async authorize(request) {
+    const user = await getUser(request); // your own session
+    if (!user) return null;
+    return {
+      database: {
+        filter: { organizationId: user.orgId },
+        operations: user.isAdmin ? ["read", "create", "update", "delete"] : ["read"],
+      },
+      support: { externalUserId: user.id },
+    };
+  },
+});
+```
+
+Express, Fastify and plain Node work too: see the [`@syncagent/server` README](https://www.npmjs.com/package/@syncagent/server). Give the route's path to the SDK as `endpoint`.
 
 ## Quick Start
 
@@ -30,8 +60,7 @@ export default function App() {
   return (
     <SyncAgentChat
       config={{
-        apiKey: "sa_your_api_key",
-        connectionString: process.env.DATABASE_URL,
+        endpoint: "/api/syncagent",
       }}
     />
   );
@@ -44,7 +73,7 @@ A floating chat button appears in the bottom-right corner. Your users can now qu
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `config` | `SyncAgentConfig` | Required* | API key, connection string, tools, filter, operations |
+| `config` | `SyncAgentConfig` | Required* | `endpoint`, tools and other SDK options |
 | `mode` | `"floating" \| "inline"` | `"floating"` | Floating FAB or embedded inline panel |
 | `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | FAB position (floating mode only) |
 | `defaultOpen` | `boolean` | `false` | Start with the panel open |
@@ -70,7 +99,7 @@ Embed the chat inside your layout instead of a floating button:
 ```tsx
 <div style={{ height: 600 }}>
   <SyncAgentChat
-    config={{ apiKey: "...", connectionString: "..." }}
+    config={{ endpoint: "/api/syncagent" }}
     mode="inline"
   />
 </div>
@@ -85,7 +114,7 @@ import { SyncAgentProvider, useSyncAgent } from "@syncagent/react";
 
 export default function App() {
   return (
-    <SyncAgentProvider config={{ apiKey: "...", connectionString: "..." }}>
+    <SyncAgentProvider config={{ endpoint: "/api/syncagent" }}>
       <MyChat />
     </SyncAgentProvider>
   );
@@ -139,19 +168,19 @@ function MyChat() {
 
 ## Multi-tenant SaaS
 
-Pass `filter` to scope every agent operation to the current user's organization. Enforced server-side.
+Limits belong on your server, in `authorize()`. Every query and write is held to the `filter` you return there, and the browser can't change it:
 
-```tsx
-<SyncAgentChat
-  config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
-    filter: { organizationId: currentUser.orgId },
-    operations: currentUser.isAdmin
-      ? ["read", "create", "update", "delete"]
-      : ["read"],
-  }}
-/>
+```typescript
+async authorize(request) {
+  const user = await getUser(request);
+  if (!user) return null;
+  return {
+    database: {
+      filter: { organizationId: user.orgId },
+      operations: user.isAdmin ? ["read", "create", "update", "delete"] : ["read"],
+    },
+  };
+}
 ```
 
 ## Custom Tools
@@ -161,8 +190,7 @@ Give the agent capabilities beyond your database:
 ```tsx
 <SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
+    endpoint: "/api/syncagent",
     tools: {
       createInvoice: {
         description: "Create a Stripe invoice for a customer",
@@ -187,7 +215,7 @@ Use the agent with only your custom tools — no database access:
 ```tsx
 <SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
+    endpoint: "/api/syncagent",
     toolsOnly: true,
     tools: {
       searchProducts: {
@@ -214,8 +242,7 @@ function App() {
   return (
     <SyncAgentProvider
       config={{
-        apiKey: "sa_your_api_key",
-        connectionString: process.env.DATABASE_URL,
+        endpoint: "/api/syncagent",
         externalUserId: currentUser.id,
       }}
     >
@@ -402,8 +429,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { SyncAgentProvider, useCustomerChat, useSyncAgent } from "@syncagent/react";
 
 const { db, support } = SyncAgentClient.createDual({
-  apiKey: "sa_your_key",
-  connectionString: process.env.DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: currentUser.id,
 });
 
@@ -426,8 +452,7 @@ function App() {
   return (
     <SyncAgentProvider
       config={{
-        apiKey: "sa_your_key",
-        connectionString: process.env.DATABASE_URL,
+        endpoint: "/api/syncagent",
         externalUserId: currentUser.id,
       }}
     >
@@ -449,8 +474,7 @@ import { SyncAgentClient } from "@syncagent/js";
 import { SyncAgentProvider, useCustomerChat, useSyncAgent } from "@syncagent/react";
 
 const { db, support } = SyncAgentClient.createDual({
-  apiKey: "sa_your_key",
-  connectionString: process.env.DATABASE_URL,
+  endpoint: "/api/syncagent",
   externalUserId: currentUser.id,
 });
 
@@ -476,8 +500,7 @@ import { SyncAgentCustomerChat } from "@syncagent/react";
 export default function App() {
   return (
     <SyncAgentCustomerChat
-      apiKey="sa_your_api_key"
-      connectionString={process.env.DATABASE_URL!}
+      endpoint="/api/syncagent"
     />
   );
 }
@@ -487,9 +510,10 @@ export default function App() {
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `config` | `SyncAgentConfig` | — | Server config object. When provided, `apiKey`/`connectionString` are ignored. |
-| `apiKey` | `string` | — | API key for authentication (ignored if `config` provided) |
-| `connectionString` | `string` | — | Database connection string (ignored if `config` provided) |
+| `endpoint` | `string` | — | Path of your `@syncagent/server` route |
+| `config` | `SyncAgentConfig` | — | A whole SDK config, instead of `endpoint` |
+| `apiKey` | `string` | — | For trusted pages only: every visitor can read it |
+| `connectionString` | `string` | — | For trusted pages only: every visitor can read it |
 | `externalUserId` | `string` | — | Authenticated user ID — skips guest form when provided |
 | `mode` | `"floating" \| "inline"` | `"floating"` | Floating toggle button or embedded inline panel |
 | `position` | `"bottom-right" \| "bottom-left"` | `"bottom-right"` | Position of the floating widget (floating mode only) |
@@ -503,8 +527,8 @@ export default function App() {
 | `className` | `string` | — | Additional CSS class on root container |
 | `style` | `CSSProperties` | — | Inline styles merged onto root container |
 | `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text) |
-| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages |
-| `pusherCluster` | `string` | `"us2"` | Pusher cluster |
+| `pusherKey` | `string` | — | Deprecated: your team's messages arrive without it |
+| `pusherCluster` | `string` | — | Deprecated |
 | `metadata` | `Record<string, any>` | — | Custom metadata attached to conversations |
 | `onEscalated` | `() => void` | — | Called when conversation is escalated to a human agent |
 | `onResolved` | `(conversationId: string) => void` | — | Called when conversation is resolved |
@@ -514,8 +538,7 @@ export default function App() {
 
 ```tsx
 <SyncAgentCustomerChat
-  apiKey="sa_your_api_key"
-  connectionString={process.env.DATABASE_URL!}
+  endpoint="/api/syncagent"
 />
 ```
 
@@ -524,16 +547,14 @@ export default function App() {
 ```tsx
 import { SyncAgentCustomerChat } from "@syncagent/react";
 
-// Config from server (e.g., Next.js createCustomerServerConfig)
-<SyncAgentCustomerChat config={serverConfig} />
+<SyncAgentCustomerChat config={{ endpoint: "/api/syncagent", customerMode: true }} />
 ```
 
 ### Floating Mode (default)
 
 ```tsx
 <SyncAgentCustomerChat
-  apiKey="sa_your_api_key"
-  connectionString={process.env.DATABASE_URL!}
+  endpoint="/api/syncagent"
   mode="floating"
   position="bottom-right"
   defaultOpen={false}
@@ -547,8 +568,7 @@ Embed the chat inside your layout — the panel fills its parent container and i
 ```tsx
 <div style={{ height: 600, width: 400 }}>
   <SyncAgentCustomerChat
-    apiKey="sa_your_api_key"
-    connectionString={process.env.DATABASE_URL!}
+    endpoint="/api/syncagent"
     mode="inline"
   />
 </div>
@@ -558,8 +578,7 @@ Embed the chat inside your layout — the panel fills its parent container and i
 
 ```tsx
 <SyncAgentCustomerChat
-  apiKey="sa_your_api_key"
-  connectionString={process.env.DATABASE_URL!}
+  endpoint="/api/syncagent"
   darkMode
   accentColor="#8b5cf6"
 />
@@ -569,8 +588,7 @@ Embed the chat inside your layout — the panel fills its parent container and i
 
 ```tsx
 <SyncAgentCustomerChat
-  apiKey="sa_your_api_key"
-  connectionString={process.env.DATABASE_URL!}
+  endpoint="/api/syncagent"
   guestForm={{
     title: "Welcome!",
     subtitle: "Tell us about yourself to get started",
@@ -594,7 +612,7 @@ import { SyncAgentProvider, useCustomerChat } from "@syncagent/react";
 
 function App() {
   return (
-    <SyncAgentProvider config={{ apiKey: "sa_...", connectionString: "..." }}>
+    <SyncAgentProvider config={{ endpoint: "/api/syncagent" }}>
       <CustomChat />
     </SyncAgentProvider>
   );
@@ -739,8 +757,7 @@ function App() {
   return (
     <SyncAgentProvider
       config={{
-        apiKey: "sa_your_api_key",
-        connectionString: process.env.DATABASE_URL,
+        endpoint: "/api/syncagent",
         externalUserId: currentUser.id,
       }}
     >
@@ -855,13 +872,10 @@ All config options from `@syncagent/js` work here too:
 ```tsx
 <SyncAgentChat
   config={{
-    apiKey: "sa_your_key",
-    connectionString: process.env.DATABASE_URL,
+    endpoint: "/api/syncagent",
     systemInstruction: "You are a friendly sales assistant for Acme Corp.",
     language: "French",
-    confirmWrites: true,
     maxResults: 10,
-    sensitiveFields: ["ssn", "salary", "creditCard"],
     onBeforeToolCall: (name, args) => { console.log(`[Audit] ${name}`, args); return true; },
     onAfterToolCall: (name, args, result) => { analytics.track("tool_call", { tool: name }); },
   }}
@@ -872,7 +886,7 @@ All config options from `@syncagent/js` work here too:
 
 ```tsx
 <SyncAgentChat
-  config={{ apiKey: "...", connectionString: "..." }}
+  config={{ endpoint: "/api/syncagent" }}
   persistKey={currentUser.id}
 />
 ```
@@ -897,7 +911,7 @@ Pass additional context:
 
 ```tsx
 <SyncAgentChat
-  config={{ apiKey: "...", connectionString: "..." }}
+  config={{ endpoint: "/api/syncagent" }}
   context={{ userId: currentUser.id, userRole: "admin" }}
 />
 ```
@@ -910,8 +924,7 @@ No npm required — drop a script tag into any HTML page:
 <script src="https://syncagentdev.vercel.app/api/v1/widget"></script>
 <script>
   SyncAgent.init({
-    apiKey: "sa_your_key",
-    connectionString: "your_database_url",
+    endpoint: "/api/syncagent",
     position: "right",
     accentColor: "#10b981",
     title: "AI Assistant",
@@ -922,27 +935,15 @@ No npm required — drop a script tag into any HTML page:
 
 ## Security
 
-- Your database connection string is **never stored** on SyncAgent servers
-- Passed at runtime, used once, immediately discarded
-- API keys are hashed with bcrypt
-- Never expose your connection string in client-side code — use server components or API routes
-
-## Plans & Pricing
-
-| Plan | Requests/mo | Collections | Price |
-|------|-------------|-------------|-------|
-| Free (+ 14-day trial) | 100 (500 during trial) | 5 | GH₵0 |
-| Starter | 5,000 | 20 | GH₵150/mo |
-| Pro | 50,000 | Unlimited | GH₵500/mo |
-| Enterprise | Unlimited | Unlimited | Custom |
-
-[View full pricing →](https://syncagentdev.vercel.app/pricing)
+- Use `endpoint` in browser code. A page that contains `apiKey` or `connectionString` shows them to every visitor
+- `filter`, `operations`, `confirmWrites` and `sensitiveFields` come from `authorize()` on your server when you use `endpoint`
+- SyncAgent doesn't save your connection string. It uses it for the request and then discards it
+- API keys are saved as bcrypt hashes
 
 ## Resources
 
 - [Documentation](https://syncagentdev.vercel.app/docs)
 - [Dashboard](https://syncagentdev.vercel.app/dashboard)
-- [Pricing](https://syncagentdev.vercel.app/pricing)
 - [Changelog](https://syncagentdev.vercel.app/changelog)
 
 ## TypeScript Types

@@ -78,8 +78,29 @@ export function useCustomerChat(options: UseCustomerChatOptions = {}): UseCustom
     return client.getGuestIdentity();
   });
   const isLoadingRef = useRef(false);
-
   isLoadingRef.current = isLoading;
+  const lastAgentMessageRef = useRef<string | undefined>(undefined);
+  const callbacksRef = useRef(options);
+  callbacksRef.current = options;
+
+  // While a person answers, their messages come in here
+  useEffect(() => {
+    if (!isEscalated || !conversationId) return;
+    return client.watchConversation(conversationId, {
+      after: lastAgentMessageRef.current,
+      onMessage: (message) => {
+        lastAgentMessageRef.current = message.id;
+        const received: Message = { role: "assistant", content: message.content };
+        // A reply that is being written stays last, because its text is added to the last message
+        setMessages((prev) => (isLoadingRef.current ? [...prev.slice(0, -1), received, ...prev.slice(-1)] : [...prev, received]));
+      },
+      onResolved: () => {
+        setIsEscalated(false);
+        setIsResolved(true);
+        callbacksRef.current.onResolved?.(conversationId);
+      },
+    });
+  }, [client, conversationId, isEscalated]);
 
   // On mount, check GuestStorageManager for existing identity and auto-set isIdentified
   useEffect(() => {
@@ -148,13 +169,14 @@ export function useCustomerChat(options: UseCustomerChatOptions = {}): UseCustom
       setMessages((prev) => [...prev, userMsg]);
       setIsLoading(true);
       setError(null);
+      setIsResolved(false);
 
       const chatOptions: CustomerChatOptions = {
         conversationId: conversationId || undefined,
         metadata,
         onEscalated: () => {
           setIsEscalated(true);
-          options.onEscalated?.();
+          if (!isEscalated) options.onEscalated?.();
         },
         onResolved: (id: string) => {
           setIsResolved(true);
@@ -191,7 +213,10 @@ export function useCustomerChat(options: UseCustomerChatOptions = {}): UseCustom
         }
 
         // Update the final message content (in case streaming missed something)
-        if (result.response) {
+        if (!result.response) {
+          // A person is answering, so there is no reply to show yet
+          setMessages((prev) => (prev[prev.length - 1]?.content ? prev : prev.slice(0, -1)));
+        } else {
           setMessages((prev) => {
             const updated = [...prev];
             const lastIdx = updated.length - 1;
@@ -216,7 +241,7 @@ export function useCustomerChat(options: UseCustomerChatOptions = {}): UseCustom
         setIsLoading(false);
       }
     },
-    [client, conversationId, isIdentified, messages, options.onEscalated, options.onResolved]
+    [client, conversationId, isEscalated, isIdentified, messages, options.onEscalated, options.onResolved]
   );
 
   const rateConversation = useCallback(
@@ -230,6 +255,7 @@ export function useCustomerChat(options: UseCustomerChatOptions = {}): UseCustom
   );
 
   const reset = useCallback(() => {
+    lastAgentMessageRef.current = undefined;
     setMessages([]);
     setConversationId(null);
     setIsLoading(false);

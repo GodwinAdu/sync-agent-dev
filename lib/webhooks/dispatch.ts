@@ -1,10 +1,7 @@
+import { safeFetch } from "@/lib/net/safe-fetch";
 import crypto from "crypto";
 import Webhook, { IWebhook } from "../models/webhook";
-import User from "../models/user";
-import Project from "../models/project";
 import { connectPlatformDB } from "../db/platform";
-import { sendMail } from "../email/mailer";
-import { usageAlertEmail } from "../email/templates";
 
 // --- Types ---
 
@@ -171,7 +168,7 @@ export async function deliverWebhook(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -224,7 +221,6 @@ function sleep(ms: number): Promise<void> {
 /**
  * Fire a webhook event to all active endpoints subscribed to the event type.
  * For conversation events, uses retry logic with exponential backoff.
- * For usage events, also sends email notifications.
  */
 export async function fireWebhook(projectId: string, event: string, payload: Record<string, any>) {
   try {
@@ -243,7 +239,7 @@ export async function fireWebhook(projectId: string, event: string, payload: Rec
         // Legacy behavior for non-conversation events (fire-and-forget, no retry)
         const body = JSON.stringify({ event, timestamp: new Date().toISOString(), data: payload });
         const signature = computeSignature(hook.secret, body);
-        fetch(hook.url, {
+        safeFetch(hook.url, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -256,24 +252,6 @@ export async function fireWebhook(projectId: string, event: string, payload: Rec
       }
     }
 
-    // Send usage alert emails for threshold events
-    if (["usage.50", "usage.80", "usage.100"].includes(event)) {
-      const project = await Project.findById(projectId).select("userId name").lean() as any;
-      if (project) {
-        const owner = await User.findById(project.userId).select("name email").lean() as any;
-        if (owner) {
-          const tpl = usageAlertEmail({
-            ownerName: owner.name,
-            projectName: payload.projectName,
-            used: payload.used,
-            limit: payload.limit,
-            percentage: payload.percentage,
-            plan: payload.plan,
-          });
-          sendMail(owner.email, tpl.subject, tpl.html).catch(() => {});
-        }
-      }
-    }
   } catch {
     // non-blocking
   }

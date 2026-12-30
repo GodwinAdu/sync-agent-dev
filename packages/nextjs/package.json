@@ -1,11 +1,11 @@
 {
   "name": "@syncagent/nextjs",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "SyncAgent Next.js SDK — server-safe helpers and components",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
     "type": "git",
-    "url": "https://github.com/syncagent/syncagent",
+    "url": "https://github.com/GodwinAdu/sync-agent-dev.git",
     "directory": "packages/nextjs"
   },
   "main": "./dist/index.cjs",
@@ -30,11 +30,14 @@
     "build": "tsup",
     "dev": "tsup --watch"
   },
+  "dependencies": {
+    "@syncagent/server": "^0.7.0"
+  },
   "peerDependencies": {
     "next": ">=13.0.0",
     "react": ">=18.0.0",
-    "@syncagent/js": ">=0.2.0",
-    "@syncagent/react": ">=0.2.0"
+    "@syncagent/js": ">=0.7.0",
+    "@syncagent/react": ">=0.7.0"
   },
   "devDependencies": {
     "@syncagent/js": "file:../js",

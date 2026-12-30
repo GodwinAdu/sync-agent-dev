@@ -23,8 +23,7 @@ export interface SyncAgentServiceConfig extends SyncAgentConfig {
  * export class AppComponent {
  *   constructor(private agent: SyncAgentService) {
  *     agent.configure({
- *       apiKey: environment.syncagentKey,
- *       connectionString: environment.databaseUrl,
+ *       endpoint: "/api/syncagent", // @syncagent/server on your backend
  *     });
  *   }
  * }

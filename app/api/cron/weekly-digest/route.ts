@@ -10,13 +10,12 @@ import User from "@/lib/models/user";
 import RequestLog from "@/lib/models/request-log";
 import { sendMail } from "@/lib/email/mailer";
 import { weeklyDigestEmail } from "@/lib/email/templates";
-import { PLAN_LIMITS } from "@/lib/models/plans";
 
 export async function GET(request: Request) {
-  // Verify cron secret to prevent unauthorized triggers
+  // Set CRON_SECRET to use this: without it, anyone could make the server send email
   const authHeader = request.headers.get("authorization");
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -56,16 +55,11 @@ export async function GET(request: Request) {
             ? Math.round(logs.reduce((sum: number, l: any) => sum + (l.latencyMs || 0), 0) / logs.length)
             : 0;
 
-          const limits = PLAN_LIMITS[p.plan] || PLAN_LIMITS.free;
-          const usagePct = limits.requests === Infinity ? 0 : Math.round((p.usage?.requestsThisMonth || 0) / limits.requests * 100);
-
           return {
             name: p.name,
             requestsThisWeek,
             errorsThisWeek,
             avgLatency,
-            usagePct,
-            plan: p.plan,
           };
         })
       );

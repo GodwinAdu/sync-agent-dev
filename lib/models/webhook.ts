@@ -17,16 +17,13 @@ const WebhookSchema = new Schema<IWebhook>(
     events: {
       type: [String],
       enum: [
-        "usage.50",
-        "usage.80",
-        "usage.100",
         "request.error",
         "conversation.created",
         "conversation.escalated",
         "conversation.resolved",
         "conversation.db_operation",
       ],
-      default: ["usage.80", "usage.100"],
+      default: ["conversation.escalated", "conversation.resolved"],
     },
     secret: { type: String, default: () => crypto.randomBytes(24).toString("hex") },
     isActive: { type: Boolean, default: true },

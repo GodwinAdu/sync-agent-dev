@@ -1,3 +1,4 @@
+import { canUseInbox } from "@/lib/auth/project-access";
 import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { connectPlatformDB } from "@/lib/db/platform";
@@ -62,6 +63,10 @@ export async function POST(request: NextRequest) {
       { error: `status must be one of: ${validStatuses.join(", ")}` },
       { status: 400, headers: CORS_HEADERS }
     );
+  }
+
+  if (!(await canUseInbox(user._id, projectId, "write"))) {
+    return Response.json({ error: "Project not found" }, { status: 404, headers: CORS_HEADERS });
   }
 
   // Find or create the human agent record for this user in this project

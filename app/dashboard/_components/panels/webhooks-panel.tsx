@@ -5,14 +5,14 @@ import { getWebhooks, createWebhook, deleteWebhook, toggleWebhook } from "@/lib/
 
 interface WebhookEntry { id: string; url: string; events: string[]; secret: string; isActive: boolean; createdAt: string }
 
-const ALL_EVENTS = ["usage.50", "usage.80", "usage.100", "request.error"];
+const ALL_EVENTS = ["conversation.created", "conversation.escalated", "conversation.resolved", "conversation.db_operation"];
 
 export function WebhooksPanel({ projectId }: { projectId: string }) {
   const [webhooks, setWebhooks] = useState<WebhookEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [url, setUrl] = useState("");
-  const [events, setEvents] = useState<string[]>(["usage.80", "usage.100"]);
+  const [events, setEvents] = useState<string[]>(["conversation.escalated", "conversation.resolved"]);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [revealSecret, setRevealSecret] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function WebhooksPanel({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-[var(--muted-foreground)]">Get notified when usage thresholds are hit or errors occur.</p>
+        <p className="text-xs text-[var(--muted-foreground)]">Get notified when customer conversations start, escalate or are resolved.</p>
         <button onClick={() => setShowCreate(!showCreate)} className="text-xs text-emerald-600 hover:underline font-medium">
           {showCreate ? "Cancel" : "+ Add Webhook"}
         </button>

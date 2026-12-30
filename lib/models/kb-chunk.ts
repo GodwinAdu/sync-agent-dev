@@ -4,7 +4,7 @@ export interface IKBChunk extends Document {
   projectId: mongoose.Types.ObjectId;
   documentId: string;
   content: string;
-  embedding: number[]; // 1536 dimensions (text-embedding-3-small)
+  embedding: number[]; // as long as SYNCAGENT_EMBEDDINGS makes them; 1536 by default
   metadata: {
     documentTitle: string;
     chunkIndex: number;

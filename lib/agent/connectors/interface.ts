@@ -26,6 +26,8 @@ export interface IndexInfo {
 }
 
 export interface DBConnector {
+  /** Which rules apply to filters and pipelines. */
+  readonly kind?: "mongodb" | "sql" | "supabase";
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   discoverSchema(): Promise<CollectionSchema[]>;

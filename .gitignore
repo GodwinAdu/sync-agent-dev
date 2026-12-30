@@ -1,4 +1,18 @@
 node_modules/
 .next/
+dist/
+.kernova-build/
+kernova-data/
+*.tsbuildinfo
+tsconfig.build.json
 .env
 .env.local
+
+# Made by npm run example
+examples/*/data/
+
+# Planning notes of the editor
+.kiro/
+
+# Built packages
+packages/*/dist/

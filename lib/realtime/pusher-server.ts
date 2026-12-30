@@ -41,7 +41,18 @@ function getPusherInstance() {
  */
 export const pusherService: IPusherService = {
   async trigger(channel: string, event: string, data: Record<string, any>): Promise<void> {
-    const pusher = getPusherInstance();
-    await pusher.trigger(channel, event, data);
+    // Without Pusher everything still works: the inbox and the chats also ask for news
+    if (!process.env.PUSHER_SECRET || !process.env.NEXT_PUBLIC_PUSHER_KEY) return;
+    try {
+      await getPusherInstance().trigger(channel, event, data);
+    } catch (error) {
+      // The message is saved already, so a problem at Pusher must not lose it
+      console.error("[Pusher] Event not sent:", error instanceof Error ? error.message : error);
+    }
   },
 };
+
+/** Sign a browser's request to listen to a private or presence channel. */
+export function authorizeChannel(socketId: string, channel: string, member?: { user_id: string; user_info?: any }) {
+  return getPusherInstance().authorizeChannel(socketId, channel, member);
+}
