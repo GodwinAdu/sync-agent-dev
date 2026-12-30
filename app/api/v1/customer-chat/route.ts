@@ -4,9 +4,9 @@ import { createConnector } from "@/lib/agent/connectors";
 import { createCustomerAgent, CustomerAgentResponse } from "@/lib/agent/customer/customer-agent";
 import { isOutsideBusinessHours } from "@/lib/agent/customer/business-hours";
 import { fireWebhook } from "@/lib/webhooks/dispatch";
-import Conversation from "@/lib/models/conversation";
+import { findOrCreateConversation } from "@/lib/agent/customer/find-conversation";
+import { loadSchema } from "@/lib/agent/schema-cache";
 import ConversationFlow from "@/lib/models/conversation-flow";
-import type { IConversation } from "@/lib/models/conversation";
 import type { CollectionSchema } from "@/lib/agent/connectors";
 
 export const maxDuration = 60;
@@ -49,8 +49,9 @@ export async function POST(request: Request) {
     return new Response(auth.body, { status: auth.status, headers });
   }
 
-  const { project, logRequest } = auth;
+  const { project, operations, logRequest } = auth;
   const startTime = Date.now();
+  let connector: any = null;
 
   try {
     const body = await request.json();
@@ -81,13 +82,13 @@ export async function POST(request: Request) {
     await connectPlatformDB();
 
     // Find or create conversation
-    const { conversation, isNew } = await findOrCreateConversation(
-      project._id.toString(),
+    const { conversation, isNew } = await findOrCreateConversation({
+      projectId: project._id.toString(),
       conversationId,
-      externalUserId || null,
+      externalUserId,
       filter,
-      metadata
-    );
+      metadata,
+    });
 
     // Append the customer's message to the conversation
     conversation.messages.push({
@@ -98,32 +99,13 @@ export async function POST(request: Request) {
     });
 
     // Connect to the customer's database (only if connectionString provided)
-    let connector: any = null;
     let schema: CollectionSchema[] = [];
 
     if (hasDatabase) {
       connector = createConnector(project.dbType, connectionString);
       await connector.connect();
 
-      // Discover or use cached schema
-      const cacheAge = project.schemaCachedAt
-        ? Date.now() - new Date(project.schemaCachedAt).getTime()
-        : Infinity;
-      const hasFreshCache =
-        cacheAge < 5 * 60 * 1000 &&
-        project.schemaCache &&
-        Object.keys(project.schemaCache).length > 0;
-
-      if (hasFreshCache) {
-        schema = Object.values(project.schemaCache) as CollectionSchema[];
-      } else {
-        schema = await connector.discoverSchema();
-        if (schema.length > 0) {
-          project.schemaCache = Object.fromEntries(schema.map((s) => [s.name, s]));
-          project.schemaCachedAt = new Date();
-          await project.save();
-        }
-      }
+      schema = await loadSchema(project, connector, connectionString);
     }
 
     // Load active conversation flows for this project
@@ -138,6 +120,7 @@ export async function POST(request: Request) {
       connector,
       schema,
       flows,
+      operations,
     });
 
     // Determine if this is the first interaction (for welcome message / auto-reply)
@@ -236,15 +219,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // Disconnect from the customer's database (if connected)
-    if (connector) {
-      try {
-        await connector.disconnect();
-      } catch {
-        // Non-critical — ignore disconnect errors
-      }
-    }
-
     // Build the response payload
     const responsePayload: Record<string, any> = {
       conversationId: conversation._id.toString(),
@@ -288,63 +262,9 @@ export async function POST(request: Request) {
       { error: "An error occurred processing your message. Please try again." },
       { status: 500, headers: CORS_HEADERS }
     );
+  } finally {
+    await connector?.disconnect().catch(() => {});
   }
-}
-
-/**
- * Find an existing conversation or create a new one.
- * If conversationId is provided, look it up directly.
- * Otherwise, find the most recent open conversation for the externalUserId.
- */
-async function findOrCreateConversation(
-  projectId: string,
-  conversationId: string | undefined,
-  externalUserId: string | null,
-  filter?: Record<string, any>,
-  metadata?: Record<string, any>
-): Promise<{ conversation: IConversation; isNew: boolean }> {
-  // If a specific conversation ID is provided, use it
-  if (conversationId) {
-    const existing = await Conversation.findOne({
-      _id: conversationId,
-      projectId,
-    });
-
-    if (existing) {
-      return { conversation: existing, isNew: false };
-    }
-    // If not found, fall through to create a new one
-  }
-
-  // Try to find an existing open conversation for this user
-  if (externalUserId) {
-    const existing = await Conversation.findOne({
-      projectId,
-      externalUserId,
-      status: { $in: ["open", "pending_handoff", "human_assigned"] },
-    }).sort({ updatedAt: -1 });
-
-    if (existing) {
-      return { conversation: existing, isNew: false };
-    }
-  }
-
-  // Create a new conversation
-  const conversationData: Record<string, any> = {
-    projectId,
-    externalUserId,
-    title: "Customer conversation",
-    messages: [],
-    status: "open",
-    channel: "widget",
-    metadata: {
-      ...(metadata || {}),
-      ...(filter ? { mandatoryFilter: filter } : {}),
-    },
-  };
-
-  const conversation = await Conversation.create(conversationData);
-  return { conversation, isNew: true };
 }
 
 /**

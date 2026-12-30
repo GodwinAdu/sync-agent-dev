@@ -6,7 +6,8 @@ import { evaluateRule, prioritizeAndLimit, EvaluatedSuggestion } from "./engine"
 export interface SuggestionLoaderOptions {
   projectId: string;
   externalUserId: string | null;
-  connector: DBConnector;
+  /** Must already be limited to the customer's own records */
+  connector: Pick<DBConnector, "query">;
   mandatoryFilter?: Record<string, any>;
   timeoutMs?: number;
   ruleQueryTimeoutMs?: number;

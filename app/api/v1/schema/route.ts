@@ -1,4 +1,6 @@
 import { authenticateApiKey } from "@/lib/auth/api-key";
+import { filterSchema } from "@/lib/agent/customer/customer-agent";
+import { loadSchema } from "@/lib/agent/schema-cache";
 import { createConnector } from "@/lib/agent/connectors";
 
 const CORS_HEADERS = {
@@ -32,12 +34,15 @@ export async function POST(request: Request) {
   try {
     const connector = createConnector(project.dbType, connectionString);
     await connector.connect();
-    const schema = await connector.discoverSchema();
-    await connector.disconnect();
-
-    project.schemaCache = Object.fromEntries(schema.map((s) => [s.name, s]));
-    project.schemaCachedAt = new Date();
-    await project.save();
+    let found;
+    try {
+      found = await loadSchema(project, connector, connectionString, { refresh: true });
+    } finally {
+      await connector.disconnect().catch(() => {});
+    }
+    // Names and types only, of the collections this project allows. Samples are real data.
+    const schema = filterSchema(found, project.allowedCollections, project.blockedCollections)
+      .map((s) => ({ ...s, fields: s.fields.map(({ name, type }) => ({ name, type })) }));
 
     logRequest({ status: 200, latencyMs: Date.now() - startTime });
     return Response.json({ success: true, dbType: project.dbType, collections: schema }, { headers: CORS_HEADERS });

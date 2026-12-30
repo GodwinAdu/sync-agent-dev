@@ -40,7 +40,7 @@ export async function POST(
 
   try {
     const body = await request.json();
-    const { rating } = body;
+    const { rating, externalUserId } = body;
 
     // Validate rating
     if (rating === undefined || rating === null) {
@@ -64,6 +64,7 @@ export async function POST(
     const conversation = await Conversation.findOne({
       _id: conversationId,
       projectId: project._id,
+      ...(externalUserId ? { externalUserId: String(externalUserId) } : {}),
     });
 
     if (!conversation) {

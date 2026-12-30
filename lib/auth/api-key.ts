@@ -6,6 +6,8 @@ import type { IProject } from "../models/project";
 
 export interface AuthResult {
   project: IProject;
+  /** What this key may do: the project's operations, limited further by the key's own. */
+  operations: string[];
   logRequest: (data: { status: number; latencyMs: number; toolsUsed?: string[]; error?: string | null; tokensUsed?: number; userMessage?: string | null; keyPrefix?: string | null; failedTool?: string | null }) => void;
 }
 
@@ -70,5 +72,8 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
     }); // non-blocking
   }
 
-  return { project, logRequest };
+  const keyOperations: string[] = keyEntry.operations ?? [];
+  const operations = project.allowedOperations.filter((op: string) => keyOperations.length === 0 || keyOperations.includes(op));
+
+  return { project, operations, logRequest };
 }

@@ -8,7 +8,7 @@ import { shouldAIRespond } from "./state-machine";
 import { checkBusinessHours, shouldAutoReply } from "./business-hours";
 import { buildCustomerAgentSystemPrompt, RAGChunk, buildAttachmentInstructions, AttachmentContext } from "@/lib/agent/system-prompt";
 import { AgentOrchestrator } from "@/lib/agent/orchestrator";
-import { createAgentTools } from "@/lib/agent/tools/database";
+import { customerDatabase, customerDatabaseTools, customerFilter } from "./customer-database";
 import { fireConversationDbOperation } from "@/lib/webhooks/dispatch";
 import type { CollectionSchema, DBConnector } from "@/lib/agent/connectors";
 import { IConversationFlow } from "@/lib/models/conversation-flow";
@@ -60,6 +60,8 @@ export interface CustomerAgentResponse {
 export interface CustomerAgentConfig {
   project: IProject;
   connector: DBConnector;
+  /** Operations the API key allows, when the request came with one */
+  operations?: string[];
   schema: CollectionSchema[];
   knowledgeBaseService?: IKnowledgeBaseService;
   handoffEngine?: IHandoffEngine;
@@ -95,8 +97,8 @@ export interface ToolCallResult {
  *
  * Requirements: 1.3, 1.4, 1.5
  */
-export function getEffectiveOperations(project: IProject): string[] {
-  const projectOps = [...project.allowedOperations];
+export function getEffectiveOperations(project: IProject, keyOperations?: string[]): string[] {
+  const projectOps = project.allowedOperations.filter((op) => !keyOperations || keyOperations.includes(op));
   const confirmWrites = project.customerAgent?.confirmWrites ?? true;
 
   if (!confirmWrites) {
@@ -216,6 +218,7 @@ export function logDbOperation(
 export class CustomerAgent {
   private project: IProject;
   private connector: DBConnector;
+  private operations?: string[];
   private schema: CollectionSchema[];
   private knowledgeBaseService: IKnowledgeBaseService;
   private handoffEngine: IHandoffEngine;
@@ -226,6 +229,7 @@ export class CustomerAgent {
   constructor(config: CustomerAgentConfig) {
     this.project = config.project;
     this.connector = config.connector;
+    this.operations = config.operations;
     this.schema = config.schema;
     this.knowledgeBaseService = config.knowledgeBaseService ?? new KnowledgeBaseService();
     this.handoffEngine = config.handoffEngine ?? new HandoffEngine();
@@ -496,15 +500,16 @@ export class CustomerAgent {
     };
 
     const confirmWrites = this.project.customerAgent?.confirmWrites ?? true;
-    const effectiveOps = getEffectiveOperations(this.project);
-    const filteredSchema = filterSchema(
-      this.schema,
-      this.project.allowedCollections || [],
-      this.project.blockedCollections || []
-    );
-
-    // Build the mandatory filter for multi-tenant scoping
-    const mandatoryFilter = this.getMandatoryFilter(conversation);
+    const effectiveOps = getEffectiveOperations(this.project, this.operations);
+    // What this customer may see of the database
+    const mandatoryFilter = customerFilter(conversation);
+    const database = customerDatabase({
+      project: this.project,
+      connector: this.connector,
+      schema: this.schema,
+      conversation,
+      operations: effectiveOps,
+    });
 
     // Load action tool configuration for this project
     let actionConfig: any = null;
@@ -527,8 +532,7 @@ export class CustomerAgent {
     const loadedSuggestions = await loadSuggestionsForPrompt({
       projectId: this.project._id.toString(),
       externalUserId: conversation.externalUserId,
-      connector: this.connector,
-      mandatoryFilter,
+      connector: database ?? { query: async () => ({ success: true, data: [] }) },
     });
     const suggestionTexts = loadedSuggestions.suggestions.map((s) => s.text);
 
@@ -587,8 +591,8 @@ export class CustomerAgent {
       ragChunks,
       projectName: this.project.name,
       dbType: this.project.dbType,
-      schema: filteredSchema,
-      allowedOps: effectiveOps,
+      schema: database?.schema ?? [],
+      allowedOps: database ? effectiveOps : [],
       mandatoryFilter,
       confirmWrites,
       actionToolsEnabled: enabledActionTools.length > 0 ? enabledActionTools : undefined,
@@ -600,15 +604,8 @@ export class CustomerAgent {
       attachmentContext,
     });
 
-    // Create DB tools with the orchestrator wrapper
-    const dbTools = createAgentTools(
-      this.connector,
-      filteredSchema,
-      effectiveOps,
-      this.project.allowedCollections || [],
-      this.project.blockedCollections || [],
-      mandatoryFilter
-    );
+    // Create DB tools: writes wait for the customer to confirm
+    const dbTools = customerDatabaseTools(database, this.project._id.toString(), conversation._id.toString());
 
     // Wrap tools with operation logging
     const dbOperations: IDbOperationLog[] = [];
@@ -761,29 +758,6 @@ export class CustomerAgent {
       default:
         return null;
     }
-  }
-
-  /**
-   * Get the mandatory filter for multi-tenant data scoping.
-   * Uses the conversation's externalUserId to scope queries to the customer's data.
-   *
-   * Requirements: 1.2
-   */
-  private getMandatoryFilter(conversation: IConversation): Record<string, any> {
-    const filter: Record<string, any> = {};
-
-    // If the conversation has an external user ID, use it as a tenant filter
-    if (conversation.externalUserId) {
-      filter.userId = conversation.externalUserId;
-    }
-
-    // Merge with any project-level mandatory filter from metadata
-    const projectFilter = conversation.metadata?.mandatoryFilter;
-    if (projectFilter && typeof projectFilter === "object") {
-      Object.assign(filter, projectFilter);
-    }
-
-    return filter;
   }
 
   /**

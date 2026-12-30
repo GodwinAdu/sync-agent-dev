@@ -11,7 +11,7 @@ import ConversationFlow from "@/lib/models/conversation-flow";
 import Project from "@/lib/models/project";
 import type { IConversation } from "@/lib/models/conversation";
 import type { IProject } from "@/lib/models/project";
-import type { CollectionSchema } from "@/lib/agent/connectors";
+import { loadSchema } from "@/lib/agent/schema-cache";
 
 /**
  * Channel Pipeline — processes inbound channel messages through the full
@@ -112,7 +112,7 @@ export async function processChannelMessage(
 
   try {
     // Discover or use cached schema
-    const schema = await getSchema(project, connector);
+    const schema = await loadSchema(project, connector, connectionString);
 
     // Load active conversation flows
     const flows = await ConversationFlow.find({
@@ -266,31 +266,4 @@ function getProjectConnectionString(project: IProject): string | null {
   // The connection string may be stored in the project's metadata or environment
   // For customer agent mode, it's typically stored in the project config
   return (project as any).connectionString || (project as any).dbConnectionString || null;
-}
-
-/**
- * Get schema for the project, using cache when available.
- */
-async function getSchema(project: IProject, connector: any): Promise<CollectionSchema[]> {
-  const cacheAge = project.schemaCachedAt
-    ? Date.now() - new Date(project.schemaCachedAt).getTime()
-    : Infinity;
-
-  const hasFreshCache =
-    cacheAge < 5 * 60 * 1000 &&
-    project.schemaCache &&
-    Object.keys(project.schemaCache).length > 0;
-
-  if (hasFreshCache) {
-    return Object.values(project.schemaCache) as CollectionSchema[];
-  }
-
-  const schema = await connector.discoverSchema();
-  if (schema.length > 0) {
-    project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
-    project.schemaCachedAt = new Date();
-    await project.save();
-  }
-
-  return schema;
 }

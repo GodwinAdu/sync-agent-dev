@@ -53,10 +53,27 @@ const SQL_GUIDE = `
 ## SQL Syntax (PostgreSQL/MySQL/SQLite/MSSQL)
 Filters: { field: "val" }, { age: { $gt: 18 } }, { status: { $ne: "inactive" } }
 Multiple: { status: "active", role: "admin" }
-Aggregation: [{ $group: { _id: "$field", total: { $sum: "$amount" }, count: { $count: true } } }]
+Also: $gte, $lt, $lte, $eq, $in, $nin, $exists, $and, $or, and $regex for plain text only
+Aggregation: [{ $match }, { $group: { _id: "$field", total: { $sum: "$amount" }, count: { $sum: 1 } } }, { $sort }, { $limit }]
+Totals: $sum, $avg, $min, $max, $count. No joins and no date parts in $group: run one query per period or table instead
 Sort: { created_at: -1 }, Limit/Skip for pagination
 Dates: pass ISO strings. Booleans: true/false (PG), 1/0 (MySQL/SQLite/MSSQL)
 Connector handles parameterized queries — no SQL injection risk`;
+
+/** How stored confirmation works, for the model. The server enforces it either way. */
+function confirmRule(active: boolean): string {
+  return active
+    ? `
+- To describe a change, call its tool: that only proposes the change and returns a confirmationId. Then stop and ask.
+- When the next message agrees, call confirm_write with that confirmationId. If it doesn't, leave it: nothing has been written.
+- Never say a change was made until confirm_write has succeeded.`
+    : "";
+}
+
+/** Row count, when known: a count across tenants isn't shown to one of them. */
+function rows(s: CollectionSchema): string {
+  return s.documentCount === undefined ? "" : ` [${s.documentCount}]`;
+}
 
 function getDbGuide(dbType: string): string {
   return dbType === "mongodb" ? MONGODB_GUIDE : SQL_GUIDE;
@@ -107,7 +124,6 @@ export function buildSystemPrompt(
 ): string {
   const isSQL = ["postgresql", "mysql", "sqlite", "mssql", "supabase"].includes(dbType);
   const entity = isSQL ? "table" : "collection";
-  const record = isSQL ? "row" : "document";
 
   const canRead   = allowedOps.includes("read");
   const canCreate = allowedOps.includes("create");
@@ -174,8 +190,8 @@ export function buildSystemPrompt(
               return `  • ${f.name} (${f.type})${sample}`;
             }).join("\n");
         return compact
-          ? `${s.name} [${s.documentCount}]: ${fields}`
-          : `${entity.toUpperCase()}: ${s.name} [~${s.documentCount} ${record}s]\n${fields}`;
+          ? `${s.name}${rows(s)}: ${fields}`
+          : `${entity.toUpperCase()}: ${s.name}${rows(s)}\n${fields}`;
       }).join("\n\n");
 
   return `You are SyncAgent — AI database assistant for "${projectName}". DB: ${dbType.toUpperCase()}
@@ -207,9 +223,9 @@ AUTONOMOUS BEHAVIOR
 - For comparisons: run both queries, show delta and percentage
 
 WRITE RULES
-${canCreate ? (confirmWrites ? "- CREATE: Describe EXACTLY what you will insert (collection, all fields and values) and ask \"Should I proceed?\" — do NOT execute until the user confirms with yes/ok/proceed/confirm/go ahead" : "- CREATE: state what you'll insert, then execute") : "- CREATE: not permitted"}
-${canUpdate ? (confirmWrites ? "- UPDATE: Describe EXACTLY what will change (collection, filter, old→new values) and ask \"Should I proceed?\" — do NOT execute until the user confirms" : "- UPDATE: state changes, then execute") : "- UPDATE: not permitted"}
-${canDelete ? (confirmWrites ? "- DELETE: Describe EXACTLY what will be deleted (collection, filter, matching count) and ask \"Should I proceed?\" — do NOT execute until the user confirms" : "- DELETE: ALWAYS confirm first. Never empty filter.") : "- DELETE: not permitted"}
+${canCreate ? (confirmWrites ? "- CREATE: call the tool with the exact collection and values. It only proposes the change and returns a confirmationId. Show the user EXACTLY what will change, with the confirmationId, and ask \"Should I proceed?\"" : "- CREATE: state what you'll insert, then execute") : "- CREATE: not permitted"}
+${canUpdate ? (confirmWrites ? "- UPDATE: call the tool with the exact collection, filter and new values. It only proposes the change and returns a confirmationId. Show the user EXACTLY what will change, with the confirmationId, and ask \"Should I proceed?\"" : "- UPDATE: state changes, then execute") : "- UPDATE: not permitted"}
+${canDelete ? (confirmWrites ? "- DELETE: call the tool with the exact collection and filter. It only proposes the change and returns a confirmationId. Show the user EXACTLY what will change, with the confirmationId, and ask \"Should I proceed?\"" : "- DELETE: ALWAYS confirm first. Never empty filter.") : "- DELETE: not permitted"}${confirmRule(Boolean(confirmWrites) && (canCreate || canUpdate || canDelete))}
 
 SMART MAPPING
 - Map natural language to schema fields: "name"→name/fullName/title, "email"→email/emailAddress, "date"→createdAt/created_at/timestamp, "status"→status/state/isActive
@@ -399,7 +415,7 @@ export function buildCustomerAgentSystemPrompt(options: CustomerAgentPromptOptio
     ? `No ${entity}s available.`
     : schema.map(s => {
         const fields = s.fields.map(f => `${f.name}(${f.type})`).join(", ");
-        return `${s.name} [${s.documentCount}]: ${fields}`;
+        return `${s.name}${rows(s)}: ${fields}`;
       }).join("\n");
 
   // RAG context block — include top 5 KB chunks (max 5KB total)
@@ -450,7 +466,7 @@ Use the welcome message when greeting new customers. Use the fallback message wh
     writeRules = `WRITE RULES (Customer Mode)
 ${canCreate ? "- CREATE: Describe EXACTLY what you will insert and ask the customer to confirm before executing" : "- CREATE: not permitted"}
 ${canUpdate ? "- UPDATE: Describe EXACTLY what will change and ask the customer to confirm before executing" : "- UPDATE: not permitted"}
-${canDelete ? "- DELETE: Describe EXACTLY what will be deleted and ask the customer to confirm before executing" : "- DELETE: not permitted"}`;
+${canDelete ? "- DELETE: Describe EXACTLY what will be deleted and ask the customer to confirm before executing" : "- DELETE: not permitted"}${confirmRule(canCreate || canUpdate || canDelete)}`;
   } else {
     writeRules = `WRITE RULES (Customer Mode)
 - Write operations are not available through this agent. Inform the customer that the requested action cannot be performed.`;

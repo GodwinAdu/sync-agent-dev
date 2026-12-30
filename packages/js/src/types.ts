@@ -103,8 +103,15 @@ export interface DualClient {
 }
 
 export interface SyncAgentConfig {
-  apiKey: string;
-  /** Your database connection string — sent at runtime, never stored on SyncAgent servers. Optional when toolsOnly is true. */
+  /**
+   * URL of the SyncAgent handler in your own backend, such as "/api/syncagent".
+   * Use this in browsers. The handler from @syncagent/server holds the API key and
+   * connection string and decides what each user may see, so nothing secret is here.
+   */
+  endpoint?: string;
+  /** Your SyncAgent API key. For server code only: use `endpoint` in browsers. */
+  apiKey?: string;
+  /** Your database connection string. For server code only: use `endpoint` in browsers. */
   connectionString?: string;
   /** Enable customer agent mode. Routes messages through the customer support pipeline instead of direct DB agent. */
   customerMode?: boolean;

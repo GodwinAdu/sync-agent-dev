@@ -1,6 +1,7 @@
 import { openai } from "@ai-sdk/openai";
 import { generateText } from "ai";
 import type { CollectionSchema } from "@/lib/agent/connectors";
+import { WRITE_TOOLS } from "./tools/confirm-writes";
 
 export interface OrchestratorEvent {
   type: "retry" | "self_heal" | "recovered" | "failed" | "schema_refresh";
@@ -60,6 +61,17 @@ export class AgentOrchestrator {
     originalExecute: (args: any) => Promise<any>,
     schema: CollectionSchema[]
   ): (args: any) => Promise<any> {
+    // A write that failed may still have happened, so it is never repeated here
+    if (WRITE_TOOLS.includes(toolName) || toolName === "confirm_write") {
+      return async (args: any) => {
+        try {
+          return await originalExecute(args);
+        } catch (error: any) {
+          return { success: false, error: error.message || String(error), note: "Check whether the change was made before trying again." };
+        }
+      };
+    }
+
     return async (args: any) => {
       // First attempt
       try {

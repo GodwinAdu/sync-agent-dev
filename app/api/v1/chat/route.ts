@@ -1,9 +1,15 @@
 import { openai } from "@ai-sdk/openai";
+import { randomUUID } from "node:crypto";
 import { generateText, streamText, convertToModelMessages, stepCountIs } from "ai";
 import { authenticateApiKey } from "@/lib/auth/api-key";
 import { createConnector } from "@/lib/agent/connectors";
+import { ScopedConnector } from "@/lib/agent/connectors/scoped";
 import { createAgentTools } from "@/lib/agent/tools/database";
 import { createAdvancedTools } from "@/lib/agent/tools/advanced";
+import { WRITE_TOOLS, requireConfirmation, writeScope } from "@/lib/agent/tools/confirm-writes";
+import { CLIENT_TOOL_PREFIX, TOOL_CALLS_PREFIX, clientToolSet, continuationMessages, type ClientToolCalls } from "@/lib/agent/client-tools";
+import { databaseKey, loadSchema } from "@/lib/agent/schema-cache";
+import { DEFAULT_SENSITIVE_FIELDS, maskSensitive } from "@/lib/agent/sensitive-fields";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt";
 import { AgentOrchestrator } from "@/lib/agent/orchestrator";
 import type { CollectionSchema } from "@/lib/agent/connectors";
@@ -239,7 +245,7 @@ export async function POST(request: Request) {
     return new Response(auth.body, { status: auth.status, headers });
   }
 
-  const { project, logRequest } = auth;
+  const { project, operations: keyOperations, logRequest } = auth;
   const body = await request.json();
 
   // ── Customer Agent Mode Detection ──────────────────────────────────────────
@@ -277,7 +283,11 @@ export async function POST(request: Request) {
     return customerChatHandler(customerRequest);
   }
 
-  const { messages, connectionString, clientTools, filter, operations, toolsOnly, context, systemInstruction, confirmWrites, language, maxResults, sensitiveFields } = body;
+  const { messages, connectionString, clientTools, filter, operations, toolsOnly, context, systemInstruction, confirmWrites, language, maxResults } = body;
+  const sensitiveFields: string[] = Array.isArray(body.sensitiveFields) ? body.sensitiveFields.map(String) : DEFAULT_SENSITIVE_FIELDS;
+  const continuation = continuationMessages(body.continuation);
+  // One id for the whole turn, also when it goes on after a custom tool
+  const turnId = continuation?.turnId ?? randomUUID();
   const startTime = Date.now();
   const mandatoryFilter: Record<string, any> = (filter && typeof filter === "object" && !Array.isArray(filter)) ? filter : {};
 
@@ -286,29 +296,23 @@ export async function POST(request: Request) {
 
   // Intersect client-requested operations with project's allowed operations
   // Client can only restrict further — never grant more than the project allows
-  // Per-key scoping: if the key has operations set, intersect with those too
-  const keyEntry = project.apiKeys.find((k: any) => k.prefix === keyPrefix);
-  const keyOps: string[] | null = (keyEntry?.operations && keyEntry.operations.length > 0) ? keyEntry.operations as string[] : null;
-  let projectOps: string[] = [...project.allowedOperations];
-  if (keyOps) {
-    projectOps = projectOps.filter((op) => keyOps.includes(op));
-  }
-  const effectiveOps: string[] = operations && Array.isArray(operations)
-    ? projectOps.filter((op) => operations.includes(op))
-    : projectOps;
+  const effectiveOps: string[] = Array.isArray(operations)
+    ? keyOperations.filter((op) => operations.includes(op))
+    : keyOperations;
 
   // Determine which AI model to use
   const ALLOWED_MODELS = ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo"];
   const effectiveModel = project.aiModel && ALLOWED_MODELS.includes(project.aiModel) ? project.aiModel : "gpt-4o-mini";
 
-  // Extract user's last message for logging
-  const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
-  const userMessageText = lastUserMessage?.parts?.[0]?.text || lastUserMessage?.content || null;
-
   if (!messages || !Array.isArray(messages)) {
     logRequest({ status: 400, latencyMs: Date.now() - startTime, error: "messages array is required" });
     return Response.json({ error: "messages array is required" }, { status: 400, headers: CORS_HEADERS });
   }
+
+  // Extract user's last message for logging
+  const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
+  const userMessageText = lastUserMessage?.parts?.[0]?.text || lastUserMessage?.content || null;
+
   // toolsOnly mode requires client tools; otherwise connectionString is needed
   const hasClientTools = clientTools && typeof clientTools === "object" && Object.keys(clientTools).length > 0;
   if (!connectionString && !(toolsOnly && hasClientTools)) {
@@ -317,13 +321,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const cacheKey = connectionString ? `${project._id}_${simpleHash(connectionString)}` : `${project._id}_toolsonly`;
+    const cacheKey = connectionString ? databaseKey(project._id, connectionString) : `${project._id}_toolsonly`;
     const encoder = new TextEncoder();
 
     // Rate limit: max 5 requests per 10s per API key
     if (!checkRateLimit(keyPrefix)) {
       logRequest({ status: 429, latencyMs: Date.now() - startTime, error: "Rate limit exceeded" });
-      return Response.json({ error: "Too many requests. Please wait a moment before sending another message." }, { status: 429 });
+      return Response.json({ error: "Too many requests. Please wait a moment before sending another message." }, { status: 429, headers: CORS_HEADERS });
     }
 
     // Run the agent work and stream status + response
@@ -340,54 +344,29 @@ export async function POST(request: Request) {
           if (!useToolsOnly) {
             connector = await getConnector(cacheKey, project.dbType, connectionString);
             controller.enqueue(encoder.encode(statusLine("connecting", "Connecting to database...")));
-            // Schema discovery
-            const cacheAge = project.schemaCachedAt
-              ? Date.now() - new Date(project.schemaCachedAt).getTime()
-              : Infinity;
-
-            const hasFreshCache =
-              cacheAge < 5 * 60 * 1000 &&
-              project.schemaCache &&
-              Object.keys(project.schemaCache).length > 0;
-
-            if (hasFreshCache) {
-              schema = Object.values(project.schemaCache) as CollectionSchema[];
-            } else {
-              controller.enqueue(encoder.encode(statusLine("schema", "Discovering schema...")));
-              schema = await connector.discoverSchema();
-              if (schema.length > 0) {
-                project.schemaCache = Object.fromEntries(schema.map((s: CollectionSchema) => [s.name, s]));
-                project.schemaCachedAt = new Date();
-                await project.save();
-              }
-            }
-
-            // Filter schema to only show allowed collections to the agent
-            const allowed = project.allowedCollections as string[];
-            const blocked = project.blockedCollections as string[];
-            if (allowed.length > 0 || blocked.length > 0) {
-              schema = schema.filter((s) => {
-                const name = s.name.toLowerCase();
-                if (blocked.some((b: string) => b.toLowerCase() === name)) return false;
-                if (allowed.length > 0 && !allowed.some((a: string) => a.toLowerCase() === name)) return false;
-                return true;
-              });
-            }
+            schema = await loadSchema(project, connector, connectionString);
           }
 
           let allDatabaseTools: Record<string, any> = {};
           if (!useToolsOnly && connector) {
             const defaultLimit = (typeof maxResults === "number" && maxResults > 0) ? maxResults : 50;
-            const tools = createAgentTools(
-              connector, schema,
-              effectiveOps,
-              project.allowedCollections,
-              project.blockedCollections,
+            // Tools only ever get the scoped connector, which enforces every limit
+            const scoped = new ScopedConnector(connector, {
+              schema,
+              operations: effectiveOps,
+              allowedCollections: project.allowedCollections,
+              blockedCollections: project.blockedCollections,
               mandatoryFilter,
-              defaultLimit
-            );
-            const advancedTools = createAdvancedTools(connector, schema, effectiveOps, mandatoryFilter);
-            allDatabaseTools = { ...tools, ...advancedTools };
+            });
+            schema = scoped.schema;
+            allDatabaseTools = { ...createAgentTools(scoped, defaultLimit), ...createAdvancedTools(scoped) };
+            if (confirmWrites) {
+              allDatabaseTools = requireConfirmation(allDatabaseTools, {
+                projectId: project._id.toString(),
+                scope: writeScope("chat", keyPrefix, cacheKey, mandatoryFilter),
+                requestId: turnId,
+              });
+            }
           }
 
           const systemPrompt = useToolsOnly
@@ -399,35 +378,20 @@ export async function POST(request: Request) {
           orchestrator.setEventCallback((event) => {
             controller.enqueue(encoder.encode(statusLine(event.type, event.message)));
           });
-          // Auto-refresh schema when a tool hits a "collection not found" type error
+          // A missing table or column can mean the schema changed: read it again for the next turn
           if (!useToolsOnly && connector) {
-            orchestrator.setSchemaRefresher(async () => {
+            orchestrator.setSchemaRefresher(() => {
               controller.enqueue(encoder.encode(statusLine("schema", "Refreshing schema...")));
-              const freshSchema = await connector.discoverSchema();
-              if (freshSchema.length > 0) {
-                schema = freshSchema;
-                project.schemaCache = Object.fromEntries(freshSchema.map((s: CollectionSchema) => [s.name, s]));
-                project.schemaCachedAt = new Date();
-                await project.save();
-              }
-              return freshSchema;
+              return loadSchema(project, connector, connectionString, { refresh: true });
             });
           }
 
-          let allTools = { ...allDatabaseTools };
-          if (clientTools && typeof clientTools === "object") {
-            for (const [name, def] of Object.entries(clientTools) as [string, any][]) {
-              allTools[`client_${name}`] = {
-                description: def.description || name,
-                inputSchema: jsonSchemaFromParams(def.inputSchema || {}),
-                execute: async (args: any) => ({ __clientToolCall: true, name, args }),
-              };
-            }
-          }
+          const clientSide = clientToolSet(clientTools);
+          let wrote = false;
 
           // Wrap tools with: status emission + orchestrator self-healing
-          const instrumentedTools: Record<string, any> = {};
-          for (const [name, toolDef] of Object.entries(allTools)) {
+          const instrumentedTools: Record<string, any> = { ...clientSide };
+          for (const [name, toolDef] of Object.entries(allDatabaseTools)) {
             // Wrap the raw execute with orchestrator recovery
             const selfHealingExecute = orchestrator.wrapToolExecute(name, toolDef.execute, schema);
 
@@ -444,7 +408,8 @@ export async function POST(request: Request) {
                             : `Running ${name}...`;
                 controller.enqueue(encoder.encode(statusLine("querying", label)));
                 // Self-healing execute: retries on throw, returns structured error on failure
-                const result = await selfHealingExecute(args);
+                if (WRITE_TOOLS.includes(name) || name === "confirm_write") wrote = true;
+                const result = maskSensitive(await selfHealingExecute(args), sensitiveFields);
                 // Emit structured data for read tools
                 if (result?.success && result?.data && ["query_documents","aggregate_documents"].includes(name)) {
                   const dataLine = `\n__sa_data:${JSON.stringify({ tool: name, collection: args.collection, data: result.data, count: result.count })}\n`;
@@ -477,66 +442,60 @@ export async function POST(request: Request) {
             controller.enqueue(encoder.encode(`\n__sa_action:${JSON.stringify({ type: "context_warning", charEstimate, threshold: TOKEN_AUTO_COMPACT })}\n`));
           }
 
+          let streamError: any;
           const result = streamText({
             model: openai(effectiveModel),
             system: systemPrompt,
-            messages: await convertToModelMessages(processedMessages),
+            messages: [...(await convertToModelMessages(processedMessages)), ...(continuation?.messages ?? [])],
             tools: instrumentedTools,
             maxOutputTokens: 8192,
             temperature: 0.3,
             stopWhen: stepCountIs(80),
+            onError: ({ error }) => { streamError = error; },
             abortSignal: requestTimeout,
           });
 
-          // Pipe the text stream to the client, tracking actual content length
           let textLength = 0;
-          const reader = result.toTextStreamResponse().body?.getReader();
-          const decoder = new TextDecoder();
-          if (reader) {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              controller.enqueue(value);
-              // toTextStreamResponse() returns plain text — count all non-status bytes
-              const chunk = decoder.decode(value, { stream: true });
-              for (const line of chunk.split("\n")) {
-                const trimmed = line.trim();
-                // Skip our own status/data/action lines
-                if (trimmed.startsWith(STATUS_PREFIX) || trimmed.startsWith("__sa_data:") || trimmed.startsWith("__sa_action:")) continue;
-                textLength += trimmed.length;
-              }
-            }
+          for await (const text of result.textStream) {
+            textLength += text.trim().length;
+            controller.enqueue(encoder.encode(text));
           }
+          if (streamError) throw streamError;
 
-          // If the model produced no actual text, it's an empty response
-          // This can happen when context is too large or the model gets confused
-          if (textLength === 0) {
+          // The model asked for custom tools: hand them to the client, which continues the turn
+          const calls = (await result.toolCalls).filter((call) => call.toolName in clientSide);
+          if (calls.length > 0) {
+            const pending: ClientToolCalls = {
+              turnId,
+              calls: calls.map((c) => ({ id: c.toolCallId, name: c.toolName.slice(CLIENT_TOOL_PREFIX.length), args: c.input })),
+              messages: [
+                ...(continuation?.messages ?? []),
+                ...(await result.response).messages,
+              ],
+            };
+            controller.enqueue(encoder.encode(`\n${TOOL_CALLS_PREFIX}${JSON.stringify(pending)}\n`));
+          } else if (textLength === 0 && (wrote || continuation)) {
+            // Starting over could repeat a change that was already made
+            controller.enqueue(encoder.encode("The actions above finished, but the AI returned no summary. Please ask for the result."));
+          } else if (textLength === 0) {
+            // Too much context, or the model got confused: try once more with less
             console.log(`[SyncAgent] Empty response detected. Retrying with trimmed context...`);
-            // Retry with just the last 2 messages and a shorter system prompt
             try {
               const retryMessages = processedMessages.slice(-2);
               const retryResult = streamText({
                 model: openai("gpt-4o-mini"),
                 system: "You are SyncAgent, an AI database assistant. Answer the user's question. If you need data, use the available tools.",
                 messages: await convertToModelMessages(retryMessages),
-                tools: instrumentedTools,
+                tools: Object.fromEntries(Object.entries(instrumentedTools).filter(([name]) => !(name in clientSide))),
                 maxOutputTokens: 8192,
                 temperature: 0.3,
                 stopWhen: stepCountIs(20),
                 abortSignal: requestTimeout,
               });
-              const retryReader = retryResult.toTextStreamResponse().body?.getReader();
               let retryHasText = false;
-              if (retryReader) {
-                while (true) {
-                  const { done, value } = await retryReader.read();
-                  if (done) break;
-                  controller.enqueue(value);
-                  const retryChunk = decoder.decode(value, { stream: true });
-                  for (const line of retryChunk.split("\n")) {
-                    if (line.startsWith("0:")) retryHasText = true;
-                  }
-                }
+              for await (const text of retryResult.textStream) {
+                if (text.trim()) retryHasText = true;
+                controller.enqueue(encoder.encode(text));
               }
               if (!retryHasText) {
                 controller.enqueue(encoder.encode(
@@ -552,7 +511,7 @@ export async function POST(request: Request) {
           }
 
           controller.enqueue(encoder.encode(statusLine("done", "Done")));
-          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(allTools), userMessage: userMessageText?.slice(0, 500), keyPrefix });
+          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed: Object.keys(instrumentedTools), userMessage: userMessageText?.slice(0, 500), keyPrefix });
         } catch (e: any) {
           const isTimeout = e.name === "TimeoutError" || e.message?.includes("timeout");
           const msg = isTimeout ? "Request timed out — the database or AI took too long to respond. Please try again." : e.message;
@@ -572,25 +531,6 @@ export async function POST(request: Request) {
     logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
     return Response.json({ error: `Agent error: ${e.message}` }, { status: 500, headers: CORS_HEADERS });
   }
-}
-
-function simpleHash(str: string): string {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash).toString(36);
-}
-
-function jsonSchemaFromParams(params: Record<string, any>) {
-  const properties: Record<string, any> = {};
-  const required: string[] = [];
-  for (const [key, val] of Object.entries(params)) {
-    properties[key] = { type: val.type || "string", description: val.description };
-    if (val.enum) properties[key].enum = val.enum;
-    if (val.required !== false) required.push(key);
-  }
-  return { type: "object" as const, properties, required };
 }
 
 function buildToolsOnlyPrompt(projectName: string, clientTools: Record<string, any>, context?: Record<string, any>, systemInstruction?: string, language?: string): string {
