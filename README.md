@@ -2,7 +2,7 @@
 
 Add an AI agent to your app that answers questions about your database, and changes it when you allow that. It also has a support chat for your customers. It works with MongoDB, PostgreSQL, MySQL, SQLite, SQL Server and Supabase, and has packages for JavaScript, React, Next.js, Vue and Angular.
 
-SyncAgent runs on [Kernova](https://www.npmjs.com/package/@kernova/framework), so the database agent works with OpenAI, Anthropic, Groq, local models and others.
+SyncAgent runs on [Kernova](https://www.npmjs.com/package/@kernova/framework), so both agents work with OpenAI, Anthropic, Groq, local models and others.
 
 ## Run it
 
@@ -14,7 +14,7 @@ cp .env.example .env   # then set MONGODB_URI, JWT_SECRET and a model key
 npm run dev            # http://localhost:3100
 ```
 
-This starts two programs: the web app, and the agent server that talks to the model and your database. The agent server only takes work from the web app, and should not be reachable from the internet.
+This starts two programs: the web app, and the agent server, which runs the agents and talks to the model. The agent server only takes work from the web app, and should not be reachable from the internet.
 
 For production, use `npm run build` and `npm start`. The host must be able to keep both programs running, so a serverless host such as Vercel can't run it whole.
 
@@ -30,7 +30,7 @@ Set `SYNCAGENT_MODEL` to `provider:model`:
 
 The model sees the questions, the database structure and the records it looks up. Free models run at other companies, so read their terms before you send them real customer data.
 
-The support agent, its knowledge base and its analytics still need `OPENAI_API_KEY`.
+The support chat's knowledge base also needs a model that makes embeddings, and MongoDB Atlas for its vector search ([index settings](lib/models/kb-chunk.ts)). It uses OpenAI's `text-embedding-3-small`; set `SYNCAGENT_EMBEDDINGS` to use another. After changing it, set the index to the new model's size and add your documents again. Without embeddings the support chat still answers, only without the knowledge base.
 
 ## Work on it
 

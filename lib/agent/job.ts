@@ -26,21 +26,23 @@ export interface DatabaseJob {
   sensitiveFields: string[];
 }
 
-const PURPOSE = "syncagent job";
+/** What a job asks for. Text sealed for one kind can't be opened as the other. */
+export type JobKind = "database" | "model";
+
 const LIFETIME_MS = 60_000;
 
 /**
- * A job holds a connection string and says what may be done with it. Sealing it keeps both out of
- * anything the agent server records, and means the agent only takes jobs from this web app.
+ * A job holds a connection string or a conversation. Sealing it keeps both out of anything the
+ * agent server records, and means the agents only take jobs from this web app.
  */
-export function sealJob(job: DatabaseJob): string {
-  return seal(JSON.stringify({ job, expiresAt: Date.now() + LIFETIME_MS }), PURPOSE);
+export function sealJob(kind: JobKind, job: unknown): string {
+  return seal(JSON.stringify({ job, expiresAt: Date.now() + LIFETIME_MS }), `syncagent ${kind} job`);
 }
 
-export function openJob(sealed: unknown): DatabaseJob {
-  let opened: { job: DatabaseJob; expiresAt: number };
+export function openJob<T>(kind: JobKind, sealed: unknown): T {
+  let opened: { job: T; expiresAt: number };
   try {
-    opened = JSON.parse(unseal(String(sealed), PURPOSE));
+    opened = JSON.parse(unseal(String(sealed), `syncagent ${kind} job`));
   } catch {
     throw new Error("This request didn't come from the SyncAgent web app, or the two use different ENCRYPTION_KEY or JWT_SECRET values");
   }

@@ -9,7 +9,7 @@ import { loadSchema } from "@/lib/agent/schema-cache";
 import ConversationFlow from "@/lib/models/conversation-flow";
 import type { CollectionSchema } from "@/lib/agent/connectors";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // ── CORS headers for cross-origin widget/SDK usage ───────────────────────────
 const CORS_HEADERS = {

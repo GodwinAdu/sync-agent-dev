@@ -7,6 +7,7 @@ import { HandoffEngine, IHandoffEngine, EscalationResult } from "./handoff-engin
 import { shouldAIRespond } from "./state-machine";
 import { checkBusinessHours, shouldAutoReply } from "./business-hours";
 import { buildCustomerAgentSystemPrompt, RAGChunk, buildAttachmentInstructions, AttachmentContext } from "@/lib/agent/system-prompt";
+import { writeReply } from "./reply";
 import { customerDatabase, customerDatabaseTools, customerFilter } from "./customer-database";
 import { fireConversationDbOperation } from "@/lib/webhooks/dispatch";
 import type { CollectionSchema, DBConnector } from "@/lib/agent/connectors";
@@ -77,16 +78,7 @@ export type AIResponseGenerator = (
   systemPrompt: string,
   messages: MultiPartMessage[],
   tools: Record<string, any>
-) => Promise<{ text: string; toolResults?: ToolCallResult[] }>;
-
-/**
- * Result from a tool call during AI response generation.
- */
-export interface ToolCallResult {
-  toolName: string;
-  args: Record<string, any>;
-  result: any;
-}
+) => Promise<{ text: string }>;
 
 /**
  * Determines the effective allowed operations for the customer agent.
@@ -233,7 +225,7 @@ export class CustomerAgent {
     this.handoffEngine = config.handoffEngine ?? new HandoffEngine();
     this.channelRouter = config.channelRouter ?? new ChannelRouter();
     this.flows = config.flows ?? [];
-    this.generateAI = config.generateAIResponse ?? defaultAIResponseGenerator;
+    this.generateAI = config.generateAIResponse ?? ((system, messages, tools) => writeReply({ system, messages, tools }));
   }
 
   /**
@@ -325,6 +317,7 @@ export class CustomerAgent {
       const response = await this.generateResponse(conversation, customerMessage, ragChunks, attachments);
       return response;
     } catch (error) {
+      console.error("[customer-agent] no reply:", error instanceof Error ? error.message : error);
       // Step 8 (error path): Present generic error and offer escalation
       return this.buildErrorResponse();
     }
@@ -782,6 +775,9 @@ export class CustomerAgent {
 
     // Include recent conversation history (last 20 messages max)
     const recentMessages = conversation.messages.slice(-20);
+    // The current message is usually saved already, and is added below with its attachments
+    const saved = recentMessages.findLastIndex((m) => m.role === "user");
+    if (saved >= 0 && recentMessages[saved].content === currentMessage) recentMessages.splice(saved, 1);
     for (const msg of recentMessages) {
       if (msg.role === "user") {
         // Reconstruct multi-part content if historical message has attachments
@@ -878,34 +874,6 @@ export class CustomerAgent {
       "I'm sorry, I couldn't find an answer to your question. Let me connect you with a human agent."
     );
   }
-}
-
-/**
- * Default AI response generator using OpenAI via the Vercel AI SDK.
- * This is the production implementation; tests can inject a mock.
- */
-async function defaultAIResponseGenerator(
-  systemPrompt: string,
-  messages: MultiPartMessage[],
-  tools: Record<string, any>
-): Promise<{ text: string; toolResults?: ToolCallResult[] }> {
-  const { generateText } = await import("ai");
-  const { openai } = await import("@ai-sdk/openai");
-
-  const result = await generateText({
-    model: openai("gpt-4o-mini"),
-    system: systemPrompt,
-    messages: messages.map((m) => ({
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    })),
-    tools,
-    maxOutputTokens: 4096,
-    temperature: 0.3,
-    maxSteps: 10,
-  } as any);
-
-  return { text: result.text };
 }
 
 /**

@@ -2,6 +2,7 @@ import type { CollectionSchema, DBConnector } from "@/lib/agent/connectors";
 import { ScopedConnector } from "@/lib/agent/connectors/scoped";
 import { createAgentTools } from "@/lib/agent/tools/database";
 import { requireConfirmation, writeScope } from "@/lib/agent/tools/confirm-writes";
+import { maskSensitive } from "@/lib/agent/sensitive-fields";
 import type { IConversation } from "@/lib/models/conversation";
 import type { IProject } from "@/lib/models/project";
 
@@ -45,7 +46,13 @@ export function customerDatabaseTools(
   conversationId: string
 ): Record<string, any> {
   if (!database) return {};
-  return requireConfirmation(createAgentTools(database), {
+  const tools = Object.fromEntries(
+    Object.entries(createAgentTools(database)).map(([name, tool]) => [
+      name,
+      { ...tool, execute: async (args: any) => maskSensitive(await tool.execute(args)) },
+    ])
+  );
+  return requireConfirmation(tools, {
     projectId,
     scope: writeScope("customer", conversationId, database.filter),
   });

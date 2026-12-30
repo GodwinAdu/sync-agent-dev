@@ -21,25 +21,25 @@ afterEach(() => {
 
 describe("sealed jobs", () => {
   it("opens what it sealed", () => {
-    expect(openJob(sealJob(job))).toEqual(job);
+    expect(openJob("database", sealJob("database", job))).toEqual(job);
   });
 
   it("refuses anything else", () => {
-    const sealed = sealJob(job);
+    const sealed = sealJob("database", job);
     const changed = Buffer.from(sealed, "base64");
     changed[40] ^= 1;
-    for (const bad of [undefined, "", JSON.stringify(job), changed.toString("base64"), encryptSecret(JSON.stringify({ job, expiresAt: 9e15 })).slice(7)]) {
-      expect(() => openJob(bad)).toThrow(/didn't come from/);
+    for (const bad of [undefined, "", JSON.stringify(job), changed.toString("base64"), sealJob("model", job), encryptSecret(JSON.stringify({ job, expiresAt: 9e15 })).slice(7)]) {
+      expect(() => openJob("database", bad)).toThrow(/didn't come from/);
     }
     vi.stubEnv("JWT_SECRET", "another-secret");
-    expect(() => openJob(sealed)).toThrow(/didn't come from/);
+    expect(() => openJob("database", sealed)).toThrow(/didn't come from/);
   });
 
   it("refuses an old one", () => {
     vi.useFakeTimers();
-    const sealed = sealJob(job);
+    const sealed = sealJob("database", job);
     vi.advanceTimersByTime(61_000);
-    expect(() => openJob(sealed)).toThrow(/expired/);
+    expect(() => openJob("database", sealed)).toThrow(/expired/);
   });
 });
 

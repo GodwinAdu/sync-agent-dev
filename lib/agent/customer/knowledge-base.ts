@@ -1,7 +1,6 @@
 import { Types } from "mongoose";
 import { readLimited, safeFetch } from "@/lib/net/safe-fetch";
-import { openai } from "@ai-sdk/openai";
-import { embedMany, embed } from "ai";
+import { kernovaEmbeddings } from "./embeddings";
 import KnowledgeBase, { IKnowledgeBase, IKBDocument } from "@/lib/models/knowledge-base";
 import KBChunk from "@/lib/models/kb-chunk";
 import { nanoid } from "nanoid";
@@ -19,11 +18,6 @@ const MAX_MARKDOWN_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
  */
 const CHUNK_SIZE_CHARS = 2000; // ~500 tokens
 const CHUNK_OVERLAP_CHARS = 200; // ~50 tokens overlap
-
-/**
- * Embedding model configuration.
- */
-const EMBEDDING_MODEL = "text-embedding-3-small"; // 1536 dimensions
 
 /**
  * Interface for the Knowledge Base service.
@@ -69,27 +63,6 @@ export interface IEmbeddingProvider {
 export interface IDocumentParser {
   parsePdf(content: Buffer): Promise<string>;
   crawlUrl(url: string): Promise<string>;
-}
-
-/**
- * Default embedding provider using OpenAI text-embedding-3-small.
- */
-class OpenAIEmbeddingProvider implements IEmbeddingProvider {
-  async generateEmbeddings(texts: string[]): Promise<number[][]> {
-    const { embeddings } = await embedMany({
-      model: openai.embedding(EMBEDDING_MODEL),
-      values: texts,
-    });
-    return embeddings;
-  }
-
-  async generateEmbedding(text: string): Promise<number[]> {
-    const { embedding } = await embed({
-      model: openai.embedding(EMBEDDING_MODEL),
-      value: text,
-    });
-    return embedding;
-  }
 }
 
 /**
@@ -375,7 +348,7 @@ export class KnowledgeBaseService implements IKnowledgeBaseService {
   private documentParser: IDocumentParser;
 
   constructor(options: KnowledgeBaseServiceOptions = {}) {
-    this.embeddingProvider = options.embeddingProvider ?? new OpenAIEmbeddingProvider();
+    this.embeddingProvider = options.embeddingProvider ?? kernovaEmbeddings;
     this.documentParser = options.documentParser ?? new DefaultDocumentParser();
   }
 

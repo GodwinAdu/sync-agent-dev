@@ -24,12 +24,14 @@ describe("CustomerAgent reply", () => {
       handoffEngine: { evaluate: async () => ({ shouldEscalate: false }) } as any,
       generateAIResponse,
     });
-    const conversation = { _id: "507f1f77bcf86cd799439013", externalUserId: "u1", status: "active", messages: [], metadata: {} } as any;
+    const conversation = { _id: "507f1f77bcf86cd799439013", externalUserId: "u1", status: "active", messages: [{ role: "assistant", content: "Hello" }, { role: "user", content: "Where is my order?" }], metadata: {} } as any;
 
     const reply = await agent.processMessage(conversation, "Where is my order?");
 
     expect(reply.content).toBe("Your order is on its way.");
-    const [prompt, , tools] = generateAIResponse.mock.calls[0];
+    const [prompt, messages, tools] = generateAIResponse.mock.calls[0];
+    // The saved message isn't sent twice
+    expect(messages).toEqual([{ role: "assistant", content: "Hello" }, { role: "user", content: "Where is my order?" }]);
     expect(prompt).toContain("check_shipping");
     expect(tools).toHaveProperty("check_shipping");
   });

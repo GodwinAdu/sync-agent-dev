@@ -13,6 +13,7 @@
 
 import KnowledgeBase, { IKBDocument } from "@/lib/models/knowledge-base";
 import KBChunk from "@/lib/models/kb-chunk";
+import { kernovaEmbeddings } from "@/lib/agent/customer/embeddings";
 import CrawlJob from "@/lib/models/crawl-job";
 import { nanoid } from "nanoid";
 import {
@@ -188,24 +189,9 @@ export async function ingestCrawledPage(
     const chunks = chunkText(text);
 
     // 5. Generate embeddings
-    let embeddings: number[][];
-    if (deps.embeddingProvider) {
-      embeddings = await deps.embeddingProvider.generateEmbeddings(
-        chunks.map((c) => c.slice(0, 8000))
-      );
-    } else {
-      // Use the default KnowledgeBaseService embedding provider
-      const kbService = new KnowledgeBaseService();
-      // Access the embedding provider through a fresh instance
-      // We need to generate embeddings directly
-      const { embedMany } = await import("ai");
-      const { openai } = await import("@ai-sdk/openai");
-      const { embeddings: generated } = await embedMany({
-        model: openai.embedding("text-embedding-3-small"),
-        values: chunks.map((c) => c.slice(0, 8000)),
-      });
-      embeddings = generated;
-    }
+    const embeddings = await (deps.embeddingProvider ?? kernovaEmbeddings).generateEmbeddings(
+      chunks.map((c) => c.slice(0, 8000))
+    );
 
     // 6. Store chunks in KBChunk collection
     const chunkDocs = chunks.map((chunkContent, index) => ({

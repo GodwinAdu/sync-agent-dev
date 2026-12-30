@@ -1,6 +1,5 @@
 import { fireConversationCreated } from "@/lib/webhooks/dispatch";
-import { openai } from "@ai-sdk/openai";
-import { streamText, stepCountIs } from "ai";
+import { writeReply } from "@/lib/agent/customer/reply";
 import { authenticateApiKey } from "@/lib/auth/api-key";
 import { connectPlatformDB } from "@/lib/db/platform";
 import { createConnector } from "@/lib/agent/connectors";
@@ -18,7 +17,7 @@ import { shouldAutoReply } from "@/lib/agent/customer/business-hours";
 import ConversationFlow from "@/lib/models/conversation-flow";
 import type { CollectionSchema } from "@/lib/agent/connectors";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -255,25 +254,14 @@ export async function POST(request: Request) {
     const encoder = new TextEncoder();
     const responseStream = new ReadableStream({
       async start(controller) {
-        try {
-          let streamError: unknown;
-          const result = streamText({
-            model: openai("gpt-4o-mini"),
-            system: systemPrompt,
-            messages: aiMessages,
-            tools: Object.keys(tools).length > 0 ? tools : undefined,
-            maxOutputTokens: 4096,
-            temperature: 0.4,
-            stopWhen: stepCountIs(8),
-            onError: ({ error }) => { streamError = error; },
-          });
-
-          let fullText = "";
-          for await (const text of result.textStream) {
-            fullText += text;
+        // The reply is finished and saved even when the customer has closed the page
+        const send = (text: string) => {
+          try {
             controller.enqueue(encoder.encode(text));
-          }
-          if (!fullText) throw streamError ?? new Error("The model returned no text");
+          } catch { /* the page is gone */ }
+        };
+        try {
+          const { text: fullText, toolsUsed, tokens } = await writeReply({ system: systemPrompt, messages: aiMessages, tools, onText: send });
 
           // Save the full response to conversation
           conversation.messages.push({
@@ -281,15 +269,17 @@ export async function POST(request: Request) {
           });
           await conversation.save();
 
-          logRequest({ status: 200, latencyMs: Date.now() - startTime, userMessage: message.trim().slice(0, 500) });
+          logRequest({ status: 200, latencyMs: Date.now() - startTime, toolsUsed, tokensUsed: tokens, userMessage: message.trim().slice(0, 500) });
         } catch (e: any) {
           const errorMsg = "I'm sorry, I encountered an issue. Would you like me to connect you with a human agent?";
-          controller.enqueue(encoder.encode(errorMsg));
+          send(errorMsg);
           await conversation.save().catch(() => {}); // keep the customer's message
           logRequest({ status: 500, latencyMs: Date.now() - startTime, error: e.message });
         } finally {
           await connector?.disconnect().catch(() => {});
-          controller.close();
+          try {
+            controller.close();
+          } catch { /* the page is gone */ }
         }
       },
     });

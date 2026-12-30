@@ -10,7 +10,8 @@ const CHANGELOG = [
     changes: [
       { type: "new", text: "@syncagent/server — a route handler that adds your API key, connection string and each user's limits, so the browser never sees or changes them." },
       { type: "new", text: "endpoint option in every SDK and in the script tag, in place of apiKey and connectionString." },
-      { type: "new", text: "The database agent runs on Kernova: use OpenAI, Anthropic, Groq, free models or a model on your own computer, set with SYNCAGENT_MODEL." },
+      { type: "new", text: "Both agents run on Kernova: use OpenAI, Anthropic, Groq, free models or a model on your own computer, set with SYNCAGENT_MODEL." },
+      { type: "new", text: "SYNCAGENT_EMBEDDINGS picks the embedding model of the knowledge base." },
       { type: "improved", text: "SyncAgent now runs as a web app and an agent server. npm run dev and npm start run both, and a serverless host can't run it whole." },
       { type: "improved", text: "One model setting for the whole server replaces the model saved with each project." },
       { type: "improved", text: "The agent stops working when the person closes the page. The request log shows the tools and tokens each request really used." },
@@ -24,6 +25,8 @@ const CHANGELOG = [
       { type: "fix", text: "Example values and value lists of sensitive fields, such as passwords, are no longer sent to the model." },
       { type: "fix", text: "Text from the database or a customer can no longer run code in the chat window." },
       { type: "fix", text: "Custom tools work again: the agent receives their result and carries on." },
+      { type: "fix", text: "The support agent finishes its answer after using a tool in the non-streaming API and in channels, where the reply used to be empty." },
+      { type: "fix", text: "The support agent hides passwords, tokens and secrets found in the database." },
       { type: "fix", text: "The support agent no longer answers every message with an error." },
       { type: "fix", text: "Replies keep their line breaks when the network splits them." },
       { type: "fix", text: "Keyboard focus, screen reader labels and the rating retry button are back in the React support chat." },
