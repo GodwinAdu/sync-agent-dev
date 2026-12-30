@@ -177,7 +177,7 @@ export default function HomePage() {
             {[
               { icon: "🎨", title: "Themeable", desc: "Pass an accent color and dark mode flag — the theme engine generates a full WCAG-compliant palette automatically. 4.5:1 text contrast guaranteed." },
               { icon: "♿", title: "Accessible", desc: "ARIA roles, keyboard navigation, focus management, live regions for screen readers, and reduced motion support." },
-              { icon: "🔌", title: "Real-time Escalation", desc: "Pusher integration for live human agent messages during escalation, with automatic polling fallback." },
+              { icon: "🔌", title: "Real-time Escalation", desc: "When a customer needs a person, your team answers from the inbox and the reply appears in the chat within seconds." },
               { icon: "👤", title: "Guest Identification", desc: "Built-in form for anonymous visitors. Returning guests are recognized automatically via localStorage." },
               { icon: "⭐", title: "Satisfaction Rating", desc: "Star rating widget appears after resolution. Ratings are tracked in your dashboard analytics." },
               { icon: "🌐", title: "Every Framework", desc: "Same component API across React, Next.js, Vue 3, and Angular 17+. One docs page, consistent behavior." },

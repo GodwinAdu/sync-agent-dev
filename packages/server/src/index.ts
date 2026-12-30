@@ -60,6 +60,8 @@ const PASSED_HEADERS = ["content-type", "x-conversation-id", "x-escalated", "x-f
 
 // The only fields a browser may set. Limits aren't among them.
 const CHAT_FIELDS = ["messages", "clientTools", "toolsOnly", "context", "systemInstruction", "language", "maxResults", "continuation"];
+const RATE_FIELDS = ["rating"];
+const UPDATES_FIELDS = ["after"];
 const SUPPORT_FIELDS = ["message", "conversationId", "history"];
 
 class HttpError extends Error {
@@ -134,8 +136,8 @@ export function createSyncAgentHandler(options: SyncAgentHandlerOptions): (reque
     }
 
     const { pathname } = new URL(request.url);
-    const rate = pathname.match(/\/conversations\/([\w-]+)\/rate\/?$/);
-    const agent = rate || /\/customer-chat(\/stream)?\/?$/.test(pathname) ? "support" : /\/chat\/?$/.test(pathname) ? "database" : null;
+    const conversation = pathname.match(/\/conversations\/([\w-]+)\/(rate|updates)\/?$/);
+    const agent = conversation || /\/customer-chat(\/stream)?\/?$/.test(pathname) ? "support" : /\/chat\/?$/.test(pathname) ? "database" : null;
     if (!agent) throw new HttpError(404, "Not found");
 
     // authorize() gets a copy, so it may read the body too
@@ -163,10 +165,11 @@ export function createSyncAgentHandler(options: SyncAgentHandlerOptions): (reque
       const { support } = access;
       if (!support) throw new HttpError(403, "You can't use this assistant");
       const externalUserId = supportIdentity(support, body);
-      if (rate) {
-        if (!externalUserId) throw new HttpError(403, "You can't rate this conversation");
-        path = `conversations/${rate[1]}/rate`;
-        payload = { rating: body.rating, externalUserId };
+      if (conversation) {
+        const [, id, action] = conversation;
+        if (!externalUserId) throw new HttpError(403, "This isn't your conversation");
+        path = `conversations/${id}/${action}`;
+        payload = { ...pick(body, action === "rate" ? RATE_FIELDS : UPDATES_FIELDS), externalUserId };
       } else {
         const given = body.metadata && typeof body.metadata === "object" ? (body.metadata as Record<string, unknown>) : {};
         path = /\/stream\/?$/.test(pathname) ? "customer-chat/stream" : "customer-chat";

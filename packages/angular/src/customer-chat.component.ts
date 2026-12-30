@@ -5,7 +5,6 @@ import {
   EventEmitter,
   ViewEncapsulation,
   OnInit,
-  OnDestroy,
   signal,
   computed,
   effect,
@@ -23,7 +22,6 @@ import {
   type Message,
 } from "@syncagent/js";
 import { CustomerChatService } from "./customer-chat.service";
-import { PusherService, type PusherMessage } from "./pusher.service";
 
 /** Display message used internally for rendering the chat panel */
 export interface DisplayMessage {
@@ -92,7 +90,7 @@ export interface DisplayMessage {
   standalone: true,
   imports: [CommonModule, FormsModule],
   encapsulation: ViewEncapsulation.None,
-  providers: [CustomerChatService, PusherService],
+  providers: [CustomerChatService],
   template: `
     <!-- Floating mode: toggle button -->
     <button
@@ -695,7 +693,7 @@ export interface DisplayMessage {
     `,
   ],
 })
-export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
+export class SyncAgentCustomerChatComponent implements OnInit {
   // ─── Connection Inputs ────────────────────────────────────────────────────────
 
   /**
@@ -761,10 +759,10 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
   // ─── Real-time ────────────────────────────────────────────────────────────────
 
-  /** Pusher app key for real-time human agent messages */
+  /** @deprecated Not needed any more: your team's messages arrive without Pusher. */
   @Input() pusherKey?: string;
 
-  /** Pusher cluster (default: "us2") */
+  /** @deprecated Not needed any more. */
   @Input() pusherCluster?: string;
 
   // ─── Metadata ─────────────────────────────────────────────────────────────────
@@ -787,9 +785,6 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
   /** Whether the chat panel is open (floating mode only) */
   readonly isOpen = signal<boolean>(false);
-
-  /** Messages received via Pusher (human agent messages during escalation) */
-  readonly pusherMessages = signal<DisplayMessage[]>([]);
 
   /** Whether a satisfaction rating has been submitted */
   readonly ratingSubmitted = signal<boolean>(false);
@@ -829,7 +824,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
     this.inputValue().trim().length > 0 && !this.chatService.isLoading()
   );
 
-  /** Combined display messages from service messages + Pusher messages */
+  /** The messages to show, with an error below them when there is one */
   readonly displayMessages = computed<DisplayMessage[]>(() => {
     const serviceMessages: DisplayMessage[] = this.chatService.messages().map(
       (msg, idx) => ({
@@ -840,8 +835,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
       })
     );
 
-    // Append Pusher messages (from human agents) in chronological order
-    const combined = [...serviceMessages, ...this.pusherMessages()];
+    const combined = [...serviceMessages];
 
     // Append error as inline system message if present
     const error = this.chatService.error();
@@ -863,14 +857,6 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
     this.welcomeMessage ?? this.chatService.welcomeMessage()
   );
 
-  /** Set of existing message IDs for Pusher deduplication */
-  readonly existingMessageIds = computed<Set<string>>(() => {
-    const ids = new Set<string>();
-    this.chatService.messages().forEach((_msg, idx) => ids.add(`msg-${idx}`));
-    this.pusherMessages().forEach((msg) => ids.add(msg.id));
-    return ids;
-  });
-
   // ─── ViewChild References ─────────────────────────────────────────────────────
 
   @ViewChild("messageInput") messageInputRef?: ElementRef<HTMLInputElement>;
@@ -883,30 +869,18 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
     if (isEscalated && !this.escalationFired) {
       this.escalationFired = true;
       this.escalated.emit();
-
-      // Connect Pusher when escalated and pusherKey is provided
-      if (this.pusherKey) {
-        this.pusherService.connect(
-          this.pusherKey,
-          this.pusherCluster || "us2",
-          this.chatService.conversationId() || "",
-          this.existingMessageIds()
-        );
-      }
     }
     if (!isEscalated && this.escalationFired) {
       this.escalationFired = false;
     }
   });
 
-  /** Effect: fire resolved output event and disconnect Pusher */
+  /** Effect: fire resolved output event */
   private resolvedEffect = effect(() => {
     const isResolved = this.chatService.isResolved();
     const conversationId = this.chatService.conversationId();
     if (isResolved && conversationId) {
       this.resolved.emit(conversationId);
-      this.pusherService.disconnect();
-      this.pusherMessages.set([]);
     }
   });
 
@@ -939,21 +913,7 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
 
   // ─── Constructor ──────────────────────────────────────────────────────────────
 
-  constructor(
-    public chatService: CustomerChatService,
-    private pusherService: PusherService
-  ) {
-    // Subscribe to Pusher messages
-    this.pusherService.newMessage$.subscribe((message: PusherMessage) => {
-      const displayMsg: DisplayMessage = {
-        id: message.id,
-        role: "assistant",
-        content: (message as any).content || "",
-        timestamp: message.timestamp ? new Date(message.timestamp) : new Date(),
-      };
-      this.pusherMessages.update((prev) => [...prev, displayMsg]);
-    });
-  }
+  constructor(public chatService: CustomerChatService) {}
 
   // ─── Lifecycle ────────────────────────────────────────────────────────────────
 
@@ -976,10 +936,6 @@ export class SyncAgentCustomerChatComponent implements OnInit, OnDestroy {
         // Handled by guestIdentifiedEffect
       },
     });
-  }
-
-  ngOnDestroy(): void {
-    this.pusherService.disconnect();
   }
 
   // ─── Public Methods (for template) ────────────────────────────────────────────

@@ -720,7 +720,7 @@ DualChatService: externalUserId is required for customer chat
 
 ## Customer Chat Component
 
-The `<syncagent-customer-chat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to human agents via Pusher, and satisfaction rating — with zero custom UI required.
+The `<syncagent-customer-chat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to your team, and satisfaction rating — with zero custom UI required.
 
 ```typescript
 import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
@@ -761,8 +761,8 @@ export class AppComponent {
 | `darkMode` | `boolean` | `false` | Enable dark mode color scheme |
 | `className` | `string` | — | Additional CSS class on the root container |
 | `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text) |
-| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages |
-| `pusherCluster` | `string` | `"us2"` | Pusher cluster |
+| `pusherKey` | `string` | — | Deprecated: your team's messages arrive without it |
+| `pusherCluster` | `string` | — | Deprecated |
 | `metadata` | `Record<string, any>` | — | Custom metadata attached to conversations |
 
 ### Outputs

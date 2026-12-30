@@ -71,6 +71,40 @@ describe("widget script", () => {
     expect(JSON.parse(fetchMock.mock.lastCall![1].body)).toEqual({ rating: 1, externalUserId });
   });
 
+  it("shows what a person writes, and asks for a rating when they are done", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      sa().init({ endpoint: "/api/syncagent", customerMode: true, subtitle: "Support", persistKey: "person" });
+      let updates: any = { status: "human_assigned", messages: [{ id: "m1", content: "Hi, this is <b>Ama</b>", timestamp: "2026-12-30T10:00:00Z" }] };
+      let response = "Connecting you";
+      fetchMock.mockImplementation(async (url: string) =>
+        Response.json(url.endsWith("/updates") ? updates : { response, conversationId: "c9", escalated: true })
+      );
+      const { externalUserId } = await ask("A person please");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fetchMock.mock.lastCall![0]).toBe("/api/syncagent/conversations/c9/updates");
+      expect(document.getElementById("sa-msgs")!.textContent).toContain("Hi, this is <b>Ama</b>");
+      expect(document.getElementById("sa-subtitle")!.textContent).toBe("Connected to our team");
+
+      // No reply from the assistant any more, so no empty bubble either
+      response = "";
+      await ask("Thanks");
+      expect(JSON.parse(localStorage.getItem("sa_chat_person")!).map((m: any) => m.content)).toEqual([
+        "A person please", "Connecting you", "Hi, this is <b>Ama</b>", "Thanks",
+      ]);
+
+      updates = { status: "resolved", messages: [] };
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(JSON.parse(fetchMock.mock.lastCall![1].body)).toEqual({ externalUserId, after: "m1" });
+      expect(document.getElementById("sa-rating-stars")).not.toBeNull();
+      const asked = fetchMock.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetchMock.mock.calls.length).toBe(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows HTML in a reply as text", async () => {
     sa().init({ endpoint: "/api/syncagent" });
     fetchMock.mockImplementation(async () => reply("<img src=x onerror=alert(1)>", 100));

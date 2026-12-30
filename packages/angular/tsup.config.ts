@@ -6,5 +6,5 @@ export default defineConfig({
   dts: true,
   clean: true,
   splitting: false,
-  external: ["@angular/core", "@angular/common", "@angular/forms", "rxjs", "@syncagent/js", "pusher-js"],
+  external: ["@angular/core", "@angular/common", "@angular/forms", "rxjs", "@syncagent/js"],
 });

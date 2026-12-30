@@ -5,6 +5,7 @@ import { connectPlatformDB } from "@/lib/db/platform";
 import { createConnector } from "@/lib/agent/connectors";
 import { isOutsideBusinessHours } from "@/lib/agent/customer/business-hours";
 import { buildCustomerAgentSystemPrompt, RAGChunk } from "@/lib/agent/system-prompt";
+import { announceUpdate } from "@/lib/realtime/announce";
 import { loadSchema } from "@/lib/agent/schema-cache";
 import { getEffectiveOperations } from "@/lib/agent/customer/customer-agent";
 import { customerDatabase, customerDatabaseTools, customerFilter } from "@/lib/agent/customer/customer-database";
@@ -24,6 +25,8 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400",
+  // Without this a page on another site can't read them
+  "Access-Control-Expose-Headers": "X-Conversation-Id, X-Escalated, X-Flow-Active",
 };
 
 export async function OPTIONS() {
@@ -99,8 +102,12 @@ export async function POST(request: Request) {
         ? "Thank you for your message. A human agent will be with you shortly."
         : "";
       await conversation.save();
+      await announceUpdate(conversation);
       return new Response(pendingMsg, {
-        headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS },
+        headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS,
+          "X-Conversation-Id": conversation._id.toString(),
+          "X-Escalated": "true",
+        },
       });
     }
 
@@ -114,7 +121,7 @@ export async function POST(request: Request) {
         });
         await conversation.save();
         return new Response(autoReplyResult.message, {
-          headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS },
+          headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS, "X-Conversation-Id": conversation._id.toString() },
         });
       }
     }
@@ -136,6 +143,9 @@ export async function POST(request: Request) {
           conversation.metadata = { ...conversation.metadata, flowSession: stepResult.session ?? null };
           if (content) {
             conversation.messages.push({ role: "assistant", content, timestamp: new Date(), channel: "widget" });
+          }
+          if (stepResult.type === "escalate") {
+            await new HandoffEngine().escalate(conversation, "A conversation flow asked for a person", "flow");
           }
           await conversation.save();
           return new Response(content, {
@@ -162,11 +172,15 @@ export async function POST(request: Request) {
           if (content) {
             conversation.messages.push({ role: "assistant", content, timestamp: new Date(), channel: "widget" });
           }
+          if (stepResult.type === "escalate") {
+            await new HandoffEngine().escalate(conversation, "A conversation flow asked for a person", "flow");
+          }
           await conversation.save();
           return new Response(content, {
             headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS_HEADERS,
               "X-Conversation-Id": conversation._id.toString(),
               "X-Flow-Active": "true",
+              "X-Escalated": stepResult.type === "escalate" ? "true" : "false",
             },
           });
         }

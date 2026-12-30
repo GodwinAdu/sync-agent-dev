@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
@@ -57,11 +57,10 @@ export async function POST(request: NextRequest) {
   const router = new ChannelRouter();
   const message = router.normalize("sms", payload);
 
-  // Process through Customer Agent pipeline (includes sentiment analysis,
-  // escalation detection, AI response, and outbound delivery)
-  processChannelMessage(project, message, router).catch((err) => {
-    console.error("[SMS Channel] Pipeline error:", err.message);
-  });
+  // The provider waits for this response, so the answer is written afterwards
+  after(() =>
+    processChannelMessage(project, message).catch((err) => console.error("[SMS Channel] No answer:", err.message))
+  );
 
   // Respond with empty TwiML to acknowledge receipt without sending a reply
   // (the pipeline will deliver the response asynchronously via the Channel Router)

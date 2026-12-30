@@ -1,4 +1,4 @@
-import { ref, type Ref } from "vue";
+import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from "vue";
 import {
   SyncAgentClient,
   validateGuestForm,
@@ -104,6 +104,28 @@ export function useCustomerChat(options: UseCustomerChatOptions): UseCustomerCha
     guestFormConfig?.onSubmit?.(identity);
   }
 
+  // While a person answers, their messages come in here
+  let lastAgentMessage: string | undefined;
+  let stopWatching: (() => void) | undefined;
+  watch([isEscalated, conversationId], ([escalated, id]) => {
+    stopWatching?.();
+    stopWatching = undefined;
+    if (!escalated || !id) return;
+    stopWatching = client.watchConversation(id, {
+      after: lastAgentMessage,
+      onMessage: (message) => {
+        lastAgentMessage = message.id;
+        messages.value = [...messages.value, { role: "assistant", content: message.content }];
+      },
+      onResolved: () => {
+        isEscalated.value = false;
+        isResolved.value = true;
+        options.onResolved?.(id);
+      },
+    });
+  }, { flush: "sync" });
+  if (getCurrentScope()) onScopeDispose(() => stopWatching?.());
+
   async function sendMessage(content: string, metadata?: Record<string, any>) {
     // Prevent sending messages when guest is not identified
     if (!isIdentified.value) {
@@ -117,11 +139,13 @@ export function useCustomerChat(options: UseCustomerChatOptions): UseCustomerCha
     messages.value = [...messages.value, userMsg];
     isLoading.value = true;
     error.value = null;
+    isResolved.value = false;
 
     const chatOptions: CustomerChatOptions = {
       conversationId: conversationId.value || undefined,
       metadata,
       onEscalated: () => {
+        if (isEscalated.value) return;
         isEscalated.value = true;
         options.onEscalated?.();
       },
@@ -159,6 +183,7 @@ export function useCustomerChat(options: UseCustomerChatOptions): UseCustomerCha
   }
 
   function reset() {
+    lastAgentMessage = undefined;
     messages.value = [];
     conversationId.value = null;
     isLoading.value = false;

@@ -95,6 +95,7 @@ const NAV = [
   { id: "persistence",    label: "Persistence" },
   { id: "vanilla-widget", label: "Vanilla Widget" },
   { id: "rest-api",       label: "REST API" },
+  { id: "channels",       label: "Channels & Inbox" },
   { id: "webhooks",       label: "Webhooks" },
   { id: "security",       label: "Security" },
   { id: "dashboard-setup", label: "Dashboard Setup" },
@@ -374,7 +375,7 @@ function MyChat() {
             </Sub>
 
             <Sub title="Customer Chat — Pre-built Widget">
-              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget with zero custom UI. Handles guest identification, AI messaging, escalation to human agents, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget with zero custom UI. Handles guest identification, AI messaging, escalation to human agents, your team's messages, satisfaction rating, and WCAG AA theming.</p>
               <Code lang="tsx">{`import { SyncAgentCustomerChat } from "@syncagent/react";
 
 // Minimal setup — floating widget in bottom-right corner
@@ -413,9 +414,6 @@ export function SupportWidget() {
         emailPlaceholder: "you@company.com",
         phonePlaceholder: "+1 (555) 000-0000",
       }}
-      // Real-time human agent messages
-      pusherKey={process.env.NEXT_PUBLIC_PUSHER_KEY}
-      pusherCluster="us2"
       // Events
       onEscalated={() => console.log("Escalated to human agent")}
       onResolved={(id) => console.log("Resolved:", id)}
@@ -763,7 +761,7 @@ const { messages, sendMessage } = useSyncAgent({
             </Sub>
 
             <Sub title="Customer Chat — Pre-built Widget">
-              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as a Vue component. Handles guest identification, AI messaging, escalation, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as a Vue component. Handles guest identification, AI messaging, escalation, your team's messages, satisfaction rating, and WCAG AA theming.</p>
               <Code lang="vue">{`<script setup lang="ts">
 import { SyncAgentCustomerChat } from "@syncagent/vue";
 import type { GuestIdentity } from "@syncagent/vue";
@@ -793,8 +791,6 @@ function onGuestIdentified(identity: GuestIdentity) {
     welcome-message="Hi! How can we help you today?"
     accent-color="#6366f1"
     :dark-mode="false"
-    pusher-key="your_pusher_key"
-    pusher-cluster="us2"
     @escalated="onEscalated"
     @resolved="onResolved"
     @guest-identified="onGuestIdentified"
@@ -928,7 +924,7 @@ this.agent.status$
             </Sub>
 
             <Sub title="Customer Chat — Pre-built Widget">
-              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as an Angular standalone component. Handles guest identification, AI messaging, escalation, real-time Pusher messages, satisfaction rating, and WCAG AA theming.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Drop in a complete customer support chat widget as an Angular standalone component. Handles guest identification, AI messaging, escalation, your team's messages, satisfaction rating, and WCAG AA theming.</p>
               <Code lang="typescript">{`import { Component } from "@angular/core";
 import { SyncAgentCustomerChatComponent } from "@syncagent/angular";
 import type { GuestIdentity } from "@syncagent/angular";
@@ -949,8 +945,6 @@ import type { GuestIdentity } from "@syncagent/angular";
       welcomeMessage="Hi! How can we help you today?"
       accentColor="#6366f1"
       [darkMode]="false"
-      [pusherKey]="pusherKey"
-      pusherCluster="us2"
       [externalUserId]="currentUser?.id"
       [metadata]="{ page: currentRoute }"
       [guestForm]="guestFormConfig"
@@ -961,7 +955,6 @@ import type { GuestIdentity } from "@syncagent/angular";
   \`,
 })
 export class SupportComponent {
-  pusherKey = "your_pusher_key"; // optional
   currentUser = { id: "user_123" }; // from your auth service
   currentRoute = "/support";
 
@@ -1778,13 +1771,13 @@ export class DualDashboardComponent implements OnInit {
           <Section id="customer-chat-widget" title="Customer Chat Widget">
             <Sub title="Overview">
               <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
-                The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{'<SyncAgentCustomerChat>'}</code> component is a pre-built, drop-in customer support widget available for React, Next.js, Vue, and Angular. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to human agents via Pusher, satisfaction rating, and WCAG AA-compliant theming — all with zero custom UI required.
+                The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{'<SyncAgentCustomerChat>'}</code> component is a pre-built, drop-in customer support widget available for React, Next.js, Vue, and Angular. It handles the full conversation lifecycle — guest identification, AI messaging, escalation to your team, satisfaction rating, and WCAG AA-compliant theming — all with zero custom UI required.
               </p>
               <div className="grid md:grid-cols-2 gap-4 mt-4">
                 {[
                   { icon: "🎨", title: "Themeable", desc: "Pass an accent color and dark mode flag — the theme engine generates a full WCAG-compliant palette automatically." },
                   { icon: "♿", title: "Accessible", desc: "ARIA roles, keyboard navigation, focus management, and 4.5:1 text contrast built in." },
-                  { icon: "🔌", title: "Real-time", desc: "Pusher integration for live human agent messages during escalation, with polling fallback." },
+                  { icon: "🔌", title: "Real-time", desc: "After an escalation, what your team writes appears in the chat within seconds. No extra service needed." },
                   { icon: "🌐", title: "Cross-framework", desc: "Same API surface across React, Next.js, Vue 3, and Angular 17+." },
                 ].map(f => (
                   <div key={f.title} className="p-4 border border-[var(--border)] rounded-xl bg-[var(--card)]">
@@ -1870,8 +1863,8 @@ export class SupportComponent {
                 ["darkMode", "boolean", "false", "Enable dark mode color scheme"],
                 ["className", "string", "—", "Additional CSS class on the root container"],
                 ["guestForm", "GuestFormConfig", "—", "Custom guest form configuration (title, subtitle, placeholders, button text)"],
-                ["pusherKey", "string", "—", "Pusher app key for real-time human agent messages"],
-                ["pusherCluster", "string", '"us2"', "Pusher cluster"],
+                ["pusherKey", "string", "—", "Deprecated: not needed any more"],
+                ["pusherCluster", "string", "—", "Deprecated: not needed any more"],
                 ["metadata", "Record<string, any>", "—", "Custom metadata attached to conversations"],
               ]} />
             </Sub>
@@ -3622,6 +3615,44 @@ const agent = new SyncAgentClient({
             </Sub>
           </Section>
 
+          {/* Channels */}
+          <Section id="channels" title="Channels & Inbox">
+            <p className="text-sm text-[var(--muted-foreground)]">Besides the web chat, the support agent answers on WhatsApp, email, SMS and Slack. When a customer needs a person, the conversation appears in the project&apos;s Live Inbox. What your team writes there goes back to the customer the way they came: to their phone, mailbox, Slack thread or web chat.</p>
+            <Sub title="Connect a channel">
+              <p className="text-sm text-[var(--muted-foreground)]">Open the project&apos;s Channels panel and enter the credentials. SyncAgent asks the provider if they work, and saves the secrets encrypted. Then give the provider this webhook address on your server:</p>
+              <ul className="text-sm text-[var(--muted-foreground)] list-disc pl-5 space-y-1">
+                <li><strong>WhatsApp:</strong> <code className="text-xs">/api/v1/channels/whatsapp</code>. In the Meta app, subscribe to messages and enter your <code className="text-xs">WHATSAPP_VERIFY_TOKEN</code> as the verify token.</li>
+                <li><strong>SMS:</strong> <code className="text-xs">/api/v1/channels/sms</code>. In Twilio, set it on the number, for incoming messages.</li>
+                <li><strong>Slack:</strong> <code className="text-xs">/api/v1/channels/slack</code>. In the Slack app, set it under Event Subscriptions and choose the message events. The bot needs the <code className="text-xs">chat:write</code> scope.</li>
+                <li><strong>Email:</strong> <code className="text-xs">/api/v1/channels/email</code>. Your inbound mail provider calls it, signed as described below.</li>
+              </ul>
+              <Note type="info">Channel conversations use the knowledge base, flows and persona. They don&apos;t query your database, because SyncAgent doesn&apos;t save connection strings.</Note>
+              <Note type="info">WhatsApp only lets you answer within 24 hours of the customer&apos;s last message. A message that didn&apos;t arrive is marked in the inbox with the provider&apos;s reason, and can be sent again.</Note>
+            </Sub>
+            <Sub title="Email">
+              <p className="text-sm text-[var(--muted-foreground)]">Replies go out through your SMTP server. For incoming mail, post JSON to the webhook with <code className="text-xs">from</code>, <code className="text-xs">to</code>, <code className="text-xs">subject</code>, <code className="text-xs">text</code> and <code className="text-xs">messageId</code>, and <code className="text-xs">headers</code> if you have them: bounces and out-of-office mail are then ignored. Sign it with <code className="text-xs">EMAIL_WEBHOOK_SECRET</code>:</p>
+              <Code lang="typescript">{`const timestamp = String(Math.floor(Date.now() / 1000));
+const signature = createHmac("sha256", process.env.EMAIL_WEBHOOK_SECRET)
+  .update(\`\${timestamp}.\${body}\`)
+  .digest("hex");
+// headers: "X-Webhook-Timestamp": timestamp, "X-Webhook-Signature": signature`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)]">Enter the address customers write to in the Channels panel. If you leave it empty, SyncAgent makes one on the domain in <code className="text-xs">EMAIL_INBOUND_DOMAIN</code>.</p>
+            </Sub>
+            <Sub title="Your team's messages in a custom chat">
+              <p className="text-sm text-[var(--muted-foreground)]">The ready-made chats, the hooks and the script widget show them by themselves. With only the JS SDK, use <code className="text-xs">watchConversation()</code>:</p>
+              <Code lang="typescript">{`const result = await client.customerChat("I'd like to talk to a person");
+
+if (result.escalated) {
+  const stop = client.watchConversation(result.conversationId, {
+    onMessage: (message) => show(message.content),
+    onResolved: () => askForRating(),
+  });
+  // stop() when the chat closes
+}`}</Code>
+              <p className="text-sm text-[var(--muted-foreground)]">It asks <code className="text-xs">POST /api/v1/conversations/:id/updates</code> every 4 seconds, with the customer&apos;s <code className="text-xs">externalUserId</code> and the id of the last message it has. If your app has its own route in front of SyncAgent, update @syncagent/server too: older versions don&apos;t pass these requests on.</p>
+            </Sub>
+          </Section>
+
           {/* Webhooks */}
           <Section id="webhooks" title="Webhooks & Events">
             <p className="text-sm text-[var(--muted-foreground)]">Configure webhook endpoints to receive real-time notifications when events occur in your SyncAgent project.</p>
@@ -3928,6 +3959,9 @@ npm install @syncagent/vue@0.4.0 @syncagent/angular@0.4.0 @syncagent/nextjs@0.4.
                   <li><span className="text-amber-600 font-medium">Changed:</span> The support agent only uses the database for identified customers</li>
                   <li><span className="text-amber-600 font-medium">Changed:</span> WhatsApp needs the app secret, and every channel message must be signed</li>
                   <li><span className="text-amber-600 font-medium">Deprecated:</span> The <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">create*Config()</code> helpers for Next.js, which sent secrets to the browser</li>
+                  <li><span className="text-emerald-600 font-medium">Added:</span> <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">watchConversation()</code>, and your team&apos;s messages in every web chat, without Pusher</li>
+                  <li><span className="text-blue-600 font-medium">Fixed:</span> Replies now reach customers on WhatsApp, email, SMS and Slack</li>
+                  <li><span className="text-red-600 font-medium">Removed:</span> The Discord channel, which could never receive messages</li>
                   <li><span className="text-blue-600 font-medium">Fixed:</span> Limits on operations, collections and tenants now apply to every kind of query</li>
                   <li><span className="text-blue-600 font-medium">Fixed:</span> Custom tools continue the conversation with their result</li>
                 </ul>

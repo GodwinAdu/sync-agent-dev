@@ -1,4 +1,5 @@
 import { lookup } from "node:dns";
+import { lookup as lookupAsync } from "node:dns/promises";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { Agent, buildConnector, fetch as undiciFetch } from "undici";
 
@@ -49,6 +50,14 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
     callback(null, usable[0].address, usable[0].family);
   });
 };
+
+/** The address of a host that isn't private, for connections other than fetch(). */
+export async function resolvePublicHost(host: string): Promise<string> {
+  const addresses = await lookupAsync(host.replace(/^\[|\]$/g, ""), { all: true });
+  const usable = allowPrivate() ? addresses : addresses.filter((a) => !isPrivateAddress(a.address));
+  if (usable.length === 0) throw refuse(host);
+  return usable[0].address;
+}
 
 const connect = buildConnector({ lookup: publicLookup, timeout: 10_000 } as buildConnector.BuildOptions);
 const agent = new Agent({

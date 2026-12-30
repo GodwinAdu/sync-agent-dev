@@ -5,6 +5,8 @@ import { createCustomerAgent, CustomerAgentResponse } from "@/lib/agent/customer
 import { isOutsideBusinessHours } from "@/lib/agent/customer/business-hours";
 import { fireWebhook } from "@/lib/webhooks/dispatch";
 import { findOrCreateConversation } from "@/lib/agent/customer/find-conversation";
+import { shouldAIRespond } from "@/lib/agent/customer/state-machine";
+import { announceUpdate } from "@/lib/realtime/announce";
 import { loadSchema } from "@/lib/agent/schema-cache";
 import ConversationFlow from "@/lib/models/conversation-flow";
 import type { CollectionSchema } from "@/lib/agent/connectors";
@@ -194,37 +196,16 @@ export async function POST(request: Request) {
       }).catch(() => {});
     }
 
-    // Fire escalation webhook and Pusher notification if escalated
-    // (Already handled by HandoffEngine.escalate() in the Customer Agent pipeline)
-
-    // Publish real-time message event via Pusher for Live Inbox
-    // Requirements: 5.2, 7.1
-    if (response.content) {
-      try {
-        const { pusherService } = await import("@/lib/realtime/pusher-server");
-        await pusherService.trigger(
-          `private-conversation-${conversation._id.toString()}`,
-          "conversation:message",
-          {
-            conversationId: conversation._id.toString(),
-            message: {
-              role: "assistant",
-              content: response.content,
-              timestamp: new Date().toISOString(),
-              channel: "widget",
-            },
-          }
-        );
-      } catch {
-        // Pusher failure is non-critical
-      }
-    }
+    // Someone in the inbox is waiting for this message
+    const withPerson = !shouldAIRespond(conversation);
+    if (withPerson) await announceUpdate(conversation);
 
     // Build the response payload
     const responsePayload: Record<string, any> = {
       conversationId: conversation._id.toString(),
       response: response.content,
-      escalated: response.escalated,
+      // Also true later on, so a chat that was reloaded knows to wait for a person
+      escalated: response.escalated || withPerson,
       autoReply: response.autoReply,
       flowActive: response.flowActive,
       resolved: conversation.status === "resolved",

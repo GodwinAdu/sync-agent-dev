@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { connectPlatformDB } from "../db/platform";
 import Project from "../models/project";
@@ -11,7 +12,21 @@ export interface AuthResult {
   logRequest: (data: { status: number; latencyMs: number; toolsUsed?: string[]; error?: string | null; tokensUsed?: number; userMessage?: string | null; keyPrefix?: string | null; failedTool?: string | null }) => void;
 }
 
-export async function authenticateApiKey(request: Request): Promise<AuthResult | Response> {
+// bcrypt is slow on purpose, and a waiting chat asks every few seconds. A key that was
+// right for a stored hash stays right for it; a revoked key has no stored hash any more.
+const checkedKeys = new Map<string, string>();
+
+async function matches(key: string, hash: string): Promise<boolean> {
+  const digest = createHash("sha256").update(key).digest("base64");
+  if (checkedKeys.get(digest) === hash) return true;
+  if (!(await bcrypt.compare(key, hash))) return false;
+  if (checkedKeys.size >= 1000) checkedKeys.clear();
+  checkedKeys.set(digest, hash);
+  return true;
+}
+
+/** `count: false` is for requests that only ask for news, which shouldn't count as usage. */
+export async function authenticateApiKey(request: Request, { count = true } = {}): Promise<AuthResult | Response> {
   const key = request.headers.get("authorization")?.replace("Bearer ", "").trim();
   if (!key) {
     return new Response(JSON.stringify({ error: "Missing API key. Pass it as: Authorization: Bearer sa_..." }), {
@@ -33,26 +48,28 @@ export async function authenticateApiKey(request: Request): Promise<AuthResult |
   }
 
   const keyEntry = project.apiKeys.find((k: any) => k.prefix === prefix);
-  if (!keyEntry || !(await bcrypt.compare(key, keyEntry.key))) {
+  if (!keyEntry || !(await matches(key, keyEntry.key))) {
     return new Response(JSON.stringify({ error: "Invalid API key" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  // Count requests per month, for the dashboard
-  const now = new Date();
-  const periodStart = project.usage?.periodStart ?? now;
-  const isNewMonth = now.getFullYear() !== periodStart.getFullYear() || now.getMonth() !== periodStart.getMonth();
+  if (count) {
+    // Count requests per month, for the dashboard
+    const now = new Date();
+    const periodStart = project.usage?.periodStart ?? now;
+    const isNewMonth = now.getFullYear() !== periodStart.getFullYear() || now.getMonth() !== periodStart.getMonth();
 
-  if (isNewMonth) {
-    project.usage = { requestsThisMonth: 0, periodStart: now };
+    if (isNewMonth) {
+      project.usage = { requestsThisMonth: 0, periodStart: now };
+    }
+
+    // Increment usage and update last used
+    project.usage.requestsThisMonth += 1;
+    keyEntry.lastUsedAt = now;
+    await project.save();
   }
-
-  // Increment usage and update last used
-  project.usage.requestsThisMonth += 1;
-  keyEntry.lastUsedAt = now;
-  await project.save();
 
   // Return a logRequest helper so the chat route can log after completion
   const projectId = project._id;

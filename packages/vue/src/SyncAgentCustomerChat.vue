@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted, nextTick } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
 import {
   SyncAgentClient,
   computeTheme,
@@ -11,7 +11,6 @@ import {
   type Message,
 } from "@syncagent/js";
 import { useCustomerChat } from "./customer-chat";
-import { usePusherMessages, type PusherMessage } from "./use-pusher-messages";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -38,7 +37,9 @@ export interface SyncAgentCustomerChatProps {
   darkMode?: boolean;
   className?: string;
   guestForm?: GuestFormConfig;
+  /** @deprecated Not needed any more: your team's messages arrive without Pusher. */
   pusherKey?: string;
+  /** @deprecated Not needed any more. */
   pusherCluster?: string;
   metadata?: Record<string, any>;
 }
@@ -155,7 +156,7 @@ const {
   },
 });
 
-// ─── Pusher Real-Time Integration ─────────────────────────────────────────────
+// ─── Shown Messages ───────────────────────────────────────────────────────────
 
 interface DisplayMessage {
   id: string;
@@ -164,48 +165,6 @@ interface DisplayMessage {
   timestamp: Date;
   systemType?: "escalation" | "resolution" | "info";
 }
-
-const pusherMessages = ref<DisplayMessage[]>([]);
-const pusherConnected = ref(false);
-
-const existingMessageIds = computed(() => {
-  const ids = new Set<string>();
-  messages.value.forEach((_msg: Message, idx: number) => ids.add(`msg-${idx}`));
-  pusherMessages.value.forEach((msg: DisplayMessage) => ids.add(msg.id));
-  return ids;
-});
-
-const pusherEnabled = computed(() => isEscalated.value && !!props.pusherKey);
-
-const { isConnected: pusherIsConnected, disconnect: disconnectPusher } =
-  usePusherMessages({
-    enabled: pusherEnabled,
-    pusherKey: props.pusherKey || "",
-    pusherCluster: props.pusherCluster || "us2",
-    conversationId,
-    existingMessageIds,
-    onMessage: (message: PusherMessage) => {
-      const displayMsg: DisplayMessage = {
-        id: message.id,
-        role: "assistant",
-        content: message.content,
-        timestamp: message.timestamp
-          ? new Date(message.timestamp)
-          : new Date(),
-      };
-      pusherMessages.value = [...pusherMessages.value, displayMsg];
-    },
-    onConnectionChange: (connected: boolean) => {
-      pusherConnected.value = connected;
-    },
-  });
-
-watch(isResolved, (resolved) => {
-  if (resolved) {
-    disconnectPusher();
-    pusherMessages.value = [];
-  }
-});
 
 // ─── Effective Welcome Message ────────────────────────────────────────────────
 
@@ -224,8 +183,6 @@ const displayMessages = computed<DisplayMessage[]>(() => {
       timestamp: new Date(),
     })
   );
-
-  msgs.push(...pusherMessages.value);
 
   if (error.value) {
     msgs.push({
@@ -397,10 +354,6 @@ const handleStarKeydown = handleRatingKeydown;
 const canSend = computed(() => messageInput.value.trim().length > 0 && !isLoading.value);
 
 // ─── Cleanup ──────────────────────────────────────────────────────────────────
-
-onUnmounted(() => {
-  disconnectPusher();
-});
 </script>
 
 <template>

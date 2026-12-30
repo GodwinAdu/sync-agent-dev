@@ -1,5 +1,6 @@
 import { IChannelConfig } from "@/lib/models/project";
 import { nanoid } from "nanoid";
+import { channelSenders } from "./channel-senders";
 
 /**
  * Result of a credential validation attempt.
@@ -7,6 +8,8 @@ import { nanoid } from "nanoid";
 export interface ValidationResult {
   success: boolean;
   error?: string;
+  /** What the provider told us and we need later. */
+  credentials?: Record<string, string>;
 }
 
 /**
@@ -44,11 +47,6 @@ export interface ICredentialValidator {
 const VALIDATION_TIMEOUT_MS = 30_000;
 
 /**
- * Domain used for generating inbound email addresses.
- */
-const INBOUND_EMAIL_DOMAIN = "inbound.syncagent.io";
-
-/**
  * Channel Manager — handles credential validation, activation, and expiry
  * detection for all supported communication channels.
  *
@@ -76,7 +74,6 @@ export class ChannelManager {
       this.validators.set("email", new EmailValidator());
       this.validators.set("sms", new SmsValidator());
       this.validators.set("slack", new SlackValidator());
-      this.validators.set("discord", new DiscordValidator());
     }
   }
 
@@ -115,9 +112,9 @@ export class ChannelManager {
 
       if (result.success) {
         // For email channels, generate a unique inbound address if not already set
-        const credentials = { ...channelConfig.credentials };
-        if (channelConfig.type === "email" && !credentials.inboundAddress) {
-          credentials.inboundAddress = this.generateInboundEmailAddress();
+        const credentials = { ...channelConfig.credentials, ...result.credentials };
+        if (channelConfig.type === "email") {
+          credentials.inboundAddress = (credentials.inboundAddress || this.generateInboundEmailAddress()).trim().toLowerCase();
         }
 
         return {
@@ -226,7 +223,9 @@ export class ChannelManager {
    */
   generateInboundEmailAddress(): string {
     const uniqueId = nanoid(12);
-    return `support-${uniqueId}@${INBOUND_EMAIL_DOMAIN}`;
+    const domain = process.env.EMAIL_INBOUND_DOMAIN;
+    if (!domain) throw new Error("Enter the address your customers write to, or set EMAIL_INBOUND_DOMAIN to have one made");
+    return `support-${uniqueId}@${domain}`.toLowerCase();
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────────
@@ -284,18 +283,9 @@ export class WhatsAppValidator implements ICredentialValidator {
       };
     }
 
-    // In production, this would make an API call to verify the token:
-    // GET https://graph.facebook.com/v18.0/{phoneNumberId}
-    // Authorization: Bearer {accessToken}
     try {
-      const isValid = await this.verifyWithApi(phoneNumberId, accessToken, businessAccountId);
-      if (!isValid) {
-        return {
-          success: false,
-          error: "WhatsApp API rejected the provided credentials",
-        };
-      }
-      return { success: true };
+      const found = await channelSenders.whatsapp.verify(credentials);
+      return { success: true, ...(found && { credentials: found }) };
     } catch (err: any) {
       return {
         success: false,
@@ -321,21 +311,6 @@ export class WhatsAppValidator implements ICredentialValidator {
       }
     }
     return { channel: "whatsapp", isExpired: false };
-  }
-
-  /**
-   * Verify credentials against the WhatsApp Business API.
-   * In production, this makes an actual HTTP request.
-   * This method can be overridden in tests.
-   */
-  protected async verifyWithApi(
-    _phoneNumberId: string,
-    _accessToken: string,
-    _businessAccountId: string
-  ): Promise<boolean> {
-    // Default implementation assumes valid credentials when format checks pass.
-    // In production, this would call the WhatsApp Business API.
-    return true;
   }
 }
 
@@ -381,14 +356,8 @@ export class EmailValidator implements ICredentialValidator {
     }
 
     try {
-      const isValid = await this.verifySmtpConnection(smtpHost, port, smtpUser, smtpPass);
-      if (!isValid) {
-        return {
-          success: false,
-          error: "Failed to connect to SMTP server with provided credentials",
-        };
-      }
-      return { success: true };
+      const found = await channelSenders.email.verify(credentials);
+      return { success: true, ...(found && { credentials: found }) };
     } catch (err: any) {
       return {
         success: false,
@@ -400,19 +369,6 @@ export class EmailValidator implements ICredentialValidator {
   checkExpiry(_credentials: Record<string, string>): CredentialExpiryInfo {
     // Email SMTP credentials typically don't expire (password-based)
     return { channel: "email", isExpired: false };
-  }
-
-  /**
-   * Verify SMTP connection. In production, this attempts an actual SMTP connection.
-   * This method can be overridden in tests.
-   */
-  protected async verifySmtpConnection(
-    _host: string,
-    _port: number,
-    _user: string,
-    _pass: string
-  ): Promise<boolean> {
-    return true;
   }
 }
 
@@ -453,14 +409,8 @@ export class SmsValidator implements ICredentialValidator {
     }
 
     try {
-      const isValid = await this.verifyWithTwilio(accountSid, authToken, phoneNumber);
-      if (!isValid) {
-        return {
-          success: false,
-          error: "Twilio API rejected the provided credentials",
-        };
-      }
-      return { success: true };
+      const found = await channelSenders.sms.verify(credentials);
+      return { success: true, ...(found && { credentials: found }) };
     } catch (err: any) {
       return {
         success: false,
@@ -472,18 +422,6 @@ export class SmsValidator implements ICredentialValidator {
   checkExpiry(_credentials: Record<string, string>): CredentialExpiryInfo {
     // Twilio auth tokens don't expire unless rotated
     return { channel: "sms", isExpired: false };
-  }
-
-  /**
-   * Verify credentials against the Twilio API.
-   * In production, this makes an actual HTTP request.
-   */
-  protected async verifyWithTwilio(
-    _accountSid: string,
-    _authToken: string,
-    _phoneNumber: string
-  ): Promise<boolean> {
-    return true;
   }
 }
 
@@ -514,14 +452,8 @@ export class SlackValidator implements ICredentialValidator {
     }
 
     try {
-      const isValid = await this.verifyWithSlackApi(botToken);
-      if (!isValid) {
-        return {
-          success: false,
-          error: "Slack API rejected the provided bot token",
-        };
-      }
-      return { success: true };
+      const found = await channelSenders.slack.verify(credentials);
+      return { success: true, ...(found && { credentials: found }) };
     } catch (err: any) {
       return {
         success: false,
@@ -544,82 +476,5 @@ export class SlackValidator implements ICredentialValidator {
       };
     }
     return { channel: "slack", isExpired: false };
-  }
-
-  /**
-   * Verify bot token against the Slack API (auth.test endpoint).
-   * In production, this makes an actual HTTP request.
-   */
-  protected async verifyWithSlackApi(_botToken: string): Promise<boolean> {
-    return true;
-  }
-}
-
-/**
- * Discord Bot credential validator.
- *
- * Required credentials:
- * - botToken: Discord bot token
- * - applicationId: Discord application ID
- */
-export class DiscordValidator implements ICredentialValidator {
-  async validate(credentials: Record<string, string>): Promise<ValidationResult> {
-    const { botToken, applicationId } = credentials;
-
-    if (!botToken || !applicationId) {
-      return {
-        success: false,
-        error: "Missing required Discord credentials: botToken and applicationId are required",
-      };
-    }
-
-    // Discord bot tokens have a specific format (base64-encoded parts separated by dots)
-    const tokenParts = botToken.split(".");
-    if (tokenParts.length < 2) {
-      return {
-        success: false,
-        error: "Invalid bot token format: Discord bot tokens contain multiple dot-separated segments",
-      };
-    }
-
-    try {
-      const isValid = await this.verifyWithDiscordApi(botToken);
-      if (!isValid) {
-        return {
-          success: false,
-          error: "Discord API rejected the provided bot token",
-        };
-      }
-      return { success: true };
-    } catch (err: any) {
-      return {
-        success: false,
-        error: `Discord validation failed: ${err.message}`,
-      };
-    }
-  }
-
-  checkExpiry(credentials: Record<string, string>): CredentialExpiryInfo {
-    // Discord bot tokens don't expire unless regenerated.
-    // Check if a tokenResetAt marker has been set.
-    const { tokenResetAt } = credentials;
-    if (tokenResetAt) {
-      return {
-        channel: "discord",
-        isExpired: true,
-        expiresAt: new Date(tokenResetAt),
-        message:
-          "Discord bot token has been reset. Please generate a new token from the Discord Developer Portal.",
-      };
-    }
-    return { channel: "discord", isExpired: false };
-  }
-
-  /**
-   * Verify bot token against the Discord API (GET /users/@me).
-   * In production, this makes an actual HTTP request.
-   */
-  protected async verifyWithDiscordApi(_botToken: string): Promise<boolean> {
-    return true;
   }
 }

@@ -141,6 +141,7 @@ export function CrawlProgressView({ projectId, jobId, onCompleted }: CrawlProgre
 
   useEffect(() => {
     const pusher = getPusherClient();
+    if (!pusher) return; // the progress is also fetched every few seconds
     const channelName = `private-project-${projectId}`;
     const channel = pusher.subscribe(channelName);
 

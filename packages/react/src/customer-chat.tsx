@@ -18,7 +18,6 @@ import {
   SatisfactionRating,
   type DisplayMessage,
 } from "./customer-chat-components";
-import { usePusherMessages, type PusherMessage } from "./use-pusher-messages";
 
 // ─── Props Interface ──────────────────────────────────────────────────────────
 
@@ -73,9 +72,9 @@ export interface SyncAgentCustomerChatProps {
   guestForm?: GuestFormConfig;
 
   // --- Real-time ---
-  /** Pusher app key for real-time human agent messages */
+  /** @deprecated Not needed any more: your team's messages arrive without Pusher. */
   pusherKey?: string;
-  /** Pusher cluster (default: "us2") */
+  /** @deprecated Not needed any more. */
   pusherCluster?: string;
 
   // --- Callbacks ---
@@ -317,56 +316,6 @@ function CustomerChatInner(props: SyncAgentCustomerChatProps) {
     }
   }, [isResolved, conversationId, onResolved]);
 
-  // ─── Pusher Real-Time Integration ───────────────────────────────────────────
-
-  // Track messages received via Pusher (appended to display in chronological order)
-  const [pusherMessages, setPusherMessages] = useState<DisplayMessage[]>([]);
-  // Track Pusher connection status (used for silent fallback to polling)
-  const [pusherConnected, setPusherConnected] = useState(false);
-
-  // Compute existing message IDs for deduplication — includes both hook messages and Pusher messages
-  const existingMessageIds = useMemo(() => {
-    const ids = new Set<string>();
-    messages.forEach((_msg, idx) => ids.add(`msg-${idx}`));
-    pusherMessages.forEach((msg) => ids.add(msg.id));
-    return ids;
-  }, [messages, pusherMessages]);
-
-  // Handle new messages arriving via Pusher
-  const handlePusherMessage = useCallback((message: PusherMessage) => {
-    const displayMsg: DisplayMessage = {
-      id: message.id,
-      role: "assistant",
-      content: message.content,
-      timestamp: message.timestamp ? new Date(message.timestamp) : new Date(),
-    };
-    setPusherMessages((prev) => [...prev, displayMsg]);
-  }, []);
-
-  // Handle Pusher connection status changes (silent — no user-visible error)
-  const handlePusherConnectionChange = useCallback((connected: boolean) => {
-    setPusherConnected(connected);
-  }, []);
-
-  // Connect usePusherMessages hook — enabled when escalated and pusherKey is provided
-  const { disconnect: disconnectPusher } = usePusherMessages({
-    enabled: isEscalated && !!props.pusherKey,
-    pusherKey: props.pusherKey || "",
-    pusherCluster: props.pusherCluster || "us2",
-    conversationId,
-    existingMessageIds,
-    onMessage: handlePusherMessage,
-    onConnectionChange: handlePusherConnectionChange,
-  });
-
-  // Cleanup Pusher on resolution — disconnect when conversation is resolved/closed
-  useEffect(() => {
-    if (isResolved) {
-      disconnectPusher();
-      setPusherMessages([]);
-    }
-  }, [isResolved, disconnectPusher]);
-
   // Determine the effective welcome message: prop takes precedence over API-returned
   const effectiveWelcomeMessage = props.welcomeMessage ?? apiWelcomeMessage;
 
@@ -449,10 +398,6 @@ function CustomerChatInner(props: SyncAgentCustomerChatProps) {
       content: msg.content,
       timestamp: new Date(),
     }));
-
-    // Append Pusher messages (from human agents) in chronological order
-    // These are already deduplicated by the usePusherMessages hook
-    displayMessages.push(...pusherMessages);
 
     // Display API errors inline below last user message
     if (error) {

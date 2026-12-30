@@ -23,6 +23,30 @@ export interface CustomerChatResult {
   flowSession?: { flowId: string; currentNodeId: string };
 }
 
+/** A message a person from your team wrote */
+export interface AgentMessage {
+  id: string;
+  content: string;
+  timestamp: string;
+}
+
+/** What is new in a conversation that a person answers */
+export interface ConversationUpdates {
+  status: "open" | "pending_handoff" | "human_assigned" | "resolved" | "closed";
+  messages: AgentMessage[];
+}
+
+export interface WatchConversationOptions {
+  /** Id of the last message you already show, to get only newer ones */
+  after?: string;
+  /** Called for every message a person writes, in order */
+  onMessage: (message: AgentMessage) => void;
+  /** Called once, when your team resolves the conversation. Watching stops then. */
+  onResolved?: () => void;
+  /** How often to ask for news, in milliseconds. Default: 4000 */
+  interval?: number;
+}
+
 /** Guest identity data collected from the identification form */
 export interface GuestIdentity {
   name: string;

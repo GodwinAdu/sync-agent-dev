@@ -32,6 +32,12 @@ The model sees the questions, the database structure and the records it looks up
 
 The support chat's knowledge base also needs a model that makes embeddings, and MongoDB Atlas for its vector search ([index settings](lib/models/kb-chunk.ts)). It uses OpenAI's `text-embedding-3-small`; set `SYNCAGENT_EMBEDDINGS` to use another. After changing it, set the index to the new model's size and add your documents again. Without embeddings the support chat still answers, only without the knowledge base.
 
+## Support channels
+
+The support agent also answers on WhatsApp, email, SMS and Slack. Connect them in the project's Channels panel, which shows the webhook address to enter at the provider. When a customer needs a person, your team answers from the Live Inbox, and the reply goes back the way the customer came. `/docs#channels` has the details.
+
+[Pusher](https://pusher.com) is optional: it makes the inbox update at once instead of every few seconds.
+
 ## Work on it
 
 ```bash

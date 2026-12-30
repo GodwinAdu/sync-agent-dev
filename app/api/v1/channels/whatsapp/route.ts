@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
@@ -89,16 +89,23 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  // Normalize the message and process through the full Customer Agent pipeline
+  // One notification can carry several messages
   const router = new ChannelRouter();
-  const message = router.normalize("whatsapp", payload);
+  const messages = payload.entry
+    .flatMap((e: any) => e?.changes ?? [])
+    .map((change: any) => change?.value)
+    .filter((v: any) => String(v?.metadata?.phone_number_id) === String(phoneNumberId))
+    .flatMap((v: any) => (v.messages ?? []).map((m: any) => ({ ...v, messages: [m] })))
+    // Reactions and notices aren't something to answer
+    .filter((v: any) => !["reaction", "system", "unsupported"].includes(v.messages[0]?.type))
+    .map((v: any) => router.normalize("whatsapp", { entry: [{ changes: [{ value: v }] }] }));
 
-  // Process through Customer Agent pipeline (includes sentiment analysis,
-  // escalation detection, AI response, and outbound delivery)
-  processChannelMessage(project, message, router).catch((err) => {
-    console.error("[WhatsApp Channel] Pipeline error:", err.message);
+  // Meta waits for this response, so the answers are written afterwards
+  after(async () => {
+    for (const message of messages) {
+      await processChannelMessage(project, message).catch((err) => console.error("[WhatsApp Channel] No answer:", err.message));
+    }
   });
 
-  // Acknowledge receipt immediately (WhatsApp requires fast response)
   return Response.json({ received: true });
 }

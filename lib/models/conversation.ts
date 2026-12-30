@@ -12,6 +12,8 @@ export interface IConversationMessage {
   content: string;
   timestamp: Date;
   channel?: string;
+  /** The provider's id of a message that came in, to notice one that is sent twice. */
+  externalId?: string;
   attachments?: { type: string; url: string; placeholder: string; size?: number }[];
 }
 
@@ -50,6 +52,7 @@ const ConversationSchema = new Schema<IConversation>(
         content: { type: String, required: true },
         timestamp: { type: Date, default: Date.now },
         channel: { type: String },
+        externalId: { type: String },
         attachments: [
           {
             type: { type: String, required: true },

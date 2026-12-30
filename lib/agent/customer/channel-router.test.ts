@@ -143,6 +143,12 @@ describe("ChannelRouter", () => {
         expect(result.metadata.threadId).toBe("thread-abc");
       });
 
+      it("knows a customer by the address alone", () => {
+        const result = router.normalize("email", { from: '"Ama Mensah" <Ama@Example.com>', text: "Hi" });
+        expect(result.senderId).toBe("ama@example.com");
+        expect(result.metadata.contactName).toBe("Ama Mensah");
+      });
+
       it("should handle email attachments", () => {
         const payload = {
           from: "customer@example.com",
@@ -177,7 +183,7 @@ describe("ChannelRouter", () => {
         expect(result.channel).toBe("sms");
         expect(result.senderId).toBe("+15551234567");
         expect(result.content).toBe("Help me with my account");
-        expect(result.metadata.messageSid).toBe("SM123");
+        expect(result.metadata.messageId).toBe("SM123");
       });
 
       it("should handle MMS attachments", () => {
@@ -217,44 +223,6 @@ describe("ChannelRouter", () => {
         expect(result.content).toBe("Can someone help?");
         expect(result.metadata.channelId).toBe("C67890");
         expect(result.metadata.teamId).toBe("T11111");
-      });
-    });
-
-    describe("Discord normalization", () => {
-      it("should normalize a Discord message payload", () => {
-        const payload = {
-          id: "discord-msg-1",
-          author: { id: "user-discord-1", username: "JohnDoe" },
-          content: "I have a question",
-          channel_id: "ch-123",
-          guild_id: "guild-456",
-          timestamp: "2024-01-15T10:00:00Z",
-        };
-
-        const result = router.normalize("discord", payload);
-
-        expect(result.channel).toBe("discord");
-        expect(result.senderId).toBe("user-discord-1");
-        expect(result.content).toBe("I have a question");
-        expect(result.metadata.channelId).toBe("ch-123");
-        expect(result.metadata.guildId).toBe("guild-456");
-        expect(result.metadata.username).toBe("JohnDoe");
-      });
-
-      it("should handle Discord attachments", () => {
-        const payload = {
-          author: { id: "user-1" },
-          content: "Here's the file",
-          attachments: [
-            { filename: "log.txt", content_type: "text/plain", url: "https://cdn.discord/log.txt" },
-          ],
-        };
-
-        const result = router.normalize("discord", payload);
-
-        expect(result.content).toContain("Here's the file");
-        expect(result.content).toContain("[Attachment: log.txt]");
-        expect(result.attachments).toHaveLength(1);
       });
     });
 

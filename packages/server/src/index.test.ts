@@ -74,6 +74,10 @@ describe("createSyncAgentHandler", () => {
     expect(calls[2].body.externalUserId).toBe("guest_ab12");
     await make({ support: { externalUserId: "u1" } })(post("conversations/abc/rate", { rating: 5, externalUserId: "u2" }));
     expect(calls[3]).toMatchObject({ url: "https://agent.test/api/v1/conversations/abc/rate", body: { rating: 5, externalUserId: "u1" } });
+    await make({ support: { externalUserId: "u1" } })(post("conversations/abc/updates", { after: "m1", externalUserId: "u2", rating: 5 }));
+    expect(calls[4]).toMatchObject({ url: "https://agent.test/api/v1/conversations/abc/updates" });
+    expect(calls[4].body).toEqual({ after: "m1", externalUserId: "u1" });
+    expect((await make({ support: {} })(post("conversations/abc/updates", { externalUserId: "someone" }))).status).toBe(403);
   });
 
   it("refuses requests another site could send with the user's cookies", async () => {

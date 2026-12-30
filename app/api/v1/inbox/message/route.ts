@@ -4,12 +4,13 @@ import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Conversation from "@/lib/models/conversation";
-import { pusherService } from "@/lib/realtime/pusher-server";
+import Project from "@/lib/models/project";
+import { announceUpdate } from "@/lib/realtime/announce";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400",
 };
@@ -19,14 +20,38 @@ export async function OPTIONS() {
 }
 
 /**
+ * GET /api/v1/inbox/message?conversationId=...
+ * The whole conversation, for the team member who answers it.
+ */
+export async function GET(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401, headers: CORS_HEADERS });
+
+  await connectPlatformDB();
+  const id = request.nextUrl.searchParams.get("conversationId");
+  const conversation = mongoose.isValidObjectId(id) ? await Conversation.findById(id).lean<any>() : null;
+  if (!conversation || !(await canUseInbox(user._id, conversation.projectId, "read"))) {
+    return Response.json({ error: "Conversation not found" }, { status: 404, headers: CORS_HEADERS });
+  }
+  return Response.json(
+    {
+      success: true,
+      messages: conversation.messages.map((m: any) => ({ id: String(m._id), role: m.role, content: m.content, timestamp: m.timestamp })),
+    },
+    { headers: CORS_HEADERS }
+  );
+}
+
+/**
  * POST /api/v1/inbox/message
  * Send a message as a human agent in an assigned conversation.
  *
  * Body: { conversationId: string, content: string }
  *
- * Appends the message to the conversation, delivers it through the
- * Channel Router to the customer's originating channel, and triggers
- * Pusher events for real-time updates.
+ * Saves the message, and sends it to the customer when they wrote through WhatsApp,
+ * email, SMS or Slack. A web chat picks it up from /conversations/:id/updates.
+ *
+ * With `retry: true` in place of `content`, the last message is sent again.
  *
  * Requirements: 7.3, 7.7, 7.8
  */
@@ -51,7 +76,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { conversationId, content } = body;
+  const { conversationId, content, retry } = body;
 
   if (!conversationId) {
     return Response.json(
@@ -60,7 +85,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!content || typeof content !== "string" || content.trim().length === 0) {
+  if (!retry && (!content || typeof content !== "string" || content.trim().length === 0)) {
     return Response.json(
       { error: "content is required and must be a non-empty string" },
       { status: 400, headers: CORS_HEADERS }
@@ -94,65 +119,27 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Create the message object
-  const message = {
-    role: "human_agent" as const,
-    content: content.trim(),
-    timestamp: new Date(),
-    channel: conversation.channel,
-  };
-
-  // Append message to conversation
-  conversation.messages.push(message);
-  await conversation.save();
-
-  // Deliver the message through the Channel Router to the customer's channel
-  let deliveryResult: { success: boolean; error?: string } = { success: true };
-
-  // Only attempt channel delivery for non-widget channels
-  if (conversation.channel !== "widget") {
-    const channelRouter = new ChannelRouter();
-    deliveryResult = await channelRouter.deliverOutbound(conversation, content.trim());
-
-    // If delivery failed, mark it on the conversation
-    if (!deliveryResult.success) {
-      conversation.deliveryStatus = "failed";
-      conversation.deliveryError = deliveryResult.error || "Delivery failed";
-      await conversation.save();
+  let message;
+  if (retry) {
+    message = conversation.messages.findLast((m: any) => m.role === "human_agent" || m.role === "assistant");
+    if (!message || conversation.deliveryStatus !== "failed") {
+      return Response.json({ error: "There is no failed message to send again" }, { status: 400, headers: CORS_HEADERS });
     }
+  } else {
+    message = { role: "human_agent" as const, content: content.trim(), timestamp: new Date(), channel: conversation.channel };
+    conversation.messages.push(message);
+    await conversation.save();
   }
 
-  // Trigger Pusher event for real-time message delivery
-  const projectId = conversation.projectId.toString();
+  let deliveryResult: { success: boolean; error?: string } = { success: true };
+  if (conversation.channel !== "widget") {
+    const router = ChannelRouter.forProject(await Project.findById(conversation.projectId));
+    // One attempt: the team member is waiting, sees the error and can press Retry
+    deliveryResult = await router.deliverOutbound(conversation, message.content);
+    await router.recordDelivery(conversation, deliveryResult);
+  }
 
-  await pusherService.trigger(
-    `private-conversation-${conversationId}`,
-    "conversation:message",
-    {
-      conversationId,
-      message: {
-        role: message.role,
-        content: message.content,
-        timestamp: message.timestamp.toISOString(),
-        channel: message.channel,
-      },
-    }
-  );
-
-  // Also notify the project channel for inbox list updates
-  await pusherService.trigger(
-    `private-project-${projectId}`,
-    "conversation:updated",
-    {
-      conversationId,
-      status: conversation.status,
-      lastMessage: {
-        role: message.role,
-        content: message.content.slice(0, 100),
-        timestamp: message.timestamp.toISOString(),
-      },
-    }
-  );
+  await announceUpdate(conversation);
 
   // Build response
   const response: any = {

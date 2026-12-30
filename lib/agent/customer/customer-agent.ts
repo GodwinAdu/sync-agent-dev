@@ -59,7 +59,8 @@ export interface CustomerAgentResponse {
  */
 export interface CustomerAgentConfig {
   project: IProject;
-  connector: DBConnector;
+  /** Null when there is no database to look things up in */
+  connector: DBConnector | null;
   /** Operations the API key allows, when the request came with one */
   operations?: string[];
   schema: CollectionSchema[];
@@ -207,7 +208,7 @@ export function logDbOperation(
  */
 export class CustomerAgent {
   private project: IProject;
-  private connector: DBConnector;
+  private connector: DBConnector | null;
   private operations?: string[];
   private schema: CollectionSchema[];
   private knowledgeBaseService: IKnowledgeBaseService;
@@ -289,6 +290,7 @@ export class CustomerAgent {
     // Step 3: Check conversation flows
     const flowResult = await this.handleFlows(conversation, customerMessage);
     if (flowResult) {
+      if (flowResult.escalated) await this.handoffEngine.escalate(conversation, "A conversation flow asked for a person", "flow");
       return flowResult;
     }
 

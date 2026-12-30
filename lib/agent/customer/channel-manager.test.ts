@@ -1,16 +1,26 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   ChannelManager,
   WhatsAppValidator,
   EmailValidator,
   SmsValidator,
   SlackValidator,
-  DiscordValidator,
   ICredentialValidator,
   ValidationResult,
   CredentialExpiryInfo,
 } from "./channel-manager";
 import { IChannelConfig } from "@/lib/models/project";
+
+const verify = vi.hoisted(() => vi.fn());
+vi.mock("./channel-senders", () => {
+  const sender = { send: vi.fn(), verify };
+  return { channelSenders: { whatsapp: sender, email: sender, sms: sender, slack: sender } };
+});
+beforeEach(() => {
+  verify.mockReset().mockResolvedValue(undefined);
+  vi.stubEnv("EMAIL_INBOUND_DOMAIN", "in.example.com");
+});
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("ChannelManager", () => {
   let manager: ChannelManager;
@@ -107,7 +117,7 @@ describe("ChannelManager", () => {
       expect(result.status).toBe("connected");
       expect(result.credentials.inboundAddress).toBeDefined();
       expect(result.credentials.inboundAddress).toMatch(
-        /^support-[a-zA-Z0-9_-]+@inbound\.syncagent\.io$/
+        /^support-[a-z0-9_-]+@in\.example\.com$/
       );
     });
 
@@ -130,6 +140,26 @@ describe("ChannelManager", () => {
 
       expect(result.status).toBe("connected");
       expect(result.credentials.inboundAddress).toBe("support-existing@inbound.syncagent.io");
+    });
+
+    it("asks for an address when none can be made", async () => {
+      vi.stubEnv("EMAIL_INBOUND_DOMAIN", "");
+      const credentials: Record<string, string> = { smtpHost: "smtp.example.com", smtpPort: "587", smtpUser: "u", smtpPass: "p" };
+      const config: IChannelConfig = { type: "email", status: "disconnected", credentials, activatedAt: null, lastError: null };
+      expect((await manager.validateAndActivate(config)).lastError).toContain("EMAIL_INBOUND_DOMAIN");
+      credentials.inboundAddress = " Help@Example.com ";
+      expect((await manager.validateAndActivate(config)).credentials.inboundAddress).toBe("help@example.com");
+    });
+
+    it("asks the provider, and keeps what it answers", async () => {
+      const config: IChannelConfig = {
+        type: "slack", status: "disconnected", activatedAt: null, lastError: null,
+        credentials: { botToken: "xoxb-1", signingSecret: "s" },
+      };
+      verify.mockResolvedValue({ teamId: "T1" });
+      expect(await manager.validateAndActivate(config)).toMatchObject({ status: "connected", credentials: { botToken: "xoxb-1", teamId: "T1" } });
+      verify.mockRejectedValue(new Error("invalid_auth"));
+      expect(await manager.validateAndActivate(config)).toMatchObject({ status: "disconnected", lastError: "Slack validation failed: invalid_auth" });
     });
 
     it("should return error for unsupported channel type with no validator", async () => {
@@ -252,25 +282,6 @@ describe("ChannelManager", () => {
       expect(result.message).toContain("revoked");
     });
 
-    it("should detect reset Discord token", () => {
-      const channelConfig: IChannelConfig = {
-        type: "discord",
-        status: "connected",
-        credentials: {
-          botToken: "token.part.here",
-          applicationId: "app-123",
-          tokenResetAt: "2024-01-01T00:00:00Z",
-        },
-        activatedAt: new Date(),
-        lastError: null,
-      };
-
-      const result = manager.checkCredentialExpiry(channelConfig);
-
-      expect(result.isExpired).toBe(true);
-      expect(result.message).toContain("reset");
-    });
-
     it("should report non-expired for email (no expiry concept)", () => {
       const channelConfig: IChannelConfig = {
         type: "email",
@@ -368,8 +379,8 @@ describe("ChannelManager", () => {
       const addr2 = manager.generateInboundEmailAddress();
 
       expect(addr1).not.toBe(addr2);
-      expect(addr1).toMatch(/^support-[a-zA-Z0-9_-]+@inbound\.syncagent\.io$/);
-      expect(addr2).toMatch(/^support-[a-zA-Z0-9_-]+@inbound\.syncagent\.io$/);
+      expect(addr1).toMatch(/^support-[a-z0-9_-]+@in\.example\.com$/);
+      expect(addr2).toMatch(/^support-[a-z0-9_-]+@in\.example\.com$/);
     });
   });
 });
@@ -522,37 +533,6 @@ describe("SlackValidator", () => {
     const result = await validator.validate({
       botToken: "xoxb-123456789-abcdefgh",
       signingSecret: "signing_secret_value",
-    });
-    expect(result.success).toBe(true);
-  });
-});
-
-describe("DiscordValidator", () => {
-  let validator: DiscordValidator;
-
-  beforeEach(() => {
-    validator = new DiscordValidator();
-  });
-
-  it("should reject missing credentials", async () => {
-    const result = await validator.validate({});
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("Missing required Discord credentials");
-  });
-
-  it("should reject invalid bot token format", async () => {
-    const result = await validator.validate({
-      botToken: "no-dots-here",
-      applicationId: "app-123",
-    });
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("dot-separated segments");
-  });
-
-  it("should succeed with valid credentials", async () => {
-    const result = await validator.validate({
-      botToken: "MTIz.NDU2.Nzg5",
-      applicationId: "123456789",
     });
     expect(result.success).toBe(true);
   });

@@ -1,6 +1,6 @@
 {
   "name": "@syncagent/vue",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "SyncAgent Vue 3 SDK — composables and chat component",
   "homepage": "https://syncagentdev.vercel.app/docs",
   "repository": {
@@ -29,14 +29,8 @@
     "dev": "tsup --watch"
   },
   "peerDependencies": {
-    "@syncagent/js": ">=0.2.0",
-    "pusher-js": ">=8.0.0",
+    "@syncagent/js": ">=0.7.0",
     "vue": ">=3.0.0"
-  },
-  "peerDependenciesMeta": {
-    "pusher-js": {
-      "optional": true
-    }
   },
   "devDependencies": {
     "@syncagent/js": "file:../js",

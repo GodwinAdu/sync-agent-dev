@@ -127,20 +127,6 @@ export async function POST(request: NextRequest) {
     }
   );
 
-  // Also notify the conversation channel
-  await pusherService.trigger(
-    `private-conversation-${conversationId}`,
-    "conversation:message",
-    {
-      conversationId,
-      message: {
-        role: "system",
-        content: "This conversation has been resolved by the support agent.",
-        timestamp: conversation.resolvedAt!.toISOString(),
-      },
-    }
-  );
-
   // Fire conversation.resolved webhook event
   const createdAt = conversation.createdAt
     ? new Date(conversation.createdAt).getTime()

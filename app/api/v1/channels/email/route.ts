@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { connectPlatformDB } from "@/lib/db/platform";
 import Project from "@/lib/models/project";
 import { ChannelRouter } from "@/lib/agent/customer/channel-router";
@@ -29,9 +29,10 @@ export async function POST(request: NextRequest) {
 
   const payload = parseJson(body);
 
-  // Extract the recipient address to identify the project
-  const toAddress = extractInboundAddress(payload);
-  if (!toAddress) {
+  if (isAutomatic(payload)) return Response.json({ received: true });
+
+  const recipients = inboundAddresses(payload);
+  if (recipients.length === 0) {
     return Response.json({ error: "Missing recipient address" }, { status: 400 });
   }
 
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
       $elemMatch: {
         type: "email",
         status: "connected",
-        "credentials.inboundAddress": String(toAddress),
+        "credentials.inboundAddress": { $in: recipients },
       },
     },
   });
@@ -57,40 +58,24 @@ export async function POST(request: NextRequest) {
   const router = new ChannelRouter();
   const message = router.normalize("email", payload);
 
-  // Process through Customer Agent pipeline (includes sentiment analysis,
-  // escalation detection, AI response, and outbound delivery)
-  processChannelMessage(project, message, router).catch((err) => {
-    console.error("[Email Channel] Pipeline error:", err.message);
-  });
+  // The provider waits for this response, so the answer is written afterwards
+  after(() =>
+    processChannelMessage(project, message).catch((err) => console.error("[Email Channel] No answer:", err.message))
+  );
 
   return Response.json({ received: true });
 }
 
-/**
- * Extract the inbound email address from the payload.
- * Supports multiple email provider payload formats.
- */
-function extractInboundAddress(payload: any): string | null {
-  // Direct "to" field
-  if (typeof payload?.to === "string") {
-    // Could be "Name <email>" format or just "email"
-    const match = payload.to.match(/<([^>]+)>/) || [null, payload.to];
-    return match[1] || payload.to;
-  }
+/** Every address the mail was sent to, in the formats of the usual providers. */
+function inboundAddresses(payload: any): string[] {
+  const found = [payload?.to, payload?.envelope?.to, payload?.recipient].flat().filter((v) => typeof v === "string");
+  return found.flatMap((text: string) => text.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) ?? []).map((a: string) => a.toLowerCase());
+}
 
-  // Envelope recipient
-  if (payload?.envelope?.to) {
-    const recipients = Array.isArray(payload.envelope.to)
-      ? payload.envelope.to
-      : [payload.envelope.to];
-    // Find the inbound.syncagent.io address
-    return recipients.find((r: unknown) => String(r).includes("inbound.syncagent.io")) || recipients[0];
-  }
-
-  // Recipient field (some providers)
-  if (payload?.recipient) {
-    return payload.recipient;
-  }
-
-  return null;
+/** Bounces and out-of-office notes. Answering them could start two programs writing to each other forever. */
+function isAutomatic(payload: any): boolean {
+  const sender = String(payload?.from || payload?.sender || payload?.fromEmail || "");
+  if (!sender || /(^|<|\s)(mailer-daemon|postmaster|no-?reply|do-?not-?reply)@/i.test(sender)) return true;
+  const headers = typeof payload?.headers === "string" ? payload.headers : JSON.stringify(payload?.headers ?? "");
+  return /auto-submitted["\s:,]+(?!no\b)[a-z]/i.test(headers) || /precedence["\s:,]+(bulk|junk|list|auto_reply)/i.test(headers);
 }

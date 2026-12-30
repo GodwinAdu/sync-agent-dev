@@ -286,16 +286,19 @@ const followUp = await client.customerChat("That didn't work", {
   conversationId: result.conversationId,
   onEscalated: () => {
     console.log("Conversation escalated to a human agent");
-    // Connect to Pusher for real-time agent messages
   },
   onResolved: (conversationId) => {
     console.log(`Conversation ${conversationId} resolved`);
   },
 });
 
-// 4. Rate the conversation after resolution
-if (followUp.resolved) {
-  await client.rateConversation(followUp.conversationId, 5);
+// 4. Show what your team writes, and rate the conversation when they resolve it
+if (followUp.escalated) {
+  const stop = client.watchConversation(followUp.conversationId, {
+    onMessage: (message) => console.log(`Your team: ${message.content}`),
+    onResolved: () => client.rateConversation(followUp.conversationId, 5),
+  });
+  // Call stop() when the chat closes
 }
 ```
 

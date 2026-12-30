@@ -1,4 +1,4 @@
-import type { SyncAgentConfig, DualClientConfig, DualClient, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition, ToolData, CustomerChatResult, CustomerChatOptions, GuestIdentity } from "./types";
+import type { SyncAgentConfig, DualClientConfig, DualClient, Message, ChatOptions, ChatResult, CollectionSchema, ToolDefinition, ToolData, CustomerChatResult, CustomerChatOptions, ConversationUpdates, WatchConversationOptions, GuestIdentity } from "./types";
 import { readStream, type ToolCallsEvent } from "./stream";
 import { detectPageContext } from "./context";
 import { GuestStorageManager } from "./guest-storage";
@@ -365,6 +365,60 @@ export class SyncAgentClient {
       rating,
       ...(this.externalUserId && { externalUserId: this.externalUserId }),
     });
+  }
+
+  /** Messages your team wrote in a conversation, and whether it is resolved. */
+  async conversationUpdates(conversationId: string, after?: string): Promise<ConversationUpdates> {
+    if (!conversationId) throw new Error("SyncAgent: conversationId is required");
+    const externalUserId = this.externalUserId || this.guestStorage.get()?.guestId;
+    const res = await this.post(`conversations/${encodeURIComponent(conversationId)}/updates`, {
+      ...(externalUserId && { externalUserId }),
+      ...(after && { after }),
+    });
+    return res.json();
+  }
+
+  /**
+   * Receive what your team writes after a conversation is escalated.
+   * Returns a function that stops watching.
+   *
+   * @example
+   * const stop = client.watchConversation(result.conversationId, {
+   *   onMessage: (message) => show(message.content),
+   *   onResolved: () => askForRating(),
+   * });
+   */
+  watchConversation(conversationId: string, options: WatchConversationOptions): () => void {
+    const interval = options.interval ?? 4000;
+    let after = options.after;
+    let failures = 0;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const check = async () => {
+      try {
+        const { status, messages } = await this.conversationUpdates(conversationId, after);
+        if (stopped) return;
+        failures = 0;
+        for (const message of messages) {
+          after = message.id;
+          options.onMessage(message);
+        }
+        if (status === "resolved" || status === "closed") {
+          stopped = true;
+          options.onResolved?.();
+        }
+      } catch {
+        failures++; // probably offline for a moment: ask again, less often each time
+      }
+      if (!stopped) timer = setTimeout(check, Math.min(interval * 2 ** failures, 60_000));
+    };
+    check();
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }
 
   /**

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Conversation from "@/lib/models/conversation";
 import type { IConversation } from "@/lib/models/conversation";
+import { transition } from "./state-machine";
 
 /**
  * Continue a conversation or start one. An id alone isn't enough to continue:
@@ -19,18 +20,24 @@ export async function findOrCreateConversation(options: {
 
   let existing: IConversation | null = null;
   if (typeof conversationId === "string" && mongoose.isValidObjectId(conversationId)) {
-    existing = await Conversation.findOne({ _id: conversationId, projectId, externalUserId });
+    existing = await Conversation.findOne({ _id: conversationId, projectId, externalUserId, channel: "widget", status: { $ne: "closed" } });
   }
   if (!existing && externalUserId) {
     existing = await Conversation.findOne({
       projectId,
       externalUserId,
+      // Not a phone's or mailbox's conversation, whatever id the page sends
+      channel: "widget",
       status: { $in: ["open", "pending_handoff", "human_assigned"] },
     }).sort({ updatedAt: -1 });
   }
   if (existing) {
     // The newest filter counts: the customer's access may have changed since
     if (filter) existing.metadata = { ...existing.metadata, mandatoryFilter: filter };
+    if (existing.status === "resolved") {
+      transition(existing, "open");
+      Object.assign(existing, { assignedTo: null, resolvedAt: null, resolvedBy: null });
+    }
     return { conversation: existing, isNew: false };
   }
 

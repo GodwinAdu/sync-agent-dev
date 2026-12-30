@@ -151,6 +151,41 @@ var subtitleEl=document.getElementById('sa-subtitle');
 var brandEl=document.getElementById('sa-brand');
 var abortCtrl=null;
 
+/* ── A person's messages, after the chat is handed over ── */
+var watchTimer=null,lastAgentMsg=null;
+function watchForAgent(){
+  if(watchTimer||!currentConversationId)return;
+  var id=currentConversationId,failures=0;
+  function again(){watchTimer=setTimeout(check,Math.min(4000*Math.pow(2,failures),60000));}
+  function check(){
+    post('conversations/'+encodeURIComponent(id)+'/updates',{externalUserId:customerId(),after:lastAgentMsg||undefined}).then(function(res){
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      return res.json();
+    }).then(function(data){
+      if(id!==currentConversationId||!watchTimer)return;
+      failures=0;
+      data.messages.forEach(function(m){
+        lastAgentMsg=m.id;
+        var msg={role:'assistant',content:m.content,time:Date.parse(m.timestamp)};
+        /* While a reply is on its way, its bubble stays last */
+        if(isLoading){
+          msgs.splice(msgs.length-1,0,msg);
+          msgsEl.insertBefore(renderMsg(msg,msgs.length-2,false),msgsEl.lastChild);
+        }else{
+          msgs.push(msg);
+          msgsEl.appendChild(renderMsg(msg,msgs.length-1,false));
+        }
+      });
+      if(data.messages.length){saveMsgs();msgsEl.scrollTop=msgsEl.scrollHeight;}
+      if(data.status==='resolved'||data.status==='closed'){stopWatching();showRatingPrompt();return;}
+      again();
+    }).catch(function(){if(id===currentConversationId&&watchTimer){failures++;again();}});
+  }
+  subtitleEl.textContent='Connected to our team';
+  watchTimer=setTimeout(check,1000);
+}
+function stopWatching(){clearTimeout(watchTimer);watchTimer=null;subtitleEl.textContent=CFG.subtitle;}
+
 /* ── Render helpers ── */
 function setColors(accent){
   fab.style.background='linear-gradient(135deg,'+accent+','+adj(accent,-28)+')';
@@ -217,7 +252,7 @@ function renderAll(){
 }
 
 function setStatus(step,label){
-  if(!step||step==='done'){statusBar.style.display='none';subtitleEl.textContent=CFG.subtitle;return;}
+  if(!step||step==='done'){statusBar.style.display='none';subtitleEl.textContent=watchTimer?'Connected to our team':CFG.subtitle;return;}
   var icon=step==='connecting'?'🔌':step==='schema'?'📋':step==='thinking'?'🧠':step==='querying'?'🔍':'✏️';
   statusBar.style.display='flex';
   statusBar.innerHTML='<span class="sa-dot" style="background:'+CFG.accentColor+'"></span><span class="sa-dot" style="background:'+CFG.accentColor+';animation-delay:.15s"></span><span class="sa-dot" style="background:'+CFG.accentColor+';animation-delay:.3s"></span><span style="margin-left:4px">'+icon+' '+esc(label)+'</span>';
@@ -251,12 +286,14 @@ function send(text){
         if(data.conversationId)currentConversationId=data.conversationId;
         var responseText=data.response||data.welcomeMessage||'';
         if(data.welcomeMessage&&data.response){responseText=data.welcomeMessage+'\\n\\n'+data.response;}
-        aiMsg.content=responseText;saveMsgs();
-        var finalEl=renderMsg(aiMsg,msgs.length-1,false);
-        aiEl.replaceWith(finalEl);
+        aiMsg.content=responseText;
+        /* No reply means that a person is answering */
+        if(responseText){aiEl.replaceWith(renderMsg(aiMsg,msgs.length-1,false));}
+        else{msgs.pop();aiEl.remove();}
+        saveMsgs();
         msgsEl.scrollTop=msgsEl.scrollHeight;
-        if(data.escalated){setStatus('escalated','Connected to human agent');}
         done();
+        if(data.escalated){ratingShown=false;watchForAgent();}
       });
     }
     var reader=res.body.getReader();var decoder=new TextDecoder();var raw='';
@@ -371,11 +408,11 @@ window.SyncAgent={
   open:function(){isOpen=true;panel.classList.add('sa-open');},
   close:function(){isOpen=false;panel.classList.remove('sa-open');},
   toggle:function(){isOpen=!isOpen;panel.classList.toggle('sa-open',isOpen);},
-  clearHistory:function(){msgs=[];reactions={};ratingShown=false;currentConversationId=null;saveMsgs();renderAll();},
+  clearHistory:function(){stopWatching();lastAgentMsg=null;msgs=[];reactions={};ratingShown=false;currentConversationId=null;saveMsgs();renderAll();},
   /** Show the satisfaction rating prompt for a resolved conversation */
   showRating:function(conversationId){currentConversationId=conversationId;showRatingPrompt();},
   /** Set the current conversation ID (used by customer-chat integration) */
-  setConversationId:function(id){currentConversationId=id;}
+  setConversationId:function(id){if(id!==currentConversationId)stopWatching();currentConversationId=id;}
 };
 })();`;
 }

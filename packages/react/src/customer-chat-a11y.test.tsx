@@ -54,15 +54,6 @@ vi.mock("./use-customer-chat", () => ({
   },
 }));
 
-// Mock usePusherMessages to avoid Pusher dependency
-const mockDisconnect = vi.fn();
-vi.mock("./use-pusher-messages", () => ({
-  usePusherMessages: () => ({
-    isConnected: false,
-    disconnect: mockDisconnect,
-  }),
-}));
-
 // ─── Suppress expected console errors ─────────────────────────────────────────
 
 const originalError = console.error;

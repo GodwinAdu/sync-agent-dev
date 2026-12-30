@@ -123,6 +123,8 @@ export async function GET(request: NextRequest) {
       lastCustomerMessageAt,
       preview,
       messageCount: messages.length,
+      deliveryFailed: conv.deliveryStatus === "failed",
+      deliveryError: conv.deliveryError,
       createdAt: conv.createdAt,
       updatedAt: conv.updatedAt,
     };

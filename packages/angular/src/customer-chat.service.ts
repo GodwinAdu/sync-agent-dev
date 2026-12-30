@@ -1,4 +1,4 @@
-import { Injectable, signal } from "@angular/core";
+import { Injectable, signal, type OnDestroy } from "@angular/core";
 import { BehaviorSubject, Subject } from "rxjs";
 import {
   SyncAgentClient,
@@ -42,7 +42,9 @@ export interface CustomerChatServiceConfig extends SyncAgentConfig {
  * }
  */
 @Injectable()
-export class CustomerChatService {
+export class CustomerChatService implements OnDestroy {
+  private stopWatching?: () => void;
+  private lastAgentMessage?: string;
   private client: SyncAgentClient | null = null;
   private _onEscalated?: () => void;
   private _onResolved?: (conversationId: string) => void;
@@ -84,6 +86,8 @@ export class CustomerChatService {
   readonly guestIdentified$ = this._guestIdentified$.asObservable();
 
   configure(config: CustomerChatServiceConfig) {
+    this.stopWatching?.();
+    this.stopWatching = undefined;
     this.client = new SyncAgentClient(config);
     this._onEscalated = config.onEscalated;
     this._onResolved = config.onResolved;
@@ -119,11 +123,13 @@ export class CustomerChatService {
     this._setLoading(true);
     this.error.set(null);
     this._error$.next(null);
+    this.isResolved.set(false);
 
     const chatOptions: CustomerChatOptions = {
       conversationId: this.conversationId() || undefined,
       metadata,
       onEscalated: () => {
+        if (this.isEscalated()) return;
         this.isEscalated.set(true);
         this._escalated$.next();
         this._onEscalated?.();
@@ -148,6 +154,7 @@ export class CustomerChatService {
         const assistantMsg: Message = { role: "assistant", content: result.response };
         this._setMessages([...this.messages(), assistantMsg]);
       }
+      if (this.isEscalated()) this.watchForAgent(result.conversationId);
     } catch (e: any) {
       const err = e instanceof Error ? e : new Error(String(e));
       this.error.set(err);
@@ -155,6 +162,30 @@ export class CustomerChatService {
     } finally {
       this._setLoading(false);
     }
+  }
+
+  /** While a person answers, their messages come in here. */
+  private watchForAgent(conversationId: string) {
+    if (this.stopWatching || !this.client) return;
+    const stop = this.client.watchConversation(conversationId, {
+      after: this.lastAgentMessage,
+      onMessage: (message) => {
+        this.lastAgentMessage = message.id;
+        this._setMessages([...this.messages(), { role: "assistant", content: message.content }]);
+      },
+      onResolved: () => {
+        this.stopWatching = undefined;
+        this.isEscalated.set(false);
+        this.isResolved.set(true);
+        this._resolved$.next(conversationId);
+        this._onResolved?.(conversationId);
+      },
+    });
+    this.stopWatching = stop;
+  }
+
+  ngOnDestroy() {
+    this.stopWatching?.();
   }
 
   async rateConversation(rating: number): Promise<void> {
@@ -165,6 +196,9 @@ export class CustomerChatService {
   }
 
   reset() {
+    this.stopWatching?.();
+    this.stopWatching = undefined;
+    this.lastAgentMessage = undefined;
     this._setMessages([]);
     this.conversationId.set(null);
     this._setLoading(false);

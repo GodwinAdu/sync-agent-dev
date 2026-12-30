@@ -91,7 +91,7 @@ export default function PrivacyPage() {
               We use OpenAI&apos;s API, or another AI provider chosen by whoever runs this server, to power the AI agent. When a user sends a message, the message, the conversation so far, your database structure, any attachments and the records the agent looks up are sent to OpenAI for processing. Knowledge base text is sent too, to make it searchable. Fields marked as sensitive are hidden first. OpenAI&apos;s data usage policies apply to this interaction. We recommend reviewing <a href="https://openai.com/policies/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline">OpenAI&apos;s Privacy Policy</a> for details.
             </p>
             <p className="text-sm text-[var(--muted-foreground)] leading-relaxed mt-3">
-              The live inbox uses Pusher to deliver support messages in real time. Channels you connect, such as WhatsApp or Slack, receive the messages you send through them.
+              If you set up Pusher, it tells the live inbox at once that a conversation changed. It gets the conversation’s id and status, not the messages. Channels you connect, such as WhatsApp or Slack, receive the messages you send through them.
             </p>
           </section>
 

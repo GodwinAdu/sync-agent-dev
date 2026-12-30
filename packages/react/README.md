@@ -526,8 +526,8 @@ export default function App() {
 | `className` | `string` | — | Additional CSS class on root container |
 | `style` | `CSSProperties` | — | Inline styles merged onto root container |
 | `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text) |
-| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages |
-| `pusherCluster` | `string` | `"us2"` | Pusher cluster |
+| `pusherKey` | `string` | — | Deprecated: your team's messages arrive without it |
+| `pusherCluster` | `string` | — | Deprecated |
 | `metadata` | `Record<string, any>` | — | Custom metadata attached to conversations |
 | `onEscalated` | `() => void` | — | Called when conversation is escalated to a human agent |
 | `onResolved` | `(conversationId: string) => void` | — | Called when conversation is resolved |

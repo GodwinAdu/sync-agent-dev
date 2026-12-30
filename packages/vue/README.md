@@ -555,7 +555,7 @@ Ensure you pass a client created via `SyncAgentClient.createDual()` with a valid
 
 ## Customer Chat Component
 
-The `<SyncAgentCustomerChat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle: guest identification, messaging, escalation to human agents, real-time Pusher messages, satisfaction rating, and theming — all with zero custom UI required.
+The `<SyncAgentCustomerChat>` component is a pre-built, drop-in customer support chat widget. It handles the full conversation lifecycle: guest identification, messaging, escalation to human agents, your team's messages, satisfaction rating, and theming — all with zero custom UI required.
 
 ```vue
 <script setup lang="ts">
@@ -591,8 +591,8 @@ A floating chat button appears in the bottom-right corner. Anonymous visitors se
 | `darkMode` | `boolean` | `false` | Enable dark mode color scheme. |
 | `className` | `string` | — | Additional CSS class on the root container. |
 | `guestForm` | `GuestFormConfig` | — | Custom guest form configuration (title, subtitle, placeholders, button text). |
-| `pusherKey` | `string` | — | Pusher app key for real-time human agent messages. |
-| `pusherCluster` | `string` | `"us2"` | Pusher cluster. |
+| `pusherKey` | `string` | — | Deprecated: your team's messages arrive without it |
+| `pusherCluster` | `string` | — | Deprecated |
 | `metadata` | `Record<string, any>` | — | Extra metadata sent with every message. |
 
 ### Emits

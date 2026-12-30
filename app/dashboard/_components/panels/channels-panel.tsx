@@ -5,7 +5,7 @@ import { getPusherClient } from "@/lib/realtime/pusher-client";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
-type ChannelType = "whatsapp" | "email" | "sms" | "slack" | "discord";
+type ChannelType = "whatsapp" | "email" | "sms" | "slack";
 type ChannelStatus = "connected" | "disconnected" | "error";
 
 interface ChannelInfo {
@@ -15,6 +15,7 @@ interface ChannelInfo {
   lastError: string | null;
   credentialKeys: string[];
   hasCredentials: boolean;
+  inboundAddress?: string;
 }
 
 interface ExpiryNotification {
@@ -49,12 +50,14 @@ const CHANNEL_META: Record<ChannelType, { label: string; icon: string; descripti
   email: {
     label: "Email",
     icon: "📧",
-    description: "Forward support emails to a unique inbound address.",
+    description: "Answer the emails your mail provider forwards to the webhook address.",
     fields: [
       { key: "smtpHost", label: "SMTP Host", type: "text", placeholder: "e.g. smtp.gmail.com", required: true },
       { key: "smtpPort", label: "SMTP Port", type: "text", placeholder: "e.g. 587", required: true },
       { key: "smtpUser", label: "SMTP Username", type: "text", placeholder: "your-email@domain.com", required: true },
       { key: "smtpPass", label: "SMTP Password", type: "password", placeholder: "Your SMTP password or app password", required: true },
+      { key: "fromAddress", label: "Send as", type: "text", placeholder: "support@domain.com, if it isn't the username", required: false },
+      { key: "inboundAddress", label: "Address customers write to", type: "text", placeholder: "support@domain.com, empty to have one made", required: false },
     ],
   },
   sms: {
@@ -77,18 +80,9 @@ const CHANNEL_META: Record<ChannelType, { label: string; icon: string; descripti
       { key: "teamId", label: "Workspace ID", type: "text", placeholder: "T0123ABCD, only if several projects share one Slack app", required: false },
     ],
   },
-  discord: {
-    label: "Discord",
-    icon: "🎮",
-    description: "Connect a Discord Bot to receive messages from Discord channels and DMs.",
-    fields: [
-      { key: "botToken", label: "Bot Token", type: "password", placeholder: "Your Discord bot token", required: true },
-      { key: "applicationId", label: "Application ID", type: "text", placeholder: "Your Discord application ID", required: true },
-    ],
-  },
 };
 
-const ALL_CHANNELS: ChannelType[] = ["whatsapp", "email", "sms", "slack", "discord"];
+const ALL_CHANNELS: ChannelType[] = ["whatsapp", "email", "sms", "slack"];
 
 // ─── Component ─────────────────────────────────────────────────────────────
 
@@ -127,6 +121,7 @@ export function ChannelsPanel({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     const pusher = getPusherClient();
+    if (!pusher) return;
     const channelName = `private-project-${projectId}`;
     const pusherChannel = pusher.subscribe(channelName);
 
@@ -195,6 +190,7 @@ export function ChannelsPanel({ projectId }: { projectId: string }) {
             lastError: null,
             credentialKeys: Object.keys(credentials),
             hasCredentials: true,
+            inboundAddress: data.channel.inboundAddress,
           };
           if (existing >= 0) {
             const updated = [...prev];
@@ -357,6 +353,13 @@ export function ChannelsPanel({ projectId }: { projectId: string }) {
                 <div className="mt-2 ml-4 p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700">
                   {channelInfo.lastError}
                 </div>
+              )}
+
+              {status === "connected" && (
+                <p className="text-xs text-[var(--muted-foreground)] mt-1 ml-4 break-all">
+                  Webhook address for the provider: <code>{`${window.location.origin}/api/v1/channels/${type}`}</code>
+                  {channelInfo?.inboundAddress && <> · Customers write to <code>{channelInfo.inboundAddress}</code></>}
+                </p>
               )}
 
               {/* Activated At */}
